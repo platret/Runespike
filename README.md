@@ -60,7 +60,7 @@ In champ select, each enemy pick shows the three champions that beat it most, an
 <td valign="top">
 
 **All ten players at a glance**<br>
-Rank, mastery, average score, the last 12 hours, main role, habits like "Dies a lot", and who queued together.
+Level, rank, mastery, main champions, average score, the last 12 hours, main role, habits like "Dies a lot", and who queued together.
 
 </td>
 </tr>

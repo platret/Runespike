@@ -3,7 +3,7 @@
   --u-base: clamp(12px, min(0.72vw, 1.28vh), 24px);
   --u: calc(var(--u-base) * var(--badge-scale, 1));
   --nl-plate: 6, 13, 20;
-  --nl-font: "Cinzel Variable", "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --nl-font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --text: #f1ead9;
   --text-2: #c3cccf;
   --muted: #a7b3b8;

@@ -36,16 +36,16 @@
   --good-soft: color-mix(in srgb, var(--good) 14%, transparent);
   --bad-soft: color-mix(in srgb, var(--bad) 14%, transparent);
 
-  --font: "Cinzel Variable", "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --fs-caption: 12px;
   --fs-small: 13px;
   --fs-body: 14px;
   --fs-lead: 16px;
   --fs-title: 20px;
   --fs-hero: 28px;
-  --fw-body: 500;
-  --fw-strong: 700;
-  --fw-title: 700;
+  --fw-body: 450;
+  --fw-strong: 600;
+  --fw-title: 650;
 
   --page-pad: 28px;
   --section-gap: calc(28px * var(--density));

@@ -13,6 +13,7 @@
 mod autostart;
 mod backoff;
 mod board;
+mod camp_timers;
 mod capture;
 mod capture_privacy;
 mod diag;
@@ -1348,6 +1349,8 @@ pub fn run() {
             set_window_preset,
             set_mini_mode,
             board::set_match_window,
+            camp_timers::get_camp_timers,
+            camp_timers::set_camp_timers,
             get_mini_mode,
             reset_window,
             league_window_mode,

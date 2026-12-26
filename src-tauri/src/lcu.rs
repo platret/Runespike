@@ -160,6 +160,9 @@ impl LcuApi {
     pub async fn put(&self, path: &str, body: &Value) -> Result<Value, String> {
         self.request(reqwest::Method::PUT, path, Some(body)).await
     }
+    pub async fn patch(&self, path: &str, body: &Value) -> Result<Value, String> {
+        self.request(reqwest::Method::PATCH, path, Some(body)).await
+    }
     pub async fn delete(&self, path: &str) -> Result<Value, String> {
         self.request(reqwest::Method::DELETE, path, None).await
     }

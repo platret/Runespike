@@ -287,6 +287,14 @@ export interface ScoreboardSpot {
 
 export const SCOREBOARD_EVENT = "scoreboard";
 
+export async function getCampTimers(): Promise<boolean | null> {
+  return isTauri ? tauriInvoke<boolean | null>("get_camp_timers") : null;
+}
+
+export async function setCampTimers(on: boolean): Promise<boolean> {
+  return isTauri ? tauriInvoke<boolean>("set_camp_timers", { on }) : true;
+}
+
 /** League's display mode, read-only (League client settings, else game.cfg). */
 export async function leagueWindowMode(): Promise<LeagueWindowMode> {
   if (isTauri) return tauriInvoke<LeagueWindowMode>("league_window_mode");

@@ -32,6 +32,7 @@ import {
   update,
   useHudOpacity,
 } from "./overlaySettings";
+import { CampTimersRow } from "../ui/CampTimers";
 import { OVERLAYS, overlayOn, overlayPatch, overlayWarning, type OverlayDef, type OverlayId } from "./overlaysModel";
 import { ActionRow } from "./settingsUi";
 import "./overlays.css";
@@ -131,7 +132,7 @@ function LastGameRow() {
 }
 
 const OPTIONS: Partial<Record<OverlayId, { preview?: boolean; rows?: () => ReactNode }>> = {
-  timers: { preview: true },
+  timers: { preview: true, rows: () => <CampTimersRow /> },
   scoreboard: { preview: true },
   loadingtags: { preview: true },
   levelup: { preview: true, rows: () => <AbilityBarRows /> },

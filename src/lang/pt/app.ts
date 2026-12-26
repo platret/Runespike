@@ -1726,6 +1726,10 @@ const words: Words = {
   "Dragon, Baron, Herald, inhibitors and team buffs at the top of the screen.": "Dragão, Barão, Arauto, inibidores e bônus de equipe no topo da tela.",
   "Gold on the scoreboard": "Ouro no placar",
   "Hold Tab to see who has more item gold in every lane.": "Segure Tab para ver quem tem mais ouro em itens em cada rota.",
+  "Camp timers on the minimap": "Tempos dos acampamentos no minimapa",
+  "Turns on League's own timer for every jungle camp, Dragon and Baron.": "Ativa os tempos do próprio League para cada acampamento, Dragão e Barão.",
+  "League isn't open. This is set the next time it starts.": "O League não está aberto. Isso será aplicado na próxima vez que ele abrir.",
+  "Couldn't change League's setting": "Não foi possível mudar a configuração do League",
 };
 
 export default words;

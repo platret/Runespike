@@ -56,6 +56,7 @@ impl ClientWatch {
 }
 
 pub fn on_league_opened(app: &AppHandle) {
+    crate::camp_timers::on_league_opened(app);
     let state = app.state::<AppState>();
     if state.flag("openWithLeague", !state.flag("startHidden", false)) && in_background(app) {
         crate::show_main_quietly(app);

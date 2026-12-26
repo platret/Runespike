@@ -16,7 +16,8 @@ import * as bridge from "../bridge";
 import { HudCard, hudHasContent, sampleModel } from "./MiniHud";
 import { HUD_DEFAULTS, HUD_ELEMENTS, HUD_OPACITY, abilitySlotCss, hudOf, sameLayout, withLayoutOf, withReset, type HudElementId, type HudSettings } from "./hudSettings";
 import { dragRect, moveElement, nudgeStep, resizable, resizeElement, unionRect, type Guide, type Rect } from "./layoutMath";
-import { AbilityArrow, Badge, SAMPLE_CARDS, badgeStyle, noticesStyle, type SampleBadge } from "./layerParts";
+import { AbilityArrow, Badge, SAMPLE_CARDS, badgeStyle, topRowStyle, type SampleBadge } from "./layerParts";
+import { SAMPLE_TIMERS, TimerBar } from "./ObjectiveTimers";
 import "./layoutEditor.css";
 
 const LABEL: Record<HudElementId, string> = {
@@ -24,6 +25,7 @@ const LABEL: Record<HudElementId, string> = {
   badges: "Augment badges",
   levelup: "Level-up arrow",
   notices: "Notices",
+  timers: "Objective timers",
 };
 
 /** What to measure inside each piece's container (null: the container itself). */
@@ -32,6 +34,7 @@ const BOX: Record<HudElementId, string | null> = {
   badges: ".nl-badge",
   levelup: ".nl-lvl-arrow",
   notices: ".nl-pick-reminder",
+  timers: null,
 };
 
 const SAMPLE_BADGES: SampleBadge[] = [
@@ -312,7 +315,7 @@ export function LayoutEditor() {
           </div>
         )}
         {augments && cur.pickReminder && (
-          <div className="nl-top-notices" style={noticesStyle(cur.layout.notices)} ref={(el) => void (nodes.current.notices = el)}>
+          <div className="nl-top-notices" style={topRowStyle(cur.layout.notices)} ref={(el) => void (nodes.current.notices = el)}>
             <div className="nl-top-notice">
               <div className="nl-pick-reminder">
                 {t("Mark your augment pick")} · <b>{keyLabel(settings.hotkeyToggle)}</b>
@@ -320,6 +323,7 @@ export function LayoutEditor() {
             </div>
           </div>
         )}
+        {settings.objectiveTimers && settings.hudEnabled && !augments && <TimerBar timers={SAMPLE_TIMERS} now={0} style={topRowStyle(cur.layout.timers)} barRef={(el) => void (nodes.current.timers = el)} />}
         <HudCard hud={cur} model={model} hotkey={settings.hotkeyToggle} editing panelRef={(el) => void (nodes.current.hud = el)} />
       </div>
 

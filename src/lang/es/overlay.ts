@@ -152,6 +152,8 @@ const words: Words = {
   "Passive||ability": "Pasiva",
   "Or": "O",
   "Better now": "Mejor ahora",
+  "Objective timers": "Tiempos de objetivos",
+  "Up": "Activo",
 };
 
 export default words;

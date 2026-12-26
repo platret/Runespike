@@ -1,0 +1,188 @@
+.nl-timers {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0.2em 0.3em;
+  border-radius: 5px;
+  background: rgba(var(--nl-plate), 0.72);
+  box-shadow: inset 0 0 0 1px rgba(226, 183, 94, 0.2);
+  font-size: calc(var(--u-base) * 1.12);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.nl-timer {
+  --tone: var(--text-2);
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 4.2em;
+  padding: 0.18em 0.5em 0.18em 0.4em;
+  border-radius: 3px;
+  color: var(--text);
+  font-size: 1.02em;
+  font-weight: 640;
+  line-height: 1.25;
+}
+.nl-timer small {
+  color: var(--muted);
+  font-size: 0.82em;
+}
+.obj-icon {
+  flex: none;
+  width: 1.45em;
+  height: 1.45em;
+  color: var(--tone);
+}
+.nl-timer.is-dragon {
+  --tone: #57c2b4;
+}
+.nl-timer.is-elder {
+  --tone: #9fd6f2;
+}
+.nl-timer.is-baron,
+.nl-timer.is-grubs,
+.nl-timer.is-herald {
+  --tone: #b79af0;
+}
+.nl-timer.is-soon {
+  color: var(--gold);
+}
+.nl-timer.is-up {
+  color: var(--gold);
+  background: rgba(226, 183, 94, 0.16);
+}
+.nl-timer.is-ally {
+  --tone: var(--ally);
+}
+.nl-timer.is-enemy {
+  --tone: var(--enemy);
+}
+.nl-timer.is-buff {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+}
+
+.nl-sbg {
+  position: absolute;
+  font-size: calc(var(--k) * 16);
+  animation: nl-sbg-in 110ms ease-out;
+}
+.nl-sbg-row {
+  position: absolute;
+  left: 50%;
+  top: calc((149 + 99.55 * var(--row)) * var(--k));
+  transform: translate(-50%, -50%);
+}
+.nl-sbg-row > .nl-sbg-lead {
+  flex-direction: column;
+  gap: 0.05em;
+  min-width: 2.95em;
+  padding: 0.35em 0.25em 0.3em;
+  border-radius: 4px;
+  background: rgb(var(--nl-plate));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent);
+}
+.nl-sbg-row.is-mine > .nl-sbg-lead {
+  box-shadow: 0 0 0 1.5px var(--tone), 0 0 0.9em color-mix(in srgb, var(--tone) 40%, transparent);
+}
+.nl-sbg-lead {
+  --tone: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  color: var(--tone);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.nl-sbg .is-ally,
+.nl-sbg-sample .is-ally {
+  --tone: var(--ally);
+  color: var(--tone);
+}
+.nl-sbg .is-enemy,
+.nl-sbg-sample .is-enemy {
+  --tone: var(--enemy);
+  color: var(--tone);
+}
+.nl-sbg-arrow {
+  height: 0.8em;
+  overflow: visible;
+}
+.nl-sbg-arrow path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nl-sbg-total {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  padding: 0.4em 0.95em;
+  border-radius: 5px;
+  background: rgba(var(--nl-plate), 0.92);
+  box-shadow: inset 0 0 0 1px rgba(226, 183, 94, 0.4);
+  white-space: nowrap;
+}
+.nl-sbg-total > b {
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.nl-sbg > .nl-sbg-total {
+  position: absolute;
+  left: 50%;
+  top: calc(-124 * var(--k));
+  transform: translate(-50%, -50%);
+}
+@keyframes nl-sbg-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nl-sbg {
+    animation: none;
+  }
+}
+
+.nl-sbg-sample {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  width: 252px;
+  font-size: 12px;
+}
+.nl-sbg-sample .nl-sbg-total {
+  margin-bottom: 3px;
+}
+.nl-sbg-sample-row {
+  display: grid;
+  grid-template-columns: 14px 1fr 56px 14px 1fr;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #0b1720;
+}
+.nl-sbg-sample-row i {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.nl-sbg-sample-row i:nth-of-type(odd) {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.nl-sbg-sample-row.is-mine {
+  background: #15303c;
+}
+.nl-sbg-sample-row .nl-sbg-lead {
+  gap: 4px;
+}

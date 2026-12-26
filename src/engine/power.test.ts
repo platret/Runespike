@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { demoAllGameData, makeFixtureStaticData } from "../dev/fixture";
 import { parseLiveGame } from "./live";
-import { buildingToward, categoryOf, laneMatchups, scoreboardPower, shortGold, signedGold, teamPower } from "./power";
+import { buildingToward, categoryOf, laneMatchups, scoreboardPower, teamPower } from "./power";
+import { shortGold, signedGold } from "./goldText";
 import { findItem } from "./staticData";
 import type { GameSnapshot, PlayerState } from "./types";
 

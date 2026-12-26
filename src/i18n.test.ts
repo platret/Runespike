@@ -14,7 +14,7 @@ const ES: Record<Part, Words> = { engine: esEngine, overlay: esOverlay, app: esA
 const PT: Record<Part, Words> = { engine: ptEngine, overlay: ptOverlay, app: ptApp };
 const PARTS = Object.keys(ES) as Part[];
 const TRANSLATORS = new Set(["t", "tf", "tn", "te"]);
-const OVERLAY_FILES = ["src/views/Layer.tsx", "src/views/layerParts.tsx", "src/views/LoadingTags.tsx", "src/views/LayoutEditor.tsx", "src/views/MiniHud.tsx", "src/views/PicksPanel.tsx", "src/ui/keyLabel.ts"];
+const OVERLAY_FILES = ["src/views/Layer.tsx", "src/views/layerParts.tsx", "src/views/LoadingTags.tsx", "src/views/LayoutEditor.tsx", "src/views/MiniHud.tsx", "src/views/PicksPanel.tsx", "src/views/ObjectiveTimers.tsx", "src/views/ScoreboardGold.tsx", "src/ui/keyLabel.ts"];
 
 const sources = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {

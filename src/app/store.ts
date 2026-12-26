@@ -248,6 +248,8 @@ export interface Settings {
   showPostGame: boolean;
   /** Draw each player's scouting tags on the loading screen (HUD layer). */
   loadingTags: boolean;
+  objectiveTimers: boolean;
+  scoreboardGold: boolean;
   /** "auto" follows the queue you're in; otherwise forced. */
   mode: "auto" | GameModeKind;
   /** Last auto-detected mode (used when not in a lobby/game). */
@@ -350,6 +352,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoHideInGame: true,
   showPostGame: true,
   loadingTags: true,
+  objectiveTimers: true,
+  scoreboardGold: true,
   leaguePath: "",
   scanRegion: SCAN_REGION,
   startGold: 1400,

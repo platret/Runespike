@@ -16,6 +16,8 @@
   --tru: #d6dde0;
   --line: rgba(255, 255, 255, 0.13);
   --tier: #94a1a7;
+  --ally: #62b6f0;
+  --enemy: #f07b72;
   color: var(--text);
 }
 

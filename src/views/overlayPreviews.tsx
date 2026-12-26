@@ -5,6 +5,8 @@ import { te } from "../i18nText";
 import { LogoMark } from "../ui/LogoMark";
 import { OverlayScene } from "./OverlayStage";
 import { AbilityArrow, Badge, CheckIcon } from "./layerParts";
+import { SAMPLE_TIMERS, TimerBar } from "./ObjectiveTimers";
+import { SAMPLE_GOLD, ScoreboardSample } from "./ScoreboardGold";
 import type { OverlayId } from "./overlaysModel";
 import "./layer.css";
 import "./loadingTags.css";
@@ -87,6 +89,8 @@ function DiscordPreview() {
 }
 
 const SCENES: Partial<Record<OverlayId, () => ReactNode>> = {
+  timers: () => <TimerBar timers={SAMPLE_TIMERS} now={0} />,
+  scoreboard: () => <ScoreboardSample gold={SAMPLE_GOLD} />,
   levelup: () => <LevelPreview />,
   augments: () => <Badge name="Draw Your Sword" sample={{ grade: "S", line: "57.2% WR" }} best style={{}} />,
   picks: () => (

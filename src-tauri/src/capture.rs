@@ -108,6 +108,42 @@ impl From<Region> for Frac {
     }
 }
 
+/// The monitor `area` (the game's client rectangle) is on, that monitor's own rectangle starting at
+/// 0,0 and `area` inside it. Without a game window: the whole primary monitor.
+#[cfg(windows)]
+fn monitor_with(area: Option<PxRect>) -> Result<(xcap::Monitor, PxRect, PxRect), String> {
+    let mut monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
+    // Monitor rectangles in virtual-desktop pixels (the same space as the game's client rect).
+    let rects: Vec<PxRect> = monitors
+        .iter()
+        .map(|m| {
+            let (w, h) = (m.width().unwrap_or(0), m.height().unwrap_or(0));
+            PxRect::new(m.x().unwrap_or(0), m.y().unwrap_or(0), w.min(i32::MAX as u32) as i32, h.min(i32::MAX as u32) as i32)
+        })
+        .collect();
+    let (index, area) = match area.and_then(|a| geom::monitor_for(a, &rects).map(|i| (i, a))) {
+        Some(found) => found,
+        None => {
+            let i = monitors.iter().position(|m| m.is_primary().unwrap_or(false)).or((!monitors.is_empty()).then_some(0)).ok_or("no monitor found")?;
+            (i, rects[i])
+        }
+    };
+    let mon = rects[index];
+    Ok((monitors.swap_remove(index), PxRect::new(0, 0, mon.w, mon.h), area.relative_to(mon.x, mon.y)))
+}
+
+/// A picture of the game window (or the primary monitor without one), kept in memory only.
+#[cfg(windows)]
+pub fn picture(area: Option<PxRect>) -> Result<image::RgbaImage, String> {
+    let (monitor, local_mon, area) = monitor_with(area)?;
+    let r = area.intersect(&local_mon).ok_or("the League window is not on screen")?;
+    monitor.capture_region(r.x as u32, r.y as u32, r.w as u32, r.h as u32).map_err(|e| e.to_string())
+}
+#[cfg(not(windows))]
+pub fn picture(_area: Option<PxRect>) -> Result<image::RgbaImage, String> {
+    Err("Screen capture is only available on Windows".into())
+}
+
 /// Screen capture + OCR of `region` of `area`.
 ///
 /// `area` is the League game window's client rectangle in screen pixels (see gamewin.rs); the scan
@@ -126,29 +162,7 @@ pub fn scan(region: Region, mask: &[Region], debug: bool, area: Option<PxRect>) 
         let _ = windows::Win32::System::WinRT::RoInitialize(windows::Win32::System::WinRT::RO_INIT_MULTITHREADED);
     }
 
-    let monitors = xcap::Monitor::all().map_err(|e| e.to_string())?;
-    // Monitor rectangles in virtual-desktop pixels (the same space as the game's client rect).
-    let rects: Vec<PxRect> = monitors
-        .iter()
-        .map(|m| {
-            let (w, h) = (m.width().unwrap_or(0), m.height().unwrap_or(0));
-            PxRect::new(m.x().unwrap_or(0), m.y().unwrap_or(0), w.min(i32::MAX as u32) as i32, h.min(i32::MAX as u32) as i32)
-        })
-        .collect();
-    let primary = monitors.iter().position(|m| m.is_primary().unwrap_or(false)).or((!monitors.is_empty()).then_some(0));
-    // The game's monitor (when the game window is known), else the primary one.
-    let (index, area) = match area.and_then(|a| geom::monitor_for(a, &rects).map(|i| (i, a))) {
-        Some(found) => found,
-        None => {
-            let i = primary.ok_or("no monitor found")?;
-            (i, rects[i])
-        }
-    };
-    let monitor = &monitors[index];
-    let mon = rects[index];
-    // Everything below is monitor-local (what xcap's capture_region takes).
-    let local_mon = PxRect::new(0, 0, mon.w, mon.h);
-    let area = area.relative_to(mon.x, mon.y);
+    let (monitor, local_mon, area) = monitor_with(area)?;
     let crop_r = geom::scan_crop(region.into(), area, local_mon).ok_or("the League window is not on screen")?;
     // Capture only the card band instead of the whole screen and cropping afterwards: this runs
     // every ~0.6 s while auto-detect is on, and a full 4K grab is ~33 MB per shot.

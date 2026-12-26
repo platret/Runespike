@@ -2,7 +2,7 @@ import type { Settings } from "../app/store";
 import type { IconName } from "../ui/icons";
 import { hudOf } from "./hudSettings";
 
-export type OverlayId = "hud" | "loadingtags" | "levelup" | "shop" | "augments" | "picks" | "champselect" | "matchwindow" | "postgame" | "discord";
+export type OverlayId = "hud" | "timers" | "scoreboard" | "loadingtags" | "levelup" | "shop" | "augments" | "picks" | "champselect" | "matchwindow" | "postgame" | "discord";
 
 export interface OverlayDef {
   id: OverlayId;
@@ -14,6 +14,8 @@ export interface OverlayDef {
 
 export const OVERLAYS: OverlayDef[] = [
   { id: "hud", title: "Item panel", desc: "Your next items and why, on screen for the whole game.", icon: "layers" },
+  { id: "timers", title: "Objective timers", desc: "Dragon, Baron, Herald, inhibitors and team buffs at the top of the screen.", icon: "clock", only: "Summoner's Rift" },
+  { id: "scoreboard", title: "Gold on the scoreboard", desc: "Hold Tab to see who has more item gold in every lane.", icon: "coin", only: "Summoner's Rift" },
   { id: "loadingtags", title: "Loading screen tags", desc: "Short notes on each player, like a loss streak, between the two rows of cards.", icon: "user" },
   { id: "levelup", title: "Level-up arrow", desc: "Points at the ability to level next, on League's ability bar.", icon: "chevronUp" },
   { id: "shop", title: "Shop detection", desc: "Brings a faded item panel back while League's shop is open.", icon: "coin" },
@@ -39,6 +41,10 @@ export function overlayOn(id: OverlayId, s: Settings): boolean {
       return s.shopDetect;
     case "levelup":
       return hudOf(s).levelArrows;
+    case "timers":
+      return s.objectiveTimers;
+    case "scoreboard":
+      return s.scoreboardGold;
     case "loadingtags":
       return s.loadingTags;
     case "champselect":
@@ -64,6 +70,10 @@ export function overlayPatch(id: OverlayId, on: boolean, s: Settings): Partial<S
       return { shopDetect: on };
     case "levelup":
       return { hud: { ...hudOf(s), levelArrows: on } };
+    case "timers":
+      return { objectiveTimers: on };
+    case "scoreboard":
+      return { scoreboardGold: on };
     case "loadingtags":
       return { loadingTags: on };
     case "champselect":
@@ -88,6 +98,7 @@ export function overlayWarning(id: OverlayId, s: Settings): OverlayWarning | nul
   if (!overlayOn(id, s)) return null;
   const layerOn = s.hudEnabled || s.autoDetectAugments;
   switch (id) {
+    case "timers":
     case "shop":
       return s.hudEnabled ? null : NEEDS_PANEL;
     case "levelup":

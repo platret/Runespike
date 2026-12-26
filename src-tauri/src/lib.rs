@@ -29,6 +29,7 @@ mod lcu_ws;
 mod league_import;
 mod live;
 mod recorder;
+mod scoreboard;
 mod startup;
 mod store;
 mod tray_menu;
@@ -280,7 +281,7 @@ fn apply_hud_visibility(app: &AppHandle) {
     let state = app.state::<AppState>();
     let editing = state.hud_edit.load(Ordering::SeqCst);
     let preview = HUD_PREVIEW.load(Ordering::Relaxed);
-    let wanted_in_game = state.in_game.load(Ordering::Relaxed) && (state.hud_enabled.load(Ordering::Relaxed) || state.auto_detect());
+    let wanted_in_game = state.in_game.load(Ordering::Relaxed) && (state.hud_enabled.load(Ordering::Relaxed) || state.auto_detect() || state.flag("scoreboardGold", true));
     let wanted_loading = state.loading.load(Ordering::Relaxed) && state.flag("loadingTags", true);
     if hud::layer_visible(editing, preview, wanted_in_game || wanted_loading, gamewin::current(app), hud::has_focus(&hud)) {
         place_layer(app, &hud);
@@ -1316,6 +1317,7 @@ pub fn run() {
             sync_hud_suspended(&handle);
             tauri::async_runtime::spawn(auto_detect_loop(handle.clone()));
             tauri::async_runtime::spawn(shop_detect_loop(handle.clone()));
+            tauri::async_runtime::spawn(scoreboard::watch(handle.clone()));
             spawn_hotkey_poller(handle.clone());
             tauri::async_runtime::spawn(lcu_ws::run(handle.clone()));
             gamewin::spawn(handle.clone());

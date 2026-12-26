@@ -1723,6 +1723,9 @@ const words: Words = {
   "This window comes up when you open the League client.": "Esta ventana aparece cuando abres el cliente de League.",
   "This window stays closed until you or League open it.": "Esta ventana sigue cerrada hasta que tú o League la abran.",
   "Runespike waits in the tray after you turn on your PC.": "Runespike espera en la bandeja después de encender el PC.",
+  "Dragon, Baron, Herald, inhibitors and team buffs at the top of the screen.": "Dragón, Barón, Heraldo, inhibidores y mejoras de equipo en la parte superior de la pantalla.",
+  "Gold on the scoreboard": "Oro en el marcador",
+  "Hold Tab to see who has more item gold in every lane.": "Mantén Tab para ver quién tiene más oro en objetos en cada línea.",
 };
 
 export default words;

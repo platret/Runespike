@@ -29,8 +29,8 @@ export function badgeStyle(
     : ({ left, top: `calc(${+((region.y + badges.dy) * 100).toFixed(4)}vh - 8px)`, "--nl-shift": "-100%" } as CSSProperties);
 }
 
-/** Top-center point of the notices row (screen fractions; set in the layout editor). */
-export function noticesStyle(n: HudLayout["notices"]): CSSProperties {
+/** Top-center point of a row at the top of the screen (screen fractions; set in the layout editor). */
+export function topRowStyle(n: HudLayout["notices"]): CSSProperties {
   return { left: `${+(n.x * 100).toFixed(4)}vw`, top: `${+(n.y * 100).toFixed(4)}vh` };
 }
 

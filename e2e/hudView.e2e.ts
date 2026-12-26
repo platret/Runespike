@@ -209,3 +209,49 @@ test("the full view says how to counter the lane opponent, the small one doesn't
   await expect(counter).toHaveCount(0);
   await expect(hud.locator(".nl-big .nl-foe")).toHaveCount(5);
 });
+
+test("objective timers run at the top of the screen and leave with their switch", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = riftGame();
+  game.gameData.gameTime = 1430;
+  Object.assign(game, { events: { Events: [{ EventName: "BaronKill", EventTime: 1400, KillerName: "Nobody" }, { EventName: "InhibKilled", EventTime: 1420, InhibKilled: "Barracks_T2_C1" }] } });
+  await emit(page, "live-game", game);
+  const bar = hud.locator(".nl-timers");
+  await expect(bar.locator(".nl-timer.is-dragon")).toHaveText("Up");
+  await expect(bar.locator(".nl-timer.is-baron")).toHaveText(/^5:[23]\d$/);
+  await expect(bar.locator(".is-inhibitor.is-enemy")).toHaveText(/^Mid4:[45]\d$/);
+  await expect(bar.locator(".nl-timer.is-baron")).toHaveText("5:27");
+  await act(page, "updateSettings", { objectiveTimers: false });
+  await expect(bar).toHaveCount(0);
+});
+
+test("gold on the scoreboard: an arrow to the richer player in every lane while Tab is held", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  await emit(page, "live-game", riftGame());
+  await expect.poll(() => storeValue(hud, "(s) => !!s.view?.gold")).toBe(true);
+  const gold = await storeValue<{ lanes: Array<number | null>; mine: number }>(hud, "(s) => s.view.gold");
+  const lanes = gold.lanes.filter((g): g is number => g !== null);
+  const spot = { x: 0.1, y: 0.25, w: 0.8, h: 0.6, mine: { right: false, row: gold.mine } };
+  const rows = hud.locator(".nl-sbg-row");
+  await expect(async () => {
+    await emit(hud, "scoreboard", spot);
+    await expect(rows).toHaveCount(lanes.length, { timeout: 500 });
+  }).toPass();
+  for (const [i, g] of lanes.entries()) await expect(rows.nth(i).locator(".nl-sbg-lead")).toHaveClass(Math.abs(g) < 100 ? /is-even/ : g > 0 ? /is-ally/ : /is-enemy/);
+  const box = (await hud.locator(".nl-sbg").boundingBox())!;
+  const first = (await rows.first().boundingBox())!;
+  expect(first.x + first.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
+
+  const arrow = hud.locator(".nl-sbg-total .nl-sbg-arrow");
+  const pointsRight = () => arrow.evaluate((el) => (el as unknown as SVGElement).style.transform !== "");
+  const before = await pointsRight();
+  await emit(hud, "scoreboard", { ...spot, mine: { right: true, row: gold.mine } });
+  await expect.poll(pointsRight).toBe(!before);
+  await emit(hud, "scoreboard", { ...spot, mine: { right: false, row: (gold.mine + 1) % 5 } });
+  await expect(rows).toHaveCount(0);
+  await expect(hud.locator(".nl-sbg-total")).toBeVisible();
+  await emit(hud, "scoreboard", null);
+  await expect(hud.locator(".nl-sbg")).toHaveCount(0);
+});

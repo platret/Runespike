@@ -133,15 +133,15 @@ export function moveElement(id: HudElementId, base: HudSettings, rect: Rect, dx:
       const badges = { ...b, dx: round(clamp(b.dx + fx, BADGE_SHIFT.min, BADGE_SHIFT.max)), dy: round(clamp(b.dy + fy, BADGE_SHIFT.min, BADGE_SHIFT.max)) };
       return { ...base, layout: { ...base.layout, badges } };
     }
-    case "notices": {
-      const n = base.layout.notices;
-      return { ...base, layout: { ...base.layout, notices: { x: round(clamp(n.x + fx, 0, 1)), y: round(clamp(n.y + fy, 0, 1)) } } };
+    case "notices":
+    case "timers": {
+      const n = base.layout[id];
+      return { ...base, layout: { ...base.layout, [id]: { x: round(clamp(n.x + fx, 0, 1)), y: round(clamp(n.y + fy, 0, 1)) } } };
     }
   }
 }
 
-/** Whether a piece can be resized (the top notices can't). */
-export const resizable = (id: HudElementId) => id !== "notices";
+export const resizable = (id: HudElementId) => id !== "notices" && id !== "timers";
 
 /** The settings of one piece resized by `factor` (new width / width at `base`). */
 export function resizeElement(id: HudElementId, base: HudSettings, factor: number): HudSettings {
@@ -156,6 +156,7 @@ export function resizeElement(id: HudElementId, base: HudSettings, factor: numbe
       return { ...base, layout: { ...base.layout, badges: { ...base.layout.badges, scale } } };
     }
     case "notices":
+    case "timers":
       return base;
   }
 }

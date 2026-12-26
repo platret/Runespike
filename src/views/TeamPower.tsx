@@ -1,7 +1,8 @@
 import { memo, useMemo } from "react";
 import { useApp, type Derived } from "../app/store";
 import { powerSpikes } from "../engine/intel";
-import { CATEGORY_LABEL, LANE_LABEL, shortGold, signedGold, type BuildingToward, type EnemyBuild, type LaneMatchup, type PlayerPower, type TeamPower } from "../engine/power";
+import { shortGold, signedGold } from "../engine/goldText";
+import { CATEGORY_LABEL, LANE_LABEL, type BuildingToward, type EnemyBuild, type LaneMatchup, type PlayerPower, type TeamPower } from "../engine/power";
 import type { StaticData } from "../engine/types";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";

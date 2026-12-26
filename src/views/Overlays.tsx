@@ -131,6 +131,8 @@ function LastGameRow() {
 }
 
 const OPTIONS: Partial<Record<OverlayId, { preview?: boolean; rows?: () => ReactNode }>> = {
+  timers: { preview: true },
+  scoreboard: { preview: true },
   loadingtags: { preview: true },
   levelup: { preview: true, rows: () => <AbilityBarRows /> },
   shop: {

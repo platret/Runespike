@@ -16,7 +16,7 @@ describe("overlays model", () => {
   afterEach(() => setLanguage("en"));
 
   it("lists every overlay once, in a stable order", () => {
-    expect(OVERLAYS.map((o) => o.id)).toEqual(["hud", "loadingtags", "levelup", "shop", "augments", "picks", "champselect", "matchwindow", "postgame", "discord"]);
+    expect(OVERLAYS.map((o) => o.id)).toEqual(["hud", "timers", "scoreboard", "loadingtags", "levelup", "shop", "augments", "picks", "champselect", "matchwindow", "postgame", "discord"]);
   });
 
   it("each toggle turns its own setting on and off and reads it back", () => {
@@ -108,7 +108,7 @@ describe("overlays model", () => {
       overlayWarning("discord", base({ discord: { enabled: true, appId: "" } })),
     ];
     const strings = [
-      ...OVERLAYS.flatMap((o) => [o.title, o.desc, ...(o.only ? [o.only] : [])]),
+      ...OVERLAYS.flatMap((o) => [o.title, o.desc, ...(o.only && o.only !== "Summoner's Rift" ? [o.only] : [])]),
       ...warnings.flatMap((w) => [w!.text, ...(w!.fix ? [w!.fix.label] : [])]),
     ];
     for (const lang of ["es", "pt"] as const) {

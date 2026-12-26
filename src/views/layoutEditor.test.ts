@@ -124,7 +124,7 @@ describe("layout editor → settings", () => {
   });
 
   it("reset puts one piece (or all) back", () => {
-    const moved = { ...HUD_DEFAULTS, x: 0.2, y: 0.3, scale: 1.3, barX: 0.5, layout: { badges: { dx: 0.1, dy: 0.1, scale: 1.2 }, notices: { x: 0.2, y: 0.2 } } };
+    const moved = { ...HUD_DEFAULTS, x: 0.2, y: 0.3, scale: 1.3, barX: 0.5, layout: { badges: { dx: 0.1, dy: 0.1, scale: 1.2 }, notices: { x: 0.2, y: 0.2 }, timers: { x: 0.3, y: 0.1 } } };
     const hudOnly = withReset(moved, "hud");
     expect(hudOnly).toMatchObject({ x: null, y: null, scale: HUD_DEFAULTS.scale, barX: 0.5 });
     expect(hudOnly.layout.badges.dx).toBe(0.1);
@@ -143,7 +143,7 @@ describe("layout editor → settings", () => {
 describe("layout settings", () => {
   it("normalizes a missing / partial / invalid layout", () => {
     expect(normalizeHud({}).layout).toEqual(LAYOUT_DEFAULTS);
-    expect(normalizeLayout({ badges: { dy: 0.04 }, notices: { x: 7 } })).toEqual({ badges: { dx: 0, dy: 0.04, scale: 1 }, notices: { x: 1, y: 0.005 } });
+    expect(normalizeLayout({ badges: { dy: 0.04 }, notices: { x: 7 } })).toEqual({ badges: { dx: 0, dy: 0.04, scale: 1 }, notices: { x: 1, y: 0.005 }, timers: LAYOUT_DEFAULTS.timers });
     expect(normalizeLayout("junk")).toEqual(LAYOUT_DEFAULTS);
   });
 

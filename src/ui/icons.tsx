@@ -42,9 +42,16 @@ export type IconName =
   | "maximize"
   | "restore"
   | "trendUp"
-  | "trendDown";
+  | "trendDown"
+  | "clock";
 
 const PATHS: Record<IconName, ReactNode> = {
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
   minus: <path d="M5 12h14" />,
   maximize: <rect x="5" y="5" width="14" height="14" rx="1.5" />,
   restore: (

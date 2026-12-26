@@ -17,12 +17,14 @@ import { MiniHud, useHudEditing } from "./MiniHud";
 import { abilitySlotCss, type HudLayout } from "./hudSettings";
 import * as bridge from "../bridge";
 import { collectMask } from "./captureMask";
-import { AbilityArrow, Badge, CheckIcon, RerollIcon, SAMPLE_CARDS, badgeStyle, noticesStyle } from "./layerParts";
+import { AbilityArrow, Badge, CheckIcon, RerollIcon, SAMPLE_CARDS, badgeStyle, topRowStyle } from "./layerParts";
 import type { LayerBadge } from "./layerView";
 import { LayoutEditor } from "./LayoutEditor";
 import "../ui/fonts.css";
 import "./layer.css";
 import { LoadingTags } from "./LoadingTags";
+import { ObjectiveTimers } from "./ObjectiveTimers";
+import { ScoreboardGold } from "./ScoreboardGold";
 
 export { initLayer } from "../app/layerStore";
 
@@ -64,13 +66,15 @@ export default function Layer() {
           <AugmentBadges />
           <StatBadges />
           {/* One row at the top center: never stacks down into the badges (720p is tight). */}
-          <div className="nl-top-notices" style={noticesStyle(layout.notices)}>
+          <div className="nl-top-notices" style={topRowStyle(layout.notices)}>
             <PickReminder />
             <PickedNotice />
             <RerollNotice />
           </div>
           <LevelUpArrow />
           <LoadingTags />
+          <ObjectiveTimers />
+          <ScoreboardGold />
           <CalibrationPreview />
           <MiniHud big={big} />
         </>

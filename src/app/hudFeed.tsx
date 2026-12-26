@@ -6,17 +6,20 @@
 // window is often hidden in game and its timers are throttled then. Only the parts that changed are
 // sent; the layer asks for the whole view when it (re)loads or is shown again (`request-hud-view`).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "../bridge";
 import { rerollAdvice, type AugmentScore } from "../engine/augments";
 import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
+import { objectives } from "../engine/objectives";
+import { LANES, type TeamPower } from "../engine/power";
+import type { GameSnapshot } from "../engine/types";
 import { statName } from "../engine/statPicks";
 import { hudWakeReason } from "../views/hudLogic";
 import { useHudModel, sampleHudModel } from "../views/hudModel";
 import type { HudModel } from "../views/MiniHud";
 import { hudOf, type HudSettings } from "../views/hudSettings";
 import { augmentBadge } from "../views/layerParts";
-import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerView } from "../views/layerView";
+import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
 import { useApp, useDerived, type Settings } from "./store";
 
 /** Gold for a purchase worth looking at the HUD for (wakes a faded HUD). */
@@ -49,6 +52,31 @@ export function shownModel(m: HudModel, hud: HudSettings): HudModel {
     ...(hud.showPower ? {} : { power: undefined }),
     ...(hud.showFarm ? {} : { farm: undefined }),
     ...(hud.showStats ? {} : { stats: [], statsVs: undefined }),
+  };
+}
+
+const CLOCK_SLACK_MS = 700;
+
+function useTimers(game: GameSnapshot | null, on: boolean): LayerTimers | null {
+  const clock = useRef({ time: -1, started: 0 });
+  return useMemo(() => {
+    const found = game && on ? objectives(game) : undefined;
+    if (!game || !found) return null;
+    const started = Date.now() - game.gameTime * 1000;
+    if (clock.current.time !== game.gameTime && Math.abs(started - clock.current.started) > CLOCK_SLACK_MS) clock.current.started = started;
+    clock.current.time = game.gameTime;
+    const { timers, buffs, inhibitors } = found;
+    return { started: clock.current.started, timers, buffs, inhibitors };
+  }, [game, on]);
+}
+
+export function laneGold(power: TeamPower | undefined): LayerGold | null {
+  if (!power?.teamsComparable || !power.lanes.length) return null;
+  return {
+    lanes: LANES.map((lane) => power.lanes.find((l) => l.lane === lane)?.itemGold ?? null),
+    mine: LANES.findIndex((lane) => power.lanes.some((l) => l.lane === lane && l.mine)),
+    ally: power.ally.itemGold,
+    enemy: power.enemy.itemGold,
   };
 }
 
@@ -124,6 +152,9 @@ export function useLayerView(): LayerView {
     [settings.loadingTags, loadingGame, profiles, teamOrder, mainShown],
   );
 
+  const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled);
+  const lanes = useMemo(() => (game && settings.scoreboardGold ? laneGold(derived.power) : null), [game, settings.scoreboardGold, derived.power]);
+
   return {
     settings: layerSettings,
     live: live && !live.ended ? { loading: !!live.loading } : null,
@@ -141,11 +172,13 @@ export function useLayerView(): LayerView {
     reroll,
     myAugments,
     loadingTags,
+    timers,
+    gold: lanes,
   };
 }
 
 function layerSettingsFrom(s: Settings): LayerView["settings"] {
-  return { language: s.language, hotkeyToggle: s.hotkeyToggle, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit, hotkeyBuildPrev: s.hotkeyBuildPrev, hotkeyBuildNext: s.hotkeyBuildNext, hotkeyBig: s.hotkeyBig, hudEnabled: s.hudEnabled, hudBig: s.hudBig, scanRegion: s.scanRegion, badgePlacement: s.badgePlacement, hud: hudOf(s) };
+  return { language: s.language, hotkeyToggle: s.hotkeyToggle, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit, hotkeyBuildPrev: s.hotkeyBuildPrev, hotkeyBuildNext: s.hotkeyBuildNext, hotkeyBig: s.hotkeyBig, hudEnabled: s.hudEnabled, hudBig: s.hudBig, objectiveTimers: s.objectiveTimers, scanRegion: s.scanRegion, badgePlacement: s.badgePlacement, hud: hudOf(s) };
 }
 
 // ------------------------------------------------------------------ sending
@@ -193,7 +226,7 @@ export function HudFeed() {
     return () => {
       alive = false;
       off?.();
-      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS });
+      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS, timers: null, gold: null });
     };
   }, []);
   useEffect(() => {

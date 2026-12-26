@@ -277,6 +277,16 @@ export interface LeagueWindowMode {
   source?: "client" | "game.cfg";
 }
 
+export interface ScoreboardSpot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  mine: { right: boolean; row: number } | null;
+}
+
+export const SCOREBOARD_EVENT = "scoreboard";
+
 /** League's display mode, read-only (League client settings, else game.cfg). */
 export async function leagueWindowMode(): Promise<LeagueWindowMode> {
   if (isTauri) return tauriInvoke<LeagueWindowMode>("league_window_mode");

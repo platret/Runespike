@@ -4,17 +4,20 @@ Runespike runs on your PC. It has no server, no account and no telemetry.
 
 ## Reads
 - **Riot's Live Client Data API** (`https://127.0.0.1:2999`): the running game. Read-only.
-- **The League client** (`127.0.0.1`, with the sign-in from the client's own lockfile): champ select, game phase, region, match history and end-of-game stats.
-- **Part of the screen**, read with Windows' built-in text recognition: augment cards in ARAM: Mayhem and Arena, and the shop area if you let the item panel fade while you play. Pictures stay in memory and are never sent.
+- **The League client** (`127.0.0.1`, with the sign-in from the client's own lockfile): champ select, game phase, region, match history, end-of-game stats, League's camp timer setting, and the level, rank, mastery and last 20 games of the players in your game. In a queue that hides names, teammates are looked up only from the loading screen on.
+- **Part of the screen**, read with Windows' built-in text recognition: augment cards in ARAM: Mayhem and Arena, the shop area if you let the item panel fade while you play, and the scoreboard while you hold Tab, to find where each lane's row is. Pictures stay in memory and are never sent.
 - **Which keys you hold**: the overlay's own shortcuts, and Esc, Shift, Alt and the arrow keys while you move the overlay. Only while League or the app is in front, or while you move the overlay. Windows itself tells the app when you press one of its Ctrl+Alt shortcuts anywhere else.
 - **Public web pages** over HTTPS from a fixed list of hosts: Data Dragon, CommunityDragon, OP.GG, HexMayhem, and a statistics file on GitHub whose address you can change or clear.
 - **This project's newest release on GitHub**, once per start and when you press Check for updates. Turn off the check at start in Settings > General > Update automatically.
 
 ## Writes
 - **Its own `data` folder**: settings, history, saved pages, logs. With "Record games for testing" on, also game data with player names removed.
-- **The League client**, only when you use the import: rune pages and item sets whose name starts with "Runespike:".
-- **Windows' autostart entry**, only when you turn on "Launch with Windows".
+- **The League client**, when "Set runes and items for me" is on or you press import: rune pages and item sets whose name starts with "Runespike:".
+- **One League setting**, `MinimapEnableAllTimers`, when you turn camp timers on or off.
+- **Windows' autostart entry**, when "Launch with Windows" is on.
 - **Its own exe**, when a newer release is out. The `data` folder is left alone.
+
+The introduction on the first start shows runes and items, camp timers and Launch with Windows switched on. Nothing is written until you press Continue there, and Skip leaves all three off.
 
 ## Never
 It never reads or changes game memory, injects code, plays or buys for you, or shows hidden information. The only program it downloads is its own next version.

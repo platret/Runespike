@@ -1,6 +1,7 @@
 //! League's own "Enable All Camp Timers" setting: exact respawn times of every camp on the minimap,
 //! drawn by the game. Read and changed through the League client only when the user flips the
-//! switch; without a running client the wish is kept and applied once when it opens.
+//! switch or confirms the introduction. Without a running client the wish is kept and applied once
+//! when it opens.
 
 use crate::{diag, lcu::LcuApi, league_import, store};
 use serde_json::{json, Value};

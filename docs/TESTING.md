@@ -6,7 +6,12 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 - [ ] The Play page says in one line that League runs in Borderless, the overlay is on and the builds are up to date. If something is missing, it shows a list with what to do.
 - [ ] **Preview overlay** on the Play page shows the panel.
 
+## In champ select
+- [ ] The match window opens by itself. Every enemy pick shows three counters for its lane, and your own lane is outlined.
+- [ ] In a normal game each teammate has a card with rank, mastery and form. In ranked there are no names, and a line says so.
+
 ## On the loading screen
+- [ ] The match window shows all ten players, and marks who queued together.
 - [ ] Small tags such as "Hot streak" appear between the two rows of players, if op.gg knows them. They need live stats and a normal game, not Practice Tool.
 - [ ] They cover no names, and they are gone when the game starts.
 
@@ -15,6 +20,10 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 - [ ] It shows three items with a price and a reason.
 - [ ] Clicks and mouse movement go through it.
 - [ ] Holding Tab shows the full view beside the scoreboard. Letting go shrinks it.
+- [ ] While you hold Tab, each lane has an arrow and a number in the middle of the scoreboard, on the right row.
+- [ ] Dragon and Baron count down at the top, left of the middle.
+- [ ] With camp timers on, League shows them on the minimap.
+- [ ] Alt+X opens your match, Ctrl+X the players. The same keys close it.
 - [ ] Buying a component lowers the price of the item. Finishing an item changes the list.
 - [ ] Buying boots removes boots from the list.
 - [ ] Alt+Tab hides the panel, and going back shows it.

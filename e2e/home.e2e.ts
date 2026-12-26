@@ -31,6 +31,16 @@ test("the home page shows who is signed in, their rank and their matches without
   await expect(profile).toBeVisible();
 });
 
+test("the home page keeps the shape of your profile while it loads", async ({ start, context }) => {
+  await signIn(context);
+  await context.addInitScript(() => void ((window as unknown as { __NEXIS_LCU__: { mock: { wait: number } } }).__NEXIS_LCU__.mock.wait = 1500));
+  const page = await start();
+  const matches = page.getByRole("region", { name: "Match history" });
+  await expect(matches.getByRole("status", { name: "Loading" })).toBeVisible();
+  await expect(matches.getByRole("listitem").first()).toContainText("Vayne");
+  await expect(matches.getByRole("status")).toHaveCount(0);
+});
+
 test("looking up a champion from the home page opens how to play it", async ({ start, context }) => {
   const page = await signedIn(start, context);
   const mine = page.getByRole("region", { name: "Your champions" });

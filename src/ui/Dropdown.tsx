@@ -9,6 +9,7 @@ export interface DropdownOption<T extends string> {
   value: T;
   label: string;
   hint?: string;
+  icon?: ReactNode;
 }
 
 export function Dropdown<T extends string>({
@@ -135,6 +136,7 @@ export function Dropdown<T extends string>({
                 }
               }}
             >
+              {o.icon}
               <span className="dd-opt-text">
                 <span className="dd-opt-label">{tx(o.label)}</span>
                 {o.hint && <span className="dd-opt-hint">{tx(o.hint)}</span>}

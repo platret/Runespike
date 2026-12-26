@@ -1,4 +1,9 @@
+import type { ReactNode } from "react";
+import { opggPosition } from "../engine/sources/opgg";
 import type { TierPosition } from "../engine/sources/tierlists";
+import { ClientArt } from "./ClientArt";
+
+const CLIENT_NAME: Record<TierPosition, string> = { top: "top", jungle: "jungle", mid: "middle", adc: "bottom", support: "utility" };
 
 const LANE: Record<Exclude<TierPosition, "jungle" | "support">, string> = {
   top: "M5 19V5h14",
@@ -10,10 +15,10 @@ const SHAPE = {
   support: "M12 21 8.5 11 2.5 9l4-4L12 8l5.5-3 4 4-6 2zM12 2l2 2.5-2 2-2-2z",
 };
 
-export function RoleIcon({ role, size = 24 }: { role?: TierPosition; size?: number }) {
+function DrawnRole({ role, size, label }: { role?: TierPosition; size: number; label?: string }) {
   const shape = role === "jungle" || role === "support" ? SHAPE[role] : undefined;
   return (
-    <svg className="role-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg className="role-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" role={label && "img"} aria-label={label} aria-hidden={!label}>
       {shape ? (
         <path d={shape} fill="currentColor" />
       ) : (
@@ -23,5 +28,19 @@ export function RoleIcon({ role, size = 24 }: { role?: TierPosition; size?: numb
         </>
       )}
     </svg>
+  );
+}
+
+export function RoleIcon({ role, size = 24, label }: { role?: TierPosition; size?: number; label?: string }) {
+  return <ClientArt className="role-icon" path={role && `svg/position-${CLIENT_NAME[role]}.svg`} size={size} label={label} fallback={<DrawnRole role={role} size={size} label={label} />} />;
+}
+
+export function RoleTag({ position, size = 16, label, children }: { position?: string; size?: number; label?: string; children: ReactNode }) {
+  const role = opggPosition(position);
+  return (
+    <span className="role-tag">
+      {role && <RoleIcon role={role} size={size} label={label} />}
+      {children}
+    </span>
   );
 }

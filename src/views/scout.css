@@ -14,7 +14,7 @@
 }
 .sc-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1.2fr) 144px 104px 148px minmax(0, 1.4fr);
+  grid-template-columns: 36px minmax(0, 1.4fr) 172px 104px 148px minmax(0, 1.25fr);
   padding-block: 10px;
 }
 .sc-cell {
@@ -23,6 +23,12 @@
   min-width: 0;
   font-size: var(--fs-small);
   line-height: 1.45;
+}
+.sc-rank {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .sc-name {
   overflow: hidden;
@@ -106,6 +112,7 @@
   grid-column: 2 / -1;
 }
 .sc-both .sc-rank {
+  justify-content: flex-end;
   text-align: right;
 }
 .sc-both .sc-form-tip,

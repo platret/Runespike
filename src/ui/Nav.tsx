@@ -7,6 +7,7 @@ import { Icon, type IconName } from "./icons";
 import { useLeagueClientConnected } from "./ImportToLeague";
 import { Skeleton } from "./controls";
 import { ProfileIcon, useMe } from "./Me";
+import { RankCrest } from "./RankCrest";
 import { SectionTabs } from "./SectionTabs";
 import { fadeOver } from "./motion";
 import { Logo, dragWindow } from "./TopBar";
@@ -50,7 +51,10 @@ function MyAccount() {
     );
   return (
     <button type="button" className="side-me" onClick={() => openTab("home")} title={me ? `${me.name}${me.tag}` : t("Not signed in")}>
-      <ProfileIcon me={me} size={36} />
+      <span className="side-me-face">
+        <ProfileIcon me={me} size={36} />
+        {rank && <RankCrest tier={rank.tier} size={24} />}
+      </span>
       <span className="side-me-text side-label">
         <strong>{me?.name ?? t("Not signed in")}</strong>
         <small>{!me ? t("Open League to load your profile") : rank ? rankLabel(rank).replace(rank.tier, t(rank.tier)) : me.account ? t("Unranked") : me.region}</small>

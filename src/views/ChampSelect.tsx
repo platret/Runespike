@@ -11,6 +11,7 @@ import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { PageHeader } from "../ui/PageHeader";
 import { PickingIcon } from "../ui/PickingIcon";
+import { RoleTag } from "../ui/RoleIcon";
 import { SectionTabs } from "../ui/SectionTabs";
 import { BuildView } from "./Build";
 import { ChampSelectHelper, Recommendation, useDraft } from "./ChampSelectHelper";
@@ -43,7 +44,11 @@ function MateSlot({ mate }: { mate: Mate }) {
       </span>
       <span className="draft-mate-text">
         <span className="draft-mate-name">{champion?.name ?? tx("Picking…")}</span>
-        {note && <span className="draft-mate-note">{note}</span>}
+        {note && (
+          <span className="draft-mate-note">
+            <RoleTag position={mate.position}>{note}</RoleTag>
+          </span>
+        )}
       </span>
     </li>
   );

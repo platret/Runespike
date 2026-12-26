@@ -385,6 +385,18 @@
     white-space: nowrap;
     transition: background-color var(--t-press), color var(--t-press);
   }
+  .seg-btn > .role-icon,
+  .role-tag > .role-icon {
+    margin-right: 6px;
+    vertical-align: -0.2em;
+  }
+  .seg-btn:not(.active, :hover) > .role-icon {
+    opacity: 0.6;
+  }
+  .rank-crest,
+  .dd-opt > .role-icon {
+    flex: none;
+  }
   .seg-btn::after {
     position: absolute;
     inset: -4px 0;

@@ -5,8 +5,11 @@ import { POSITION_LABEL, TIER_POSITIONS, type TierPosition } from "../engine/sou
 import { t as tx } from "../i18n";
 import { Dropdown } from "./Dropdown";
 import { Segmented } from "./controls";
+import { RoleIcon, RoleTag } from "./RoleIcon";
 
 export const ROLE_LABEL: Record<TierPosition, string> = { ...POSITION_LABEL, adc: "Bot" };
+
+export const ROLE_OPTIONS = TIER_POSITIONS.map((p) => ({ value: p, label: ROLE_LABEL[p], icon: <RoleIcon role={p} size={16} /> }));
 
 const MODES: GameModeKind[] = ["sr", "aram", "mayhem", "arena"];
 
@@ -50,8 +53,8 @@ export function openWithRole(champion: string, mode: GameModeKind, role?: TierPo
 }
 
 export function RoleFilter<T extends TierPosition | "all">({ value, onChange, all = false }: { value: T; onChange: (r: T) => void; all?: boolean }) {
-  const roles = [...(all ? ["all" as const] : []), ...TIER_POSITIONS] as T[];
-  return <Segmented<T> label={tx("Role")} value={value} options={roles.map((r) => ({ value: r, label: r === "all" ? "All" : ROLE_LABEL[r as TierPosition] }))} onChange={onChange} />;
+  const options = [...(all ? [{ value: "all", label: "All" }] : []), ...ROLE_OPTIONS] as Array<{ value: T; label: string }>;
+  return <Segmented<T> label={tx("Role")} value={value} options={options} onChange={onChange} />;
 }
 
 export function useSlashFocus(input: RefObject<HTMLInputElement | null>) {
@@ -86,9 +89,9 @@ export function RoleSelect({ d, main, align = "right" }: { d: Derived; main?: Ti
       label="Role"
       align={align}
       value={picked ?? ""}
-      options={[{ value: "", label: "Automatic", hint: "Champ select's role, or the champion's main role" }, ...TIER_POSITIONS.map((p) => ({ value: p, label: ROLE_LABEL[p] }))]}
+      options={[{ value: "", label: "Automatic", hint: "Champ select's role, or the champion's main role" }, ...ROLE_OPTIONS]}
       onChange={(r) => setRoleFor(id, r)}
-      trigger={tx(shown ? ROLE_LABEL[shown] : "Automatic")}
+      trigger={<RoleTag position={shown}>{tx(shown ? ROLE_LABEL[shown] : "Automatic")}</RoleTag>}
     />
   );
 }

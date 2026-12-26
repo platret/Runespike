@@ -3,11 +3,11 @@ import { tf, t as tx } from "../i18n";
 import { MODE_LABEL, actions, useApp, type Derived } from "../app/store";
 import { CLASS_TAGS, guideGrid, yourChampions, type ClassTag, type GridSort } from "../engine/guideFacts";
 import { recentChampions, topPicks } from "../engine/home";
-import { TIER_POSITIONS, findTierRow, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
+import { findTierRow, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
 import { findChampion } from "../engine/staticData";
 import type { Champion } from "../engine/types";
 import { ChampionSearch } from "../ui/ChampionSearch";
-import { ROLE_LABEL } from "../ui/championControls";
+import { ROLE_OPTIONS } from "../ui/championControls";
 import { Section, Segmented } from "../ui/controls";
 import { Dropdown } from "../ui/Dropdown";
 import { GameIcon } from "../ui/GameIcon";
@@ -126,7 +126,7 @@ export function GuideStart({ d }: { d: Derived }) {
           onChange={setTag}
         />
         {roles && (
-          <Dropdown<RoleFilter> label="Role" value={role} options={[{ value: "all", label: "All roles" }, ...TIER_POSITIONS.map((p) => ({ value: p, label: ROLE_LABEL[p] }))]} onChange={setRole} />
+          <Dropdown<RoleFilter> label="Role" value={role} options={[{ value: "all", label: "All roles" }, ...ROLE_OPTIONS]} onChange={setRole} />
         )}
       </div>
       {!filtered && (quick.mine.length > 0 || quick.favs.length > 0 || quick.top.length > 0) && (

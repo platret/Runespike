@@ -5,6 +5,7 @@ import type { PlayerState } from "../engine/types";
 import { t, tf } from "../i18n";
 import { Card } from "./controls";
 import { GameIcon } from "./GameIcon";
+import { RoleTag } from "./RoleIcon";
 import "./role-editor.css";
 
 const laneOf = (p: PlayerState): Lane | undefined => {
@@ -77,7 +78,9 @@ export function RolesCard({ d }: { d: Derived }) {
         <span className="rb-team">{t("Enemy team")}</span>
         {LANES.map((lane) => (
           <div key={lane} className="rb-row">
-            <span className="rb-lane">{t(LANE_LABEL[lane])}</span>
+            <span className="rb-lane">
+              <RoleTag position={lane}>{t(LANE_LABEL[lane])}</RoleTag>
+            </span>
             {cell(allies, lane)}
             {cell(g.enemies, lane)}
           </div>

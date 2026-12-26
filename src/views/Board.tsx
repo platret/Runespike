@@ -13,6 +13,7 @@ import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { LogoMark } from "../ui/LogoMark";
 import { ObjectiveIcon } from "../ui/ObjectiveIcon";
+import { RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
 import { BoardCompare } from "./BoardCompare";
 import { Face, OBJECTIVE, games, pct1, roleName, signed, tone } from "./boardParts";
@@ -307,7 +308,9 @@ function Lanes({ lanes }: { lanes: BoardLane[] }) {
       <tbody>
         {lanes.map((l) => (
           <tr key={l.role} className={l.mine ? "is-mine" : ""}>
-            <td>{roleName(l.role)}</td>
+            <td>
+              <RoleTag position={l.role}>{roleName(l.role)}</RoleTag>
+            </td>
             <td>
               <span className="bd-diff">
                 <i className={l.gold >= 0 ? "is-ahead" : "is-behind"} style={{ width: `${(Math.abs(l.gold) / top) * 50}%` }} />
@@ -468,7 +471,13 @@ export default function Board() {
         <LogoMark size={20} />
         <h1>{t(TITLE[stage])}</h1>
         {stage === "game" && <span className="bd-clock tnum">{clock(v!.gameTime)}</span>}
-        {v?.role && stage !== "idle" && <span className="badge badge-gold">{tf("You: {role}", { role: roleName(v.role) })}</span>}
+        {v?.role && stage !== "idle" && (
+          <span className="badge badge-gold">
+            <RoleTag position={v.role} size={14}>
+              {tf("You: {role}", { role: roleName(v.role) })}
+            </RoleTag>
+          </span>
+        )}
         {v && (stage === "loading" || stage === "game") && <PageTabs hotkeys={v.hotkeys} />}
         <button type="button" className="icon-btn" onClick={() => void setMatchWindow(false)} aria-label={t("Hide window")} title={t("Hide window")}>
           <Icon name="close" size={16} />

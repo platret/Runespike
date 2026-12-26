@@ -33,9 +33,3 @@ export function ProfileIcon({ me, size }: { me: Me | null; size: number }) {
     </span>
   );
 }
-
-const CREST = "https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images/ranked-mini-crests";
-
-export function RankCrest({ tier, size }: { tier?: string; size: number }) {
-  return <img className="me-crest" src={`${CREST}/${(tier ?? "unranked").toLowerCase()}.svg`} alt="" width={size} height={size} draggable={false} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />;
-}

@@ -10,6 +10,8 @@ import { Skeleton } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
 import { PickingIcon } from "../ui/PickingIcon";
 import { Mains, MasteryLevel, PartyChip } from "../ui/PlayerFacts";
+import { RankCrest } from "../ui/RankCrest";
+import { RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
 import { lockedChampion } from "./draftModel";
 import "./scout.css";
@@ -90,16 +92,19 @@ export function MoreTags({ tags }: { tags: ScoutTag[] }) {
 function Rank({ profile, s }: { profile: PlayerProfile; s: ProfileSummary }) {
   const known = profile.source !== "lcu";
   const cell = (
-    <span className="sc-cell sc-rank">
-      <span>{known ? rankText(profile.rank) : tx("Rank not known")}</span>
-      <span className="sc-sub tnum">
-        {s.seasonWinRate !== undefined ? (
-          <>
-            <span className={wrClass(s.seasonWinRate)}>{s.seasonWinRate}%</span> {tf("of {n} games", { n: s.seasonGames })}
-          </>
-        ) : (
-          "–"
-        )}
+    <span className="sc-rank">
+      {known && <RankCrest tier={profile.rank?.tier} size={26} />}
+      <span className="sc-cell">
+        <span>{known ? rankText(profile.rank) : tx("Rank not known")}</span>
+        <span className="sc-sub tnum">
+          {s.seasonWinRate !== undefined ? (
+            <>
+              <span className={wrClass(s.seasonWinRate)}>{s.seasonWinRate}%</span> {tf("of {n} games", { n: s.seasonGames })}
+            </>
+          ) : (
+            "–"
+          )}
+        </span>
       </span>
     </span>
   );
@@ -209,7 +214,10 @@ function PlayerRow({ player, state, queue, waiting, party }: RowProps) {
           {profile?.level !== undefined && <span className="sc-sub tnum"> {tf("Level {n}", { n: profile.level })}</span>}
         </span>
         <span className="sc-sub">
-          {championNote(player, s)} {mastery && <MasteryLevel level={mastery.level} points={mastery.points} champion={player.championName} />}
+          <RoleTag position={player.position} label={roleOf(player)}>
+            {championNote(player, s)}
+          </RoleTag>{" "}
+          {mastery && <MasteryLevel level={mastery.level} points={mastery.points} champion={player.championName} />}
         </span>
       </span>
       {profile && s ? (

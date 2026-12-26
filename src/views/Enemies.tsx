@@ -22,6 +22,7 @@ import { IntelFeed } from "../ui/IntelFeed";
 import { ItemIcon } from "../ui/ItemIcon";
 import { PageHeader } from "../ui/PageHeader";
 import { RolesCard } from "../ui/RoleEditor";
+import { RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
 import { DAMAGE_WORD, DamageShare, Face, Kda, Tags, queueOf, roleLabel, useScoutTags } from "./liveParts";
 import { ScoutPanel, type ScoutPlayer } from "./Scout";
@@ -57,7 +58,9 @@ function EnemyRow({ e, player, data }: { e: EnemyLine; player?: PlayerState; dat
               {e.name}
               {word && <span className={FED_CLASS[e.fedLevel]}>{t(word)}</span>}
             </span>
-            <span className="row-note">{roleAndDamage(e, player)}</span>
+            <span className="row-note">
+              <RoleTag position={player?.position}>{roleAndDamage(e, player)}</RoleTag>
+            </span>
           </span>
         </span>
       </th>
@@ -111,7 +114,9 @@ export function EnemyTeam({ d }: { d: Derived }) {
                 <li key={`${e.championId}-${i}`}>
                   <Face icon={e.icon} name={e.name} size={44} />
                   <span className="en-name">{e.name}</span>
-                  <span className="row-note">{roleAndDamage(e, player)}</span>
+                  <span className="row-note">
+                    <RoleTag position={player?.position}>{roleAndDamage(e, player)}</RoleTag>
+                  </span>
                   {player && <Tags tags={tagsOf(player)} max={1} />}
                 </li>
               ))}
@@ -221,7 +226,7 @@ function Member({ p, data, tags, value, loading, name }: { p: PlayerState; data:
         </div>
         <div className="tm-line">
           <span className="row-note" title={build ? t(p.builtAs === "ad" ? "Building AD (going by their items)" : "Building AP (going by their items)") : undefined}>
-            {note.filter(Boolean).join(" · ")}
+            <RoleTag position={p.position}>{note.filter(Boolean).join(" · ")}</RoleTag>
           </span>
           {p.items.length > 0 && (
             <span className="tm-items">

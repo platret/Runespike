@@ -222,3 +222,20 @@ test("Builds can be switched in the match window, in champ select and with the s
   await expect(cards.first()).toHaveAttribute("aria-checked", "true");
   expect(await noSideScroll(board)).toBe(true);
 });
+
+test("roles and ranks carry League's icons, and drawn ones when those can't load", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  await sampleStage(page, "Loading screen");
+  const mine = team(board, "Your team");
+  await expect(mine.locator("header img.role-icon")).toHaveCount(5);
+  await expect(mine.locator('header img.role-icon[src$="/position-utility.svg"]')).toHaveCount(1);
+  await expect(mine.locator("img.rank-crest")).toHaveCount(5);
+  await expect(mine.locator('img.rank-crest[src*="/gold.svg"]').first()).toBeVisible();
+
+  await context.route(/position-|ranked-mini-crests/, (route) => route.abort());
+  await board.reload();
+  await expect(mine.locator("header svg.role-icon")).toHaveCount(5);
+  await expect(mine.locator("svg.rank-crest")).toHaveCount(5);
+  await expect(board.locator("img.role-icon, img.rank-crest")).toHaveCount(0);
+});

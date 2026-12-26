@@ -216,6 +216,17 @@
   color: var(--muted);
   font-size: var(--fs-caption);
 }
+.side-me-face {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.side-me-face .rank-crest {
+  position: absolute;
+  bottom: -9px;
+  left: 6px;
+  filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 1px var(--bg));
+}
 .me-icon {
   flex: none;
   object-fit: cover;

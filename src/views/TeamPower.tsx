@@ -9,6 +9,7 @@ import { te } from "../i18nText";
 import { gold } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
 import { ItemIcon } from "../ui/ItemIcon";
+import { RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
 import { Face } from "./liveParts";
 import "./power.css";
@@ -92,7 +93,9 @@ function Lanes({ lanes }: { lanes: LaneMatchup[] }) {
       <tbody>
         {lanes.map((l) => (
           <tr key={l.lane}>
-            <th scope="row">{t(LANE_LABEL[l.lane])}</th>
+            <th scope="row">
+              <RoleTag position={l.lane}>{t(LANE_LABEL[l.lane])}</RoleTag>
+            </th>
             <td>
               <LaneSide p={l.ally} />
             </td>

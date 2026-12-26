@@ -91,7 +91,7 @@ export function Segmented<T extends string>({
   size = "md",
   label,
 }: {
-  options: Array<{ value: T; label: ReactNode; hint?: string }>;
+  options: Array<{ value: T; label: ReactNode; hint?: string; icon?: ReactNode }>;
   value: T;
   onChange: (v: T) => void;
   size?: "sm" | "md";
@@ -110,6 +110,7 @@ export function Segmented<T extends string>({
           className={`seg-btn ${o.value === value ? "active" : ""}`}
           onClick={() => onChange(o.value)}
         >
+          {o.icon}
           {tn(o.label)}
         </button>
       ))}

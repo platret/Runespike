@@ -73,6 +73,9 @@ const ENEMY_WEIGHT = [0.15, 0.3, 0.45, 0.55, 0.6];
 const CORE_WORTH = [1, 0.85, 0.7];
 const BOOTS_WORTH = [0.78, 1.04];
 const BAREFOOT = "Cassiopeia";
+const CARRIES: Profile[] = ["crit", "onhit", "caster"];
+const CARRY_CORE_FIRST = 2;
+const CARRY_FIT = 0.4;
 const NEVER_STACKS: NeedKey[] = ["wounds", "shieldBreak"];
 const LEAD_TO_OVERTAKE = 3;
 const BETTER_BY = 2;
@@ -261,14 +264,25 @@ function score(ctx: Context, item: Item, kind: PickKind, worth: number): Scored 
 
 const byScore = (a: Scored, b: Scored) => b.score - a.score || a.item.id - b.item.id;
 
+function flexWorth(ctx: Context, it: Item, place: number): number {
+  const { popular } = ctx.baseline;
+  const [least, most] = ctx.coreLeft.length ? [0.4, 0.72] : [0.5, 0.9];
+  return popular ? least + (most - least) * (popular.get(it.id) ?? 0) : Math.max(least, most - 0.04 * place);
+}
+
+function oddOnCarry(ctx: Context, it: Item): boolean {
+  const { popular } = ctx.baseline;
+  return !!popular && !popular.has(it.id) && CARRIES.includes(ctx.profile) && fitFor(it, ctx.champion.archetype) < CARRY_FIT;
+}
+
 function scoreAll(ctx: Context, bootsSeen: boolean): Scored[] {
   const { data } = ctx.input;
   const items = [...data.items.values()].filter((it) => traitsOf(it).legendary && !ctx.finished.includes(it) && !blocked(ctx, it));
   const scored = items.flatMap((it) => {
     const core = ctx.coreLeft.indexOf(it);
     if (core >= 0) return score(ctx, it, "core", CORE_WORTH[core] ?? 0.6);
-    const flex = ctx.baseline.flex.indexOf(it);
-    if (flex >= 0) return score(ctx, it, "fit", ctx.coreLeft.length ? Math.max(0.4, 0.72 - 0.04 * flex) : Math.max(0.5, 0.9 - 0.04 * flex));
+    const flex = oddOnCarry(ctx, it) ? -1 : ctx.baseline.flex.indexOf(it);
+    if (flex >= 0) return score(ctx, it, "fit", flexWorth(ctx, it, flex));
     const fit = ctx.baseline.complete ? 0 : fitFor(it, ctx.champion.archetype);
     return fit >= 0.7 ? score(ctx, it, "fit", 0.45 * fit) : [];
   });
@@ -305,16 +319,15 @@ function keepOrder(fresh: Scored[], previous: number[]): Scored[] {
 }
 
 function followBuild(ctx: Context, order: Scored[], leader?: number): Scored[] {
-  if (ctx.baseline.source !== "opgg") return order;
+  const coreFirst = CARRIES.includes(ctx.profile) && ctx.finished.length < CARRY_CORE_FIRST;
+  if (ctx.baseline.source !== "opgg" && !coreFirst) return order;
   const next = ctx.coreLeft.flatMap((it) => order.find((s) => s.item === it) ?? [])[0];
   if (!next) return order;
   const rest = order.filter((s) => s !== next);
-  const lead = rest.findIndex((s) => s.pick.kind !== "boots");
-  const rival = rest[lead];
-  if (!rival) return [...rest, next];
-  const better = rival.pick.kind === "counter" && rival.score - next.score >= (rival.item.id === leader ? 0 : BETTER_BY);
-  const before = better ? [...rest.slice(0, lead), { ...rival, pick: { ...rival.pick, better } }] : rest.slice(0, lead);
-  return [...before, next, ...rest.slice(before.length)];
+  const rival = rest.find((s) => s.pick.kind !== "boots");
+  const better = !coreFirst && rival?.pick.kind === "counter" && rival.score - next.score >= (rival.item.id === leader ? 0 : BETTER_BY);
+  const ahead = rest.filter((s) => (s === rival ? better : s.pick.kind === "boots" && s.score > next.score));
+  return [...ahead.map((s) => (s === rival ? { ...s, pick: { ...s.pick, better } } : s)), next, ...rest.filter((s) => !ahead.includes(s))];
 }
 
 function withRates(ctx: Context, order: Scored[]): Scored[] {

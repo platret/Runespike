@@ -290,6 +290,25 @@ describe("the baseline", () => {
     expect(tanks.top[1].name).toBe("Phantom Dancer");
   });
 
+  it("keeps a carry on its core until two items are finished, then lets a counter lead", () => {
+    for (const id of ADCS) {
+      const first = recommendPicks(as(play("even"), id)).top.find((x) => x.kind === "core")!;
+      const second = recommendPicks(as(play("fed-assassin"), id, first.name, "Boots")).top.find((x) => x.kind !== "boots")!;
+      expect([id, second.kind]).toEqual([id, "core"]);
+    }
+    expect(names(recommendPicks(as(play("fed-assassin"), "Jinx", "Hexoptics C44", "Runaan's Hurricane", "Berserker's Greaves")).top)[0]).toBe("Guardian Angel");
+  });
+
+  it("ranks later items by how often players buy them in that slot", () => {
+    const row = (name: string, slot: number, games: number) => ({ id: riftItem(name).id, slot, games, wins: games / 2 });
+    const later = [row("Lord Dominik's Regards", 4, 24000), row("Rapid Firecannon", 4, 6600), row("Guardian Angel", 5, 7300), row("Guardian Angel", 6, 4300)];
+    const missFortune: ChampionStats = { ...stats, builds: [played(["Bloodthirster", "The Collector", "Infinity Edge"], 14000)], later, items: { [riftItem("Randuin's Omen").id]: { games: 200, wins: 120, pickRate: 0.02 } } };
+    const at = (game: ScenarioName, ...more: string[]) => names(all(recommendPicks({ ...as(play(game), "MissFortune", "Bloodthirster", "The Collector", "Infinity Edge", "Boots of Swiftness", ...more), stats: missFortune })));
+    expect(at("even")[0]).toBe("Lord Dominik's Regards");
+    expect(at("even", "Lord Dominik's Regards")[0]).toBe("Guardian Angel");
+    expect(at("full-ad")).not.toContain("Randuin's Omen");
+  });
+
   it("gives a tank support team items first, and a tank in the jungle its own armor", () => {
     const leona = as(play("even"), "Leona");
     const first = (position: string) => recommendPicks({ ...leona, enemies: [], me: { ...leona.me, position } }).top[0].name;

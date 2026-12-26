@@ -12,6 +12,7 @@ export interface Baseline {
   flex: Item[];
   boots: Item[];
   complete?: boolean;
+  popular?: Map<number, number>;
 }
 
 export interface ChosenBuild {
@@ -85,6 +86,19 @@ function laterItems(data: StaticData, stats: ChampionStats, finished: number): I
   return laterSlots(stats, [next, 4, 5, 6]).flatMap((id) => data.items.get(id) ?? []);
 }
 
+const OTHER_SLOT = 0.45;
+
+function popularity(stats: ChampionStats, finished: number, owned: number[]): Map<number, number> | undefined {
+  const next = Math.min(6, Math.max(4, finished + 1));
+  const popular = new Map<number, number>();
+  for (const slot of [next, 4, 5, 6]) {
+    const rows = (stats.later ?? []).filter((l) => l.slot === slot && !owned.includes(l.id));
+    const most = Math.max(1, ...rows.map((l) => l.games));
+    for (const l of rows) popular.set(l.id, Math.max(popular.get(l.id) ?? 0, Math.sqrt(l.games / most) * (slot === next ? 1 : OTHER_SLOT)));
+  }
+  return popular.size ? popular : undefined;
+}
+
 const unique = (items: Item[]) => items.filter((it, i) => items.findIndex((x) => x.id === it.id) === i);
 
 export function baselineFor(data: StaticData, champion: Champion, role: Role, ownedIds: number[], stats?: ChampionStats, { style, choice }: ChosenBuild = {}): Baseline {
@@ -109,7 +123,8 @@ export function baselineFor(data: StaticData, champion: Champion, role: Role, ow
     .map((x) => x.it);
   const known = [...own.core, ...own.flex];
   const coreIds = new Set(core.map((it) => it.id));
-  const listed = unique([...laterItems(data, stats, ownedIds.filter((id) => data.items.get(id)?.traits?.legendary).length), ...played]).filter((it) => it.traits?.legendary && !coreIds.has(it.id));
+  const done = ownedIds.filter((id) => data.items.get(id)?.traits?.legendary).length;
+  const listed = unique([...laterItems(data, stats, done), ...played]).filter((it) => it.traits?.legendary && !coreIds.has(it.id));
   const complete = listed.length >= ENOUGH_ITEMS;
   return {
     source: "opgg",
@@ -118,5 +133,6 @@ export function baselineFor(data: StaticData, champion: Champion, role: Role, ow
     flex: complete ? listed : unique(source === "template" ? [...played, ...known] : [...known, ...played]).filter((it) => !coreIds.has(it.id)).slice(0, 12),
     boots: unique([...boots, ...own.boots]).slice(0, 3),
     complete,
+    popular: popularity(stats, done, ownedIds),
   };
 }

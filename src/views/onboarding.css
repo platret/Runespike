@@ -77,10 +77,60 @@
   margin: 0;
   color: var(--text-2);
 }
-.ob-toggles {
+.ob-body:has(> .ob-groups) {
+  width: min(860px, 100% - 2 * var(--page-pad));
+}
+.ob-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  width: 100%;
+}
+.ob-groups > section {
   display: flex;
   flex-direction: column;
+  gap: 14px;
+}
+.ob-groups h2 {
+  margin: 0;
+  color: var(--gold-text);
+  font-size: var(--fs-lead);
+}
+.ob-buy > p {
+  margin: 0;
+  color: var(--text-2);
+}
+.ob-buy .bs {
+  padding: 14px 0 0;
+  border: 0;
+}
+.ob-moments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ob-moments li {
+  display: flex;
+  align-items: center;
   gap: 16px;
+  min-height: 60px;
+  padding: 8px 16px;
+}
+.ob-moments li + li {
+  border-top: 1px solid var(--line);
+}
+.ob-moments svg {
+  flex: none;
+  color: var(--gold);
+}
+.ob-moments li > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.ob-moments li > span > span {
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
 .ob-keys {
   margin: 0;

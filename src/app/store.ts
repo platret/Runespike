@@ -224,6 +224,7 @@ export interface Settings {
   recordGames: boolean;
   autoUpdate: boolean;
   onboarded: boolean;
+  setupDone: boolean;
   hudEnabled: boolean;
   hudBig: boolean;
   playstyle: Playstyle;
@@ -337,6 +338,7 @@ export const DEFAULT_SETTINGS: Settings = {
   recordGames: false,
   autoUpdate: true,
   onboarded: false,
+  setupDone: false,
   hudEnabled: true,
   hudBig: true,
   playstyle: "auto",
@@ -438,6 +440,7 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
   s.theme.scale = Math.min(1.25, Math.max(0.85, s.theme.scale));
   s.theme.radius = Math.min(20, Math.max(0, s.theme.radius));
   s.leagueImport = withDefaults(DEFAULT_LEAGUE_IMPORT, s.leagueImport);
+  if (typeof r.setupDone !== "boolean") s.setupDone = s.onboarded;
   if (typeof r.openWithLeague !== "boolean") s.openWithLeague = !s.startHidden;
   // Additive: only fills the key in (bad entries are ignored when read, see engine/options).
   if (!s.buildChoices || typeof s.buildChoices !== "object" || Array.isArray(s.buildChoices)) s.buildChoices = {};

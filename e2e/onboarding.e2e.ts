@@ -13,15 +13,21 @@ test("the first start shows the introduction once and keeps what you chose", asy
 
   await main.getByRole("button", { name: "Get started" }).click();
   await expect(main.getByRole("heading", { name: "Set it up" })).toBeVisible();
-  await main.getByRole("switch", { name: /Set runes and items for me/ }).click();
+  await expect(main.getByRole("switch", { checked: true })).toHaveCount(7);
+  await main.getByRole("switch", { name: /Match window/ }).click();
   await main.getByRole("button", { name: "Back" }).click();
   await main.getByRole("button", { name: "Get started" }).click();
+  await expect(main.getByRole("switch", { name: /Match window/ })).not.toBeChecked();
+  await main.getByRole("button", { name: "Continue" }).click();
+  await expect(main.getByRole("heading", { name: "Your game, step by step" })).toBeVisible();
+  await expect(main.getByText("The Collector")).toBeVisible();
   await main.getByRole("button", { name: "Continue" }).click();
   await expect(main.getByRole("heading", { name: "You're ready" })).toBeVisible();
   await main.getByRole("button", { name: "Done" }).click();
 
   await expectPage(page, "Play");
   expect(await storeValue(page, "(s) => s.settings.leagueImport")).toEqual({ runes: true, itemSets: true, auto: true });
+  expect(await storeValue(page, "(s) => s.settings.matchWindow")).toBe(false);
   await page.reload();
   await ready(page);
   await expect(nav(page, "Play")).toBeVisible();
@@ -36,9 +42,12 @@ test("the introduction can be skipped, changes language and opens again from Abo
   await page.getByRole("button", { name: /^Idioma:/ }).click();
   await page.getByRole("option", { name: "English" }).click();
   await page.getByRole("button", { name: "Skip" }).click();
+  expect(await storeValue(page, "(s) => s.settings.leagueImport.auto")).toBe(false);
   await openSettings(page, "About");
   await page.getByRole("button", { name: /Show again/ }).click();
   await expect(page.getByRole("main", { name: intro })).toBeVisible();
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(page.getByRole("switch", { name: /Set runes and items for me/ })).not.toBeChecked();
 });
 
 test("the introduction makes way for champ select and offers a sample game", async ({ start }) => {
@@ -49,6 +58,7 @@ test("the introduction makes way for champ select and offers a sample game", asy
   await emit(page, "champ-select", null);
   await expect(main).toBeVisible();
   await main.getByRole("button", { name: "Get started" }).click();
+  await main.getByRole("button", { name: "Continue" }).click();
   await main.getByRole("button", { name: "Continue" }).click();
   await main.getByRole("button", { name: "See a sample game" }).click();
   await expect(main).toHaveCount(0);

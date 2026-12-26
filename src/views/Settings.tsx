@@ -668,7 +668,7 @@ function AboutSection() {
         <Row title="Runespike on GitHub" hint="The source code, every version, and the place to report a problem.">
           <LinkButton href={REPO_URL} label="View on GitHub" name="Runespike" />
         </Row>
-        <ActionRow title="Introduction" hint="The three pages from the first start." label="Show again" onClick={() => update({ onboarded: false })} />
+        <ActionRow title="Introduction" hint="The pages from the first start." label="Show again" onClick={() => update({ onboarded: false })} />
         <Row title="Based on NexisOverlay" hint="An open-source project by the Nexis Overlay contributors, under the MIT license.">
           <LinkButton href={PROJECT_URL} label="View on GitHub" name="NexisOverlay" />
         </Row>

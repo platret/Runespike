@@ -165,10 +165,11 @@ export interface PlayerState {
 }
 
 export interface ObjectiveEvent {
-  kind: "dragon" | "baron" | "herald" | "grubs";
+  kind: "dragon" | "baron" | "herald" | "grubs" | "inhibitor";
   time: number;
   team?: "ORDER" | "CHAOS";
   elder?: boolean;
+  lane?: "top" | "mid" | "bot";
 }
 
 export interface GameSnapshot {

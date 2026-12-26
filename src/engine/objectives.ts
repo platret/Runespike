@@ -9,9 +9,23 @@ export interface ObjectiveTimer {
   leaves?: number;
 }
 
+export interface TeamBuff {
+  id: "baron" | "elder";
+  ends: number;
+  ally: boolean;
+}
+
+export interface DownInhibitor {
+  lane?: "top" | "mid" | "bot";
+  back: number;
+  ally: boolean;
+}
+
 export interface Objectives {
   timers: ObjectiveTimer[];
   dragons: { ally: number; enemy: number };
+  buffs: TeamBuff[];
+  inhibitors: DownInhibitor[];
 }
 
 const MIN = 60;
@@ -20,9 +34,11 @@ const ELDER_RESPAWN = 6 * MIN;
 const BARON = { first: 20 * MIN, respawn: 6 * MIN };
 const GRUBS = { first: 8 * MIN, leaves: 14 * MIN + 45 };
 const HERALD = { first: 15 * MIN, leaves: 19 * MIN + 45 };
+const INHIBITOR_RESPAWN = 5 * MIN;
+const BUFF: Record<TeamBuff["id"], number> = { baron: 3 * MIN, elder: 2.5 * MIN };
 const SOUL = 4;
 
-const last = (events: ObjectiveEvent[]) => events[events.length - 1]?.time;
+const last = <T extends ObjectiveEvent>(events: T[]): T | undefined => events[events.length - 1];
 
 export function objectives(snap: Pick<GameSnapshot, "gameMode" | "gameTime" | "loading" | "events" | "me">): Objectives | undefined {
   if (snap.gameMode !== "CLASSIC" || snap.loading) return undefined;
@@ -34,11 +50,19 @@ export function objectives(snap: Pick<GameSnapshot, "gameMode" | "gameTime" | "l
   const enemy = elemental.filter((e) => e.team && e.team !== snap.me.team).length;
   const soul = ally >= SOUL || enemy >= SOUL;
   const timer = (id: ObjectiveId, at: number, leaves?: number): ObjectiveTimer => ({ id, at, up: now >= at, ...(leaves ? { leaves } : {}) });
-  const lastDrake = last(drakes);
+  const lastDrake = last(drakes)?.time;
   const lastBaron = last(of("baron"));
   const timers = [timer(soul ? "elder" : "dragon", lastDrake === undefined ? DRAGON.first : lastDrake + (soul ? ELDER_RESPAWN : DRAGON.respawn))];
   if (now < GRUBS.leaves && of("grubs").length < 3) timers.push(timer("grubs", GRUBS.first, GRUBS.leaves));
   if (now < HERALD.leaves && !of("herald").length) timers.push(timer("herald", HERALD.first, HERALD.leaves));
-  timers.push(timer("baron", lastBaron === undefined ? BARON.first : lastBaron + BARON.respawn));
-  return { timers: timers.sort((a, b) => a.at - b.at), dragons: { ally, enemy } };
+  timers.push(timer("baron", lastBaron === undefined ? BARON.first : lastBaron.time + BARON.respawn));
+  const buff = (id: TeamBuff["id"], e?: ObjectiveEvent): TeamBuff[] => (e?.team && now < e.time + BUFF[id] ? [{ id, ends: e.time + BUFF[id], ally: e.team === snap.me.team }] : []);
+  return {
+    timers: timers.sort((a, b) => a.at - b.at),
+    dragons: { ally, enemy },
+    buffs: [...buff("baron", lastBaron), ...buff("elder", last(drakes.filter((e) => e.elder)))],
+    inhibitors: of("inhibitor")
+      .map((e): DownInhibitor => ({ ...(e.lane ? { lane: e.lane } : {}), back: e.time + INHIBITOR_RESPAWN, ally: e.team === snap.me.team }))
+      .filter((i) => now < i.back),
+  };
 }

@@ -42,6 +42,20 @@ describe("objective timers", () => {
     expect(timer(at(1190), "herald")).toBeUndefined();
   });
 
+  it("keeps the Baron and Elder buffs of either team while they last", () => {
+    const events: ObjectiveEvent[] = [{ kind: "baron", time: 1300, team: "ORDER" }, { ...drake(1400, "CHAOS"), elder: true }];
+    expect(at(1420, events)?.buffs).toEqual([{ id: "baron", ends: 1480, ally: true }, { id: "elder", ends: 1550, ally: false }]);
+    expect(at(1500, events)?.buffs.map((b) => b.id)).toEqual(["elder"]);
+    expect(at(1550, events)?.buffs).toEqual([]);
+    expect(at(1310, [{ kind: "baron", time: 1300 }])?.buffs).toEqual([]);
+  });
+
+  it("counts down to a destroyed inhibitor coming back", () => {
+    const events: ObjectiveEvent[] = [{ kind: "inhibitor", time: 1500, team: "CHAOS", lane: "mid" }, { kind: "inhibitor", time: 1600, team: "ORDER", lane: "bot" }];
+    expect(at(1700, events)?.inhibitors).toEqual([{ lane: "mid", back: 1800, ally: false }, { lane: "bot", back: 1900, ally: true }]);
+    expect(at(1800, events)?.inhibitors.map((i) => i.lane)).toEqual(["bot"]);
+  });
+
   it("only speaks for a normal Rift game that has started", () => {
     expect(at(100, [], { gameMode: "ARAM" })).toBeUndefined();
     expect(at(100, [], { gameMode: "SWIFTPLAY" })).toBeUndefined();
@@ -63,6 +77,8 @@ describe("live events", () => {
             { EventName: "DragonKill", EventTime: 400, KillerName: "Me", DragonType: "Fire" },
             { EventName: "HordeKill", EventTime: 500, KillerName: "Foe" },
             { EventName: "DragonKill", EventTime: 690, KillerName: "Minion_T200", DragonType: "Elder" },
+            { EventName: "InhibKilled", EventTime: 695, KillerName: "Me", InhibKilled: "Barracks_T2_R1" },
+            { EventName: "InhibKilled", EventTime: 696, KillerName: "Me", InhibKilled: "Something_New" },
           ],
         },
       } as unknown as Parameters<typeof parseLiveGame>[0],
@@ -72,6 +88,7 @@ describe("live events", () => {
       { kind: "dragon", time: 400, team: "ORDER" },
       { kind: "grubs", time: 500, team: "CHAOS" },
       { kind: "dragon", time: 690, elder: true },
+      { kind: "inhibitor", time: 695, team: "CHAOS", lane: "bot" },
     ]);
   });
 });

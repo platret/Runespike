@@ -46,13 +46,21 @@ export interface AllGameDataRaw {
   };
   allPlayers?: LivePlayerRaw[];
   gameData?: { gameMode?: string; gameTime?: number; mapNumber?: number };
-  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; DragonType?: string }> };
+  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; DragonType?: string; InhibKilled?: string }> };
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
 const OBJECTIVE_KIND: Record<string, ObjectiveEvent["kind"]> = { DragonKill: "dragon", BaronKill: "baron", HeraldKill: "herald", HordeKill: "grubs" };
+
+const INHIBITOR = /^Barracks_T([12])_([LCR])/;
+const INHIBITOR_LANE: Record<string, ObjectiveEvent["lane"]> = { L: "top", C: "mid", R: "bot" };
+
+function inhibitorEvent(name: string, time: number): ObjectiveEvent[] {
+  const [, team, lane] = INHIBITOR.exec(name) ?? [];
+  return team ? [{ kind: "inhibitor", time, team: team === "1" ? "ORDER" : "CHAOS", lane: INHIBITOR_LANE[lane!] }] : [];
+}
 
 function objectiveEvents(events: NonNullable<NonNullable<AllGameDataRaw["events"]>["Events"]>, raw: LivePlayerRaw[], players: PlayerState[]): ObjectiveEvent[] {
   const teamOf = new Map<string, PlayerState["team"]>();
@@ -61,8 +69,10 @@ function objectiveEvents(events: NonNullable<NonNullable<AllGameDataRaw["events"
     for (const n of [r?.riotIdGameName, r?.riotId, r?.summonerName].map((x) => str(x).toLowerCase())) if (n) teamOf.set(n, p.team).set(n.split("#")[0]!, p.team);
   });
   return events.flatMap((e) => {
-    const kind = OBJECTIVE_KIND[str(e?.EventName)];
-    if (!kind || typeof e.EventTime !== "number") return [];
+    if (typeof e?.EventTime !== "number") return [];
+    if (e.EventName === "InhibKilled") return inhibitorEvent(str(e.InhibKilled), e.EventTime);
+    const kind = OBJECTIVE_KIND[str(e.EventName)];
+    if (!kind) return [];
     const team = teamOf.get(str(e.KillerName).toLowerCase());
     return [{ kind, time: e.EventTime, ...(team ? { team } : {}), ...(e.DragonType === "Elder" ? { elder: true } : {}) }];
   });

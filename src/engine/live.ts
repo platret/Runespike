@@ -4,6 +4,11 @@ import { asBuilt } from "./builtDamage";
 import type { GameSnapshot, ObjectiveEvent, PlayerState, StaticData } from "./types";
 import { findChampion } from "./staticData";
 
+interface LiveSpellRaw {
+  displayName?: string;
+  rawDisplayName?: string;
+}
+
 interface LivePlayerRaw {
   championName: string;
   /** Locale-independent, e.g. "game_character_displayname_Ahri". */
@@ -13,6 +18,7 @@ interface LivePlayerRaw {
   summonerName?: string;
   team: "ORDER" | "CHAOS";
   position?: string;
+  summonerSpells?: { summonerSpellOne?: LiveSpellRaw; summonerSpellTwo?: LiveSpellRaw };
   level: number;
   items: Array<{ itemID: number; displayName: string }>;
   /** `wardScore`: vision score. Read for you only (see parseLiveGame). */
@@ -83,6 +89,12 @@ function championFromRaw(data: StaticData, raw: string) {
   return id && id !== raw ? data.championsById.get(id) ?? findChampion(data, id) : undefined;
 }
 
+function spellId(data: StaticData, raw?: LiveSpellRaw): number[] {
+  const id = /Summoner(?!Spell)\w+?(?=_DisplayName|$)/.exec(str(raw?.rawDisplayName))?.[0];
+  const spell = [...data.spells.values()].find((s) => (!!id && s.icon.endsWith(`/${id}.png`)) || s.name === raw?.displayName);
+  return spell ? [spell.id] : [];
+}
+
 function idOf(p: { riotId?: string; riotIdGameName?: string; summonerName?: string }): string {
   return (str(p.riotId) || str(p.riotIdGameName) || str(p.summonerName)).toLowerCase();
 }
@@ -108,7 +120,9 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   const meName = str(active.riotIdGameName).toLowerCase();
   const exactMe = !!meId && players.some((p) => idOf(p) === meId);
   let myRespawn: number | undefined;
+  const spellsOf = (p: LivePlayerRaw) => (data ? [p.summonerSpells?.summonerSpellOne, p.summonerSpells?.summonerSpellTwo].flatMap((s) => spellId(data, s)) : []);
   const mapped: PlayerState[] = players.map((p) => {
+    const spells = spellsOf(p);
     const pid = idOf(p);
     const isMe = exactMe ? pid === meId : !!meName && str(p.riotIdGameName).toLowerCase() === meName;
     const name = str(p.championName);
@@ -132,6 +146,7 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
       assists: num(p.scores?.assists),
       isMe,
       position: str(p.position) || undefined,
+      ...(spells.length ? { spells } : {}),
       ...(typeof p.scores?.creepScore === "number" ? { creepScore: p.scores.creepScore } : {}),
       ...(isMe && p.isDead ? { dead: true } : {}),
     };

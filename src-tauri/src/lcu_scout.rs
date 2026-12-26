@@ -129,11 +129,12 @@ pub async fn lcu_player(app: AppHandle, puuid: String) -> Result<Value, String> 
         return Err("invalid puuid".into());
     }
     let api = league_import::api(&app, false).await?;
-    let summoner = api.get(&format!("/lol-summoner/v2/summoners/puuid/{puuid}")).await;
+    let summoner = api.get(&format!("/lol-summoner/v2/summoners/puuid/{puuid}")).await.unwrap_or(Value::Null);
     let ranked = api.get(&format!("/lol-ranked/v1/ranked-stats/{puuid}")).await;
     let mastery = api.get(&format!("/lol-champion-mastery/v1/{puuid}/champion-mastery")).await;
     Ok(json!({
-        "level": summoner.ok().map(|s| s["summonerLevel"].clone()),
+        "level": summoner["summonerLevel"],
+        "icon": summoner["profileIconId"],
         "queues": ranked.ok().map(|r| r["queues"].clone()),
         "mastery": mastery.ok().map(|m| mastery_list(&m)),
     }))

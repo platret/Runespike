@@ -502,7 +502,7 @@ export interface ChampSelectState {
   /** Champions offered to you as cards (ARAM / Mayhem "Pick your champion") before you choose. */
   offers?: Champion[];
   /** Your team in pick order, with Riot IDs when the client shows them. */
-  mates?: Array<{ riotId?: string; champion?: Champion; position?: string; isMe: boolean; hover?: Champion; locked?: boolean }>;
+  mates?: Array<{ riotId?: string; champion?: Champion; position?: string; isMe: boolean; hover?: Champion; locked?: boolean; spells?: number[] }>;
   foes?: Foe[];
   bans?: { ally: Champion[]; enemy: Champion[] };
 }
@@ -1722,7 +1722,7 @@ export function useLeagueAutoImport(d: Derived) {
 
 export interface ChampSelectRaw {
   localPlayerCellId?: number;
-  myTeam?: Array<{ cellId: number; championId: number; championPickIntent?: number; assignedPosition?: string; gameName?: string; tagLine?: string; nameVisibilityType?: string }>;
+  myTeam?: Array<{ cellId: number; championId: number; championPickIntent?: number; assignedPosition?: string; gameName?: string; tagLine?: string; nameVisibilityType?: string; spell1Id?: number; spell2Id?: number }>;
   theirTeam?: Array<{ cellId: number; championId: number; assignedPosition?: string }>;
   bans?: { myTeamBans?: number[]; theirTeamBans?: number[] };
   actions?: Array<Array<{ actorCellId?: number; championId?: number; completed?: boolean; isAllyAction?: boolean; type?: string }>>;
@@ -1741,6 +1741,7 @@ export function parseChampSelect(raw: ChampSelectRaw | null, data: StaticData): 
   // Hover (pick intent): only while nothing is locked in that slot.
   const hoverOf = (p: { championId: number; championPickIntent?: number }) => (!byKey(p.championId) && p.championPickIntent ? byKey(p.championPickIntent) : undefined);
   const hover = meCell ? hoverOf(meCell) : undefined;
+  const spellsOf = (p: { spell1Id?: number; spell2Id?: number }) => [p.spell1Id, p.spell2Id].filter((id): id is number => id !== undefined && data.spells.has(id));
   const done = (raw.actions ?? []).flat().filter((a) => a?.completed);
   const picked = new Set(done.filter((a) => a.type === "pick").map((a) => a.actorCellId));
   const picking = (raw.actions ?? []).flat().some((a) => a?.type === "pick");
@@ -1761,6 +1762,7 @@ export function parseChampSelect(raw: ChampSelectRaw | null, data: StaticData): 
       isMe: p.cellId === raw.localPlayerCellId,
       ...(hoverOf(p) ? { hover: hoverOf(p) } : {}),
       locked: !!byKey(p.championId) && (!picking || picked.has(p.cellId)),
+      ...(spellsOf(p).length ? { spells: spellsOf(p) } : {}),
     })),
     foes: (raw.theirTeam ?? []).map((p) => ({ cell: p.cellId, champion: byKey(p.championId), position: p.assignedPosition || undefined })),
     bans: { ally: bansOf(raw.bans?.myTeamBans, true), enemy: bansOf(raw.bans?.theirTeamBans, false) },

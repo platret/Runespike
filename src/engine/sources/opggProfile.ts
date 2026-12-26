@@ -156,6 +156,7 @@ export interface PlayerProfile {
   topChampions: ChampionRecord[];
   topChampionsSource?: string;
   profileIcon?: string;
+  iconId?: number;
   /** When OP.GG last refreshed the summoner (ISO). */
   updatedAt?: string;
   /** Latest match OP.GG knows about (ISO). */
@@ -595,6 +596,14 @@ const DAY = 86_400_000;
 /** Deaths that make one game a "feeding" game. */
 const FEED_DEATHS_SR = 10;
 const FEED_DEATHS_ARAM = 14;
+const MILLION = 1_000_000;
+const LOVES = 300_000;
+const FULL_GAME = 600;
+const LANERS = new Set(["TOP", "MID", "ADC"]);
+const GOOD_CS = 7.5;
+const LOW_CS = 5;
+const GOOD_VISION = 1;
+const GOOD_VISION_SUPPORT = 2.2;
 
 /**
  * Quick, honest scouting tags from the profile. Only states what the data supports: e.g. we
@@ -763,6 +772,27 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
       const strong = c.winRate >= 55;
       add(strong ? 72 : 52, strong ? "warn" : "info", strong ? `Strong ${nm}` : `${nm} main`, `${c.games} games on ${nm} this season, ${c.winRate}% win rate${c.topIndex === 0 ? " (most played)" : ""}.`);
     }
+  }
+
+  const points = playingChampion ? (profile.mastery?.find((m) => m.key === playingChampion.id)?.points ?? 0) : 0;
+  const detail = `${points.toLocaleString("en-US")} mastery points on ${playingChampion?.name}.`;
+  if (points >= MILLION) add(66, "good", `Millionaire: ${playingChampion!.name}`, detail);
+  else if (points >= LOVES) add(54, "good", `Loves ${playingChampion!.name}`, detail);
+
+  // ---- farm and vision per minute, by role (League client history only)
+  const timed = habits.filter((g) => !isAram(g.queue) && g.position && (g.durationSec ?? 0) >= FULL_GAME);
+  const perMinute = (list: RecentGame[], of: (g: RecentGame) => number) => round1(list.reduce((t, g) => t + of(g), 0) / (list.reduce((t, g) => t + g.durationSec!, 0) / 60));
+  const farmed = timed.filter((g) => LANERS.has(g.position!) && g.cs !== undefined);
+  if (farmed.length >= 6) {
+    const cs = perMinute(farmed, (g) => g.cs!);
+    if (cs >= GOOD_CS) add(44, "good", "Good CSer", `Averages ${cs} CS a minute over their last ${farmed.length} lane games.`);
+    else if (cs <= LOW_CS) add(43, "warn", "Low CS", `Averages ${cs} CS a minute over their last ${farmed.length} lane games.`);
+  }
+  const watched = timed.filter((g) => g.vision !== undefined);
+  if (watched.length >= 6) {
+    const vision = perMinute(watched, (g) => g.vision!);
+    const good = s.mainRole === "SUPPORT" ? GOOD_VISION_SUPPORT : GOOD_VISION;
+    if (vision >= good) add(39, "good", "Good vision", `Averages ${vision} vision score a minute over their last ${watched.length} games.`);
   }
 
   // ---- role

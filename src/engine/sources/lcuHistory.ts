@@ -141,6 +141,7 @@ export function parseLcuHistory(raw: unknown, championsByKey: Map<number, Champi
 export interface ClientPlayer {
   games: RecentGame[];
   level?: number;
+  iconId?: number;
   ranks?: RankEntry[];
   mastery?: Mastery[];
 }
@@ -149,12 +150,14 @@ export interface ClientPlayer {
 export function parseClientPlayer(raw: unknown, championsByKey: Map<number, Champion>): Omit<ClientPlayer, "games"> {
   const o = isObj(raw) ? raw : {};
   const level = num(o.level);
+  const iconId = num(o.icon);
   const mastery = (Array.isArray(o.mastery) ? o.mastery : []).flatMap((m): Mastery[] => {
     const champion = isObj(m) ? championsByKey.get(num(m.championId) ?? 0) : undefined;
     return champion ? [{ key: champion.id, level: num(m.championLevel) ?? 0, points: num(m.championPoints) ?? 0 }] : [];
   });
   return {
     ...(level ? { level } : {}),
+    ...(iconId ? { iconId } : {}),
     ...(Array.isArray(o.queues) ? { ranks: parseRanks(o.queues).map((r) => (r.losses ? r : { ...r, wins: 0 })) } : {}),
     ...(mastery.length ? { mastery: mastery.sort((a, b) => b.points - a.points) } : {}),
   };
@@ -165,13 +168,14 @@ export function parseClientPlayer(raw: unknown, championsByKey: Map<number, Cham
  * doesn't know the player, and champion mastery. Without OP.GG the client alone makes a profile.
  */
 export function withClientPlayer(profile: PlayerProfile | undefined, riotId: string, client: ClientPlayer): PlayerProfile | undefined {
-  const { games, level, ranks, mastery } = client;
+  const { games, level, iconId, ranks, mastery } = client;
   if (!profile && !games.length && !ranks && !mastery && !level) return undefined;
   const base: PlayerProfile = profile ?? { riotId, ranks: [], recent: [], topChampions: [], source: ranks ? "client" : "lcu" };
   const out: PlayerProfile = {
     ...base,
     ...(base.level === undefined && level ? { level } : {}),
     ...(!base.ranks.length && ranks?.length ? { ranks, rank: ranks.find((r) => r.queue === "SOLORANKED") ?? ranks[0] } : {}),
+    ...(iconId ? { iconId } : {}),
     ...(mastery ? { mastery } : {}),
   };
   if (out.recent.length || !games.length) return out;

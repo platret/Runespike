@@ -29,6 +29,18 @@ describe("live game data with broken fields", () => {
       }
   });
 
+  it("knows everyone's summoner spells, whatever language the game runs in", () => {
+    const raw = scenarioPayload("even") as AllGameDataRaw;
+    raw.allPlayers![0]!.summonerSpells = {
+      summonerSpellOne: { displayName: "Destello", rawDisplayName: "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName" },
+      summonerSpellTwo: { displayName: "???", rawDisplayName: "GeneratedTip_SummonerSpell_SummonerUnknown_DisplayName" },
+    };
+    const data = riftData();
+    data.spells.set(4, { id: 4, name: "Flash", icon: "https://example.test/img/spell/SummonerFlash.png" });
+    const snap = parseLiveGame(raw, data)!;
+    expect([snap.me, ...snap.allies, ...snap.enemies].map((p) => p.spells).filter(Boolean)).toEqual([[4]]);
+  });
+
   it("finds the end of the game in a list with broken events", () => {
     const raw = scenarioPayload("even") as AllGameDataRaw;
     raw.events = { Events: [null, 5, { EventName: "GameEnd", Result: "Win" }] as never };

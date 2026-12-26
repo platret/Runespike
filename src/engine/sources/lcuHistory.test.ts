@@ -155,6 +155,7 @@ describe("League client history: filling the OP.GG profile", () => {
     const client = parseClientPlayer(
       {
         level: 214,
+        icon: 588,
         queues: [{ queueType: "RANKED_SOLO_5x5", tier: "GOLD", division: "II", leaguePoints: 45, wins: 60, losses: 0 }, { queueType: "RANKED_TFT", tier: "GOLD" }],
         mastery: [{ championId: 103, championLevel: 5, championPoints: 40_000 }, { championId: 62, championLevel: 9, championPoints: 210_000 }, { championId: 9999 }],
       },
@@ -162,7 +163,7 @@ describe("League client history: filling the OP.GG profile", () => {
     );
     expect(client.mastery).toEqual([{ key: "MonkeyKing", level: 9, points: 210_000 }, { key: "Ahri", level: 5, points: 40_000 }]);
     const alone = withClientPlayer(undefined, "Player#X", { games, ...client })!;
-    expect(alone).toMatchObject({ level: 214, source: "client", rank: { tier: "Gold", division: 2, lp: 45, wins: 0, losses: 0 } });
+    expect(alone).toMatchObject({ level: 214, iconId: 588, source: "client", rank: { tier: "Gold", division: 2, lp: 45, wins: 0, losses: 0 } });
     const both = withClientPlayer({ ...opgg, level: 30, ranks: [{ queue: "SOLORANKED", tier: "Silver", wins: 5, losses: 5, winRate: 50 }] }, "Player#X", { games, ...client })!;
     expect(both).toMatchObject({ level: 30, source: "json", ranks: [{ tier: "Silver" }], mastery: client.mastery });
     expect(parseClientPlayer(null, byKey)).toEqual({});
@@ -172,6 +173,36 @@ describe("League client history: filling the OP.GG profile", () => {
     const tags = scoutTags(withClientPlayer(undefined, "Player#X", { games: feeding })!, undefined, "CLASSIC", { now: NOW }).map((t) => t.label);
     expect(tags).toContain("Dies a lot");
     expect(tags).toContain("Loss streak");
+  });
+});
+
+describe("farm, vision and mastery tags", () => {
+  const labels = (stats: Record<string, unknown>, more: { points?: number; timeline?: Record<string, unknown> } = {}) => {
+    const games = parseLcuHistory(history(Array.from({ length: 8 }, (_, i) => lcuGame(i, { stats, timeline: more.timeline }))), byKey, PUUID);
+    const profile = withClientPlayer(undefined, "Player#X", { games, ...(more.points ? { mastery: [{ key: "Ahri", level: 20, points: more.points }] } : {}) })!;
+    return scoutTags(profile, byKey.get(103), "CLASSIC", { now: NOW }).map((t) => t.label);
+  };
+
+  it("tells good farmers from bad ones, laners only", () => {
+    expect(labels({ totalMinionsKilled: 200 })).toContain("Good CSer");
+    expect(labels({ totalMinionsKilled: 90 })).toContain("Low CS");
+    expect(labels({ totalMinionsKilled: 20 }, { timeline: { lane: "BOTTOM", role: "SUPPORT" } })).not.toContain("Low CS");
+  });
+
+  it("expects more vision from a support", () => {
+    expect(labels({ visionScore: 30 })).toContain("Good vision");
+    expect(labels({ visionScore: 30 }, { timeline: { lane: "BOTTOM", role: "SUPPORT" } })).not.toContain("Good vision");
+    expect(labels({ visionScore: 60 }, { timeline: { lane: "BOTTOM", role: "SUPPORT" } })).toContain("Good vision");
+  });
+
+  it("names who put a lot of time into the champion, in every language", () => {
+    expect(labels({}, { points: 1_200_000 })).toContain("Millionaire: Ahri");
+    expect(labels({}, { points: 350_000 })).toContain("Loves Ahri");
+    expect(labels({}, { points: 120_000 }).join()).not.toMatch(/Loves|Millionaire/);
+    setLanguage("es");
+    expect(te("Millionaire: Ahri")).toBe("Millonario: Ahri");
+    expect(te("350,000 mastery points on Ahri.")).toBe("350,000 puntos de maestría con Ahri.");
+    setLanguage("en");
   });
 });
 

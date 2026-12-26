@@ -659,6 +659,14 @@ const words: Words = {
   "Mana": "Maná",
   "Health Regen": "Regeneración de vida",
   "Loading patch {patch} data…": "Cargando datos del parche {patch}…",
+  "Millionaire: {champ}": "Millonario: {champ}",
+  "Loves {champ}": "Adora a {champ}",
+  "{points} mastery points on {champ}.": "{points} puntos de maestría con {champ}.",
+  "Good CSer": "Buen farmeo",
+  "Low CS": "Poco farmeo",
+  "Averages {cs} CS a minute over their last {n} lane games.": "Promedia {cs} súbditos por minuto en sus últimas {n} partidas de línea.",
+  "Good vision": "Buena visión",
+  "Averages {v} vision score a minute over their last {n} games.": "Promedia {v} de visión por minuto en sus últimas {n} partidas.",
 };
 
 export default words;

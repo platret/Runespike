@@ -30,6 +30,7 @@
   padding: 24px var(--page-pad) var(--page-pad);
   overflow: hidden auto;
   scrollbar-gutter: stable;
+  view-transition-name: page;
 }
 .nx-main .content:focus-visible {
   outline: none;
@@ -64,7 +65,36 @@
   flex: 1;
   flex-direction: column;
   gap: 2px;
+  position: relative;
   margin-top: 8px;
+}
+.side-marker {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 40px;
+  border-radius: var(--r-control);
+  background: linear-gradient(90deg, var(--gold-soft), transparent);
+  transform: translateY(calc(var(--at) * 42px));
+  transition: transform var(--t-slide);
+}
+.side-marker > i {
+  position: absolute;
+  top: 4px;
+  left: -4px;
+  width: 8px;
+  height: 32px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--teal) 55%, white) 50%, color-mix(in srgb, var(--teal) 60%, black) 50%);
+  clip-path: polygon(50% 0, 100% 42%, 50% 100%, 0 42%);
+  animation: nx-gem 420ms var(--glide);
+}
+.side-wait > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 10px;
 }
 .side-item {
   position: relative;
@@ -79,10 +109,17 @@
   color: var(--muted);
   font-weight: var(--fw-strong);
   text-align: left;
-  transition: background-color var(--t-press), color var(--t-press);
+  transition: background-color var(--t-press), color var(--t-page);
 }
 .side-item > svg {
   flex: none;
+  transition: color var(--t-page), transform var(--t-page);
+}
+.side-item:hover > svg {
+  transform: scale(1.12);
+}
+.side-item:active > svg {
+  transform: scale(0.94);
 }
 .side-item:hover {
   background: var(--panel);
@@ -92,20 +129,11 @@
   background: var(--pressed);
 }
 .side-item.active {
-  background: linear-gradient(90deg, var(--gold-soft), transparent);
+  background: transparent;
   color: var(--text);
 }
 .side-item.active > svg {
   color: var(--gold);
-}
-.side-item.active::before {
-  content: "";
-  position: absolute;
-  left: -4px;
-  width: 8px;
-  height: 32px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--teal) 55%, white) 50%, color-mix(in srgb, var(--teal) 60%, black) 50%);
-  clip-path: polygon(50% 0, 100% 42%, 50% 100%, 0 42%);
 }
 .side-count {
   margin-left: auto;
@@ -617,7 +645,21 @@
   gap: 8px;
 }
 
+@keyframes nx-gem {
+  from {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  55% {
+    opacity: 1;
+    transform: scaleY(1.18);
+  }
+}
+
 @media (max-width: 959px) {
+  .side-wait-text {
+    display: none;
+  }
   .side {
     align-items: center;
     width: 64px;

@@ -65,6 +65,24 @@
   padding: 14px;
   overflow: hidden auto;
 }
+.bd-body > [role="tabpanel"] {
+  animation: nx-fade-in var(--t-page);
+}
+.pc {
+  animation: nx-rise var(--t-page) backwards;
+}
+.pc:nth-child(2) {
+  animation-delay: 25ms;
+}
+.pc:nth-child(3) {
+  animation-delay: 50ms;
+}
+.pc:nth-child(4) {
+  animation-delay: 75ms;
+}
+.pc:nth-child(5) {
+  animation-delay: 100ms;
+}
 .bd-builds {
   padding: 14px;
 }

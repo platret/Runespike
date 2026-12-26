@@ -1,12 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { actions, liveTabAvailable, sectionOf, useApp, useDerived, type Section, type Tab } from "../app/store";
 import { rankLabel } from "../engine/sources/opggProfile";
 import { t, tf } from "../i18n";
 import { displayPatch } from "./format";
 import { Icon, type IconName } from "./icons";
 import { useLeagueClientConnected } from "./ImportToLeague";
+import { Skeleton } from "./controls";
 import { ProfileIcon, useMe } from "./Me";
 import { SectionTabs } from "./SectionTabs";
+import { fadeOver } from "./motion";
 import { Logo, dragWindow } from "./TopBar";
 
 const ENTRIES: Array<{ section: Section; tab: Tab; label: string; icon: IconName }> = [
@@ -16,6 +18,8 @@ const ENTRIES: Array<{ section: Section; tab: Tab; label: string; icon: IconName
   { section: "overlay", tab: "overlays", label: "Overlay", icon: "layers" },
   { section: "settings", tab: "settings", label: "Settings", icon: "settings" },
 ];
+
+const openTab = (tab: Tab) => fadeOver(() => actions.setTab(tab));
 
 const BUSY = ["ChampSelect", "GameStart", "InProgress", "Reconnect"];
 
@@ -32,8 +36,19 @@ function useAccountSync() {
 function MyAccount() {
   const me = useMe();
   const rank = me?.account?.ranks[0];
+  const syncing = useApp((s) => s.syncing);
+  if (!me && syncing)
+    return (
+      <div className="side-me" role="status" aria-label={t("Loading")}>
+        <Skeleton w={36} h={36} round />
+        <span className="skel-lines side-label">
+          <Skeleton w={84} h={12} />
+          <Skeleton w={64} h={10} />
+        </span>
+      </div>
+    );
   return (
-    <button type="button" className="side-me" onClick={() => actions.setTab("home")} title={me ? `${me.name}${me.tag}` : t("Not signed in")}>
+    <button type="button" className="side-me" onClick={() => openTab("home")} title={me ? `${me.name}${me.tag}` : t("Not signed in")}>
       <ProfileIcon me={me} size={36} />
       <span className="side-me-text side-label">
         <strong>{me?.name ?? t("Not signed in")}</strong>
@@ -81,9 +96,22 @@ export function Nav() {
   return (
     <aside className="side" onMouseDown={dragWindow}>
       <Logo />
+      {!ready && (
+        <div className="side-nav side-wait" aria-hidden="true">
+          {ENTRIES.map((e, i) => (
+            <span key={e.section}>
+              <Skeleton w={20} h={20} />
+              <Skeleton w={60 + ((i * 17) % 34)} h={11} className="side-wait-text" />
+            </span>
+          ))}
+        </div>
+      )}
       {ready && (
         <>
-          <nav className="side-nav" aria-label={t("Pages")}>
+          <nav className="side-nav" aria-label={t("Pages")} style={{ "--at": ENTRIES.findIndex((e) => e.section === current) } as CSSProperties}>
+            <span className="side-marker" aria-hidden="true">
+              <i key={current} />
+            </span>
             {ENTRIES.map((e) => {
               const active = e.section === current;
               const count = e.section === "play" && offered && tab !== "live" ? offered : 0;
@@ -94,7 +122,7 @@ export function Nav() {
                   className={`side-item ${active ? "active" : ""}`}
                   data-section={e.section}
                   aria-current={active ? "page" : undefined}
-                  onClick={() => actions.setTab(e.section === "play" ? playTab : e.tab)}
+                  onClick={() => openTab(e.section === "play" ? playTab : e.tab)}
                 >
                   <Icon name={e.icon} size={18} />
                   <span className="side-label">{t(`${e.label}||nav`)}</span>
@@ -126,10 +154,11 @@ export function ChampionsTabs({ augments }: { augments: boolean }) {
   const { baseChampion, mode } = useDerived();
   const onChampionPage = tab === "build" || tab === "guide";
   if (sectionOf(tab) !== "champions" || (onChampionPage && baseChampion)) return null;
-  const open = (next: Tab) => {
-    if (next === "build" && mode === "explore") actions.setExploreChampion("");
-    actions.setTab(next);
-  };
+  const open = (next: Tab) =>
+    fadeOver(() => {
+      if (next === "build" && mode === "explore") actions.setExploreChampion("");
+      actions.setTab(next);
+    });
   return (
     <div className="page-tabs">
       <SectionTabs<Tab> sections={CHAMPION_TABS.filter((x) => x.id !== "augments" || augments || tab === "augments")} value={onChampionPage ? "build" : tab} onChange={open} label="Champion pages" idPrefix="champions" />

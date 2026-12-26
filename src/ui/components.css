@@ -6,7 +6,18 @@
     width: 100%;
     max-width: 1280px;
     margin-inline: auto;
-    animation: nx-page-in var(--t-page);
+  }
+  .view > * {
+    animation: nx-rise var(--t-page) backwards;
+  }
+  .view > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .view > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .view > :nth-child(n + 4) {
+    animation-delay: 120ms;
   }
 
   .page-head {
@@ -178,13 +189,14 @@
     font-weight: var(--fw-strong);
     text-decoration: none;
     white-space: nowrap;
-    transition: background-color var(--t-press), border-color var(--t-press), color var(--t-press);
+    transition: background-color var(--t-press), border-color var(--t-press), color var(--t-press), transform var(--t-press);
   }
   .btn:hover:not(:disabled) {
     background: var(--hover);
   }
   .btn:active:not(:disabled) {
     background: var(--pressed);
+    transform: scale(0.97);
   }
   .btn:disabled {
     opacity: 0.5;
@@ -407,18 +419,31 @@
     padding: 0 12px;
     border: 0;
     background: transparent;
-    box-shadow: inset 0 0 0 var(--gold);
+    position: relative;
     color: var(--muted);
     font-weight: var(--fw-strong);
     white-space: nowrap;
-    transition: color var(--t-press), box-shadow var(--t-press);
+    transition: color var(--t-press);
+  }
+  .sec-tab::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: var(--gold);
+    transform: scaleX(0);
+    transition: transform var(--t-page);
+    content: "";
   }
   .sec-tab:hover {
     color: var(--text);
   }
   .sec-tab.active {
-    box-shadow: inset 0 -2px 0 var(--gold);
     color: var(--text);
+  }
+  .sec-tab.active::after {
+    transform: none;
   }
 
   .badge {
@@ -680,7 +705,29 @@
     flex: none;
     max-width: 100%;
     border-radius: var(--r-icon);
+    position: relative;
+    overflow: hidden;
     background: var(--raised);
+  }
+  .skel::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, var(--hover), transparent);
+    transform: translateX(-100%);
+    animation: nx-shimmer 1.4s ease-in-out infinite;
+    content: "";
+  }
+  .skel-page {
+    animation: nx-page-in var(--t-page) 100ms backwards;
+  }
+  .skel-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .skel-match {
+    min-height: 60px;
+    padding: 10px 16px;
   }
   .skel-round {
     border-radius: 50%;
@@ -1095,6 +1142,39 @@
   from {
     opacity: 0;
   }
+}
+@keyframes nx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes nx-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes nx-leave {
+  to {
+    opacity: 0;
+  }
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-old(page) {
+  animation: nx-leave 160ms ease-out forwards;
+}
+::view-transition-new(page) {
+  animation: none;
 }
 @keyframes nx-fade-in {
   from {

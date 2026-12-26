@@ -54,8 +54,10 @@
   --r-control: calc(var(--radius) * 0.8);
   --r-icon: calc(var(--radius) * 0.6);
 
+  --glide: cubic-bezier(0.22, 0.8, 0.24, 1);
   --t-press: 140ms ease-out;
-  --t-page: 200ms ease-out;
+  --t-page: 280ms var(--glide);
+  --t-slide: 340ms var(--glide);
   --focus: var(--accent);
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.45);
   --scrim: rgb(0 0 0 / 0.62);

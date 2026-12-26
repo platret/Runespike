@@ -130,7 +130,7 @@ export function pickVerdict(o: PickOption, arena = false): { text: string; tone:
     return o.delta > -EVEN ? { text: "About even", tone: "even" } : { text: "Weaker card", tone: "down" };
   }
   if (o.delta === undefined) return { text: o.row ? "—" : "No data", tone: "none" };
-  if (arena && o.source === "team") return { text: o.delta >= BIG ? "Stronger duo pick" : "Duo pick", tone: "none" };
+  if (arena && o.source === "team") return { text: o.delta >= BIG ? "Stronger team pick" : "Team pick", tone: "none" };
   if (o.delta >= BIG) return { text: o.source === "team" ? "Ask to trade" : o.source === "bench" ? "Swap if you can" : "Stronger pick", tone: "up" };
   if (o.delta >= EVEN) return { text: "Slight upgrade", tone: "up" };
   if (o.delta > -EVEN) return { text: "About even", tone: "even" };

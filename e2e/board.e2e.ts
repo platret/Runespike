@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { act, emit, expect, liveGame, riftGame, sampleStage, test } from "./support";
+import { act, arenaGame, champSelect, emit, expect, liveGame, riftGame, sampleStage, storeValue, test } from "./support";
 
 async function openBoard(context: BrowserContext): Promise<Page> {
   const board = await context.newPage();
@@ -238,4 +238,71 @@ test("roles and ranks carry League's icons, and drawn ones when those can't load
   await expect(mine.locator("header svg.role-icon")).toHaveCount(5);
   await expect(mine.locator("svg.rank-crest")).toHaveCount(5);
   await expect(board.locator("img.role-icon, img.rank-crest")).toHaveCount(0);
+});
+
+const client = (gameMode: string, mapId: number) => ({ phase: "ChampSelect", gameMode, queueId: 1, mapId, region: "EUW", platformId: "EUW1" });
+
+test("Match window compares the bench and trades with your pick in ARAM and Mayhem", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  for (const mode of ["KIWI", "ARAM"]) {
+    await emit(page, "client-info", client(mode, 12));
+    await emit(page, "champ-select", champSelect);
+    const swaps = board.getByRole("region", { name: "Keep or swap" });
+    await expect(swaps.locator(".bd-swap")).toHaveCount(8);
+    await expect(swaps.locator(".bd-swap.is-mine")).toContainText("Ahri");
+    await expect(swaps.locator(".bd-swap.is-mine")).toContainText("Your pick");
+    await expect(swaps.locator(".bd-cols")).toContainText("vs Ahri");
+    await expect(swaps).toContainText("On the bench");
+    await expect(swaps).toContainText("On your team");
+    await expect(swaps.locator(".draft-advice")).toBeVisible();
+    expect(await noSideScroll(board)).toBe(true);
+    await emit(page, "champ-select", null);
+  }
+});
+
+test("Match window says what to buy next in Mayhem", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  await emit(page, "live-game", liveGame());
+  const buy = board.getByRole("region", { name: "Buy next" });
+  await expect(buy.locator(".bn-top li")).toHaveCount(3);
+  await expect(buy.locator(".bs li").first()).toBeVisible();
+  await expect(board.locator(".bd-stack")).toHaveCount(0);
+});
+
+test("Arena: your two teammates, no empty bar, items to buy without win rates", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  await emit(page, "client-info", client("CHERRY", 30));
+  await emit(page, "champ-select", { ...champSelect, myTeam: [{ cellId: 0, championId: 103 }, { cellId: 1, championId: 222 }, { cellId: 2, championId: 89 }], benchChampions: [], benchEnabled: false });
+  const best = board.getByRole("region", { name: "Best picks" });
+  await expect(best).toContainText("The strongest champions in Arena this patch.");
+  await expect(best.locator("ol").first().locator(".bd-pick")).toHaveCount(8);
+  await emit(page, "champ-select", null);
+
+  await emit(page, "live-game", arenaGame());
+  await expect(board.locator(".bd-status")).toHaveCount(0);
+  const buy = board.getByRole("region", { name: "Buy next" });
+  await expect(buy.locator(".bn-top li").first()).toBeVisible();
+  await expect(buy.locator(".bn-rate")).toHaveCount(0);
+  await expect(board.getByText("What to avoid from the other teams")).toBeVisible();
+  await board.getByRole("tab", { name: /Players/ }).click();
+  await expect(team(board, "Your team").locator(".pc")).toHaveCount(3);
+  await expect(board.getByRole("region", { name: "Enemies" }).locator(".pc")).toHaveCount(14);
+  expect(await noSideScroll(board)).toBe(true);
+
+  await page.getByRole("tab", { name: "Build and runes" }).click();
+  await expect(page.getByRole("region", { name: "Good teammates" }).getByText("On your team")).toHaveCount(2);
+});
+
+test("Special modes use the map's builds, not those of the last mode played", async ({ start }) => {
+  const page = await start({ settings: { lastMode: "mayhem" } });
+  const mode = () => page.locator(".page-head, header").filter({ hasText: "Champ select" }).first();
+  await emit(page, "client-info", client("URF", 11));
+  await emit(page, "champ-select", { ...champSelect, benchChampions: [], benchEnabled: false });
+  await expect(mode()).toContainText("Summoner's Rift");
+  await emit(page, "client-info", client("BRAWL", 35));
+  await expect(mode()).toContainText("ARAM");
+  expect(await storeValue(page, "(s) => s.settings.lastMode")).toBe("mayhem");
 });

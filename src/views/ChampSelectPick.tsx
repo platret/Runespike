@@ -180,7 +180,7 @@ export function ChampSelectPick({ d, champ, state, draft, back, children }: { d:
           <span className="draft-state">{tx(state)}</span>
           <h2>{champ.name}</h2>
           <p>{row ? facts.join(" · ") : [role, !pending && tx("No tier data")].filter(Boolean).join(" · ")}</p>
-          {d.gameMode === "arena" && <ArenaPlacement stats={d.championStats} showTop4={false} className="draft-place" />}
+          {d.gameMode === "arena" && <ArenaPlacement stats={d.championStats} showTop3={false} className="draft-place" />}
           {mainRole && role && <p className="draft-hint">{tf("Rarely played {role}, so these are {main} numbers.", { role, main: mainRole })}</p>}
         </div>
         <div className="draft-pick-actions">
@@ -194,7 +194,7 @@ export function ChampSelectPick({ d, champ, state, draft, back, children }: { d:
         </div>
       </header>
       {children}
-      {!loading && builds && <BuildCards builds={builds} onPick={actions.pickBuild} />}
+      {!loading && !!builds?.list.length && <BuildCards builds={builds} onPick={actions.pickBuild} />}
       {loading ? (
         <Loading />
       ) : !d.plan ? (

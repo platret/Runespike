@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useApp, type Derived } from "../app/store";
 import * as bridge from "../bridge";
 import { OPGG_SITE, opggPosition, opggSlug, parseOpggSynergies, type OpggSynergy } from "../engine/sources/opgg";
+import type { Champion } from "../engine/types";
 import { GameIcon } from "../ui/GameIcon";
 import { gamesText } from "../ui/OptionRow";
 import { Section } from "../ui/controls";
@@ -43,14 +44,11 @@ export function DuoCard({ d }: { d: Derived }) {
 
   if (!applies || !champ || rows === "error" || (Array.isArray(rows) && !rows.length)) return null;
 
-  // Your current partner: Arena teammate, or your bot-lane partner on the Rift.
   const game = d.game;
   const partnerLane = pos === "adc" ? "UTILITY" : "BOTTOM";
-  const partner =
-    (arena ? game?.allies[0]?.champion : game?.allies.find((p) => (p.position ?? "").toUpperCase() === partnerLane)?.champion) ??
-    (cs && arena ? cs.team.find((c) => c.id !== cs.me?.id) : undefined);
+  const mates = arena ? (cs ? cs.team.filter((c) => c.id !== cs.me?.id) : (game?.allies ?? []).map((p) => p.champion)) : [game?.allies.find((p) => (p.position ?? "").toUpperCase() === partnerLane)?.champion];
+  const partners = mates.filter((c): c is Champion => !!c);
   const list = Array.isArray(rows) ? rows : [];
-  const mine = partner ? list.find((r) => r.championKey === partner.id) : undefined;
   const minGames = arena ? 150 : 500;
   const best = list.filter((r) => r.games >= minGames).sort((a, b) => b.winRate - a.winRate).slice(0, 6);
   const fmt = (r: OpggSynergy) => `${pct(r.winRate, 1)} ${tx("win rate")}${r.avgPlace !== undefined ? ` · ${tf("avg place {n}", { n: r.avgPlace.toFixed(2) })}` : ""} · ${gamesText(r.games)} ${tx("games")}`;
@@ -61,17 +59,22 @@ export function DuoCard({ d }: { d: Derived }) {
         <span className="row-name">{name}</span>
         <span className="row-note">{note}</span>
       </span>
-      {partner?.id === key && <span className="badge">{tx("Your partner")}</span>}
+      {partners.some((p) => p.id === key) && <span className="badge">{tx(arena ? "On your team" : "Your partner")}</span>}
     </li>
   );
 
   return (
-    <Section title="Duo partners" foldId="build.duo" className="sit" extra={<span className="bo-note">OP.GG {arena ? "Arena" : tx("bot lane")}</span>}>
+    <Section title={arena ? "Good teammates" : "Duo partners"} foldId="build.duo" className="sit" extra={<span className="bo-note">OP.GG {arena ? "Arena" : tx("bot lane")}</span>}>
       {rows === "loading" ? (
         <p className="panel dim no-margin">{tx("Loading partners…")}</p>
       ) : (
         <ul className="panel card-flush rows sit-list">
-          {partner && !best.some((r) => r.championKey === partner.id) && row(partner.id, partner.icon, partner.name, mine ? fmt(mine) : tx("Not enough games together for numbers"))}
+          {partners
+            .filter((p) => !best.some((r) => r.championKey === p.id))
+            .map((p) => {
+              const known = list.find((r) => r.championKey === p.id);
+              return row(p.id, p.icon, p.name, known ? fmt(known) : tx("Not enough games together for numbers"));
+            })}
           {best.map((r) => {
             const c = data?.championsById.get(r.championKey);
             return row(r.championKey, c?.icon, c?.name ?? r.championKey, fmt(r));

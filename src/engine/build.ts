@@ -12,14 +12,14 @@ import { clamp, norm, smoothedWinRate } from "./text";
 import type { ThreatReport } from "./threat";
 import type { BuildVariant } from "./variants";
 import { itemsKey, laterSlots, resolveChoice, shareOf, starterKey, topOptions, type BuildChoice } from "./options";
-import type { Champion, ChampionStats, Item, MatchRecord, PlayerState, Playstyle, StaticData, WinStat } from "./types";
+import type { Champion, ChampionStats, GameSnapshot, Item, MatchRecord, PlayerState, Playstyle, StaticData, WinStat } from "./types";
 
 export interface WinInfo {
   rate: number;
   games: number;
   source: "global" | "personal";
-  /** What `rate` measures: games won, or (Arena) top-4 finishes. Absent = win. */
-  metric?: "win" | "top4";
+  /** What `rate` measures: games won, or (Arena) top-3 finishes. Absent = win. */
+  metric?: "win" | "top3";
 }
 
 export interface ItemRec {
@@ -28,6 +28,7 @@ export interface ItemRec {
   kind: "core" | "situational" | "flex" | "boots" | "owned";
   reasons: string[];
   owned: boolean;
+  waits?: boolean;
   /** Gold already invested through components in your inventory. */
   invested: number;
   urgency?: number; // situational only, 0..1
@@ -86,7 +87,7 @@ export interface BuildPlan {
   starter: Item[];
   /** Where `starter` came from: components that fit the start gold, or the source's most-played start (Arena). */
   starterSource?: "gold" | "stats";
-  /** Arena: Prismatic items (from Prismatic anvils / augments, not the gold shop) ranked by top-4 rate. */
+  /** Arena: Prismatic items (from Prismatic anvils / augments, not the gold shop) ranked by top-3 rate. */
   prismatic: ItemRec[];
   next?: NextBuy;
   swaps: Array<{ sell: Item; buy: ItemRec }>;
@@ -120,6 +121,8 @@ export interface BuildContext {
   threat: ThreatReport;
   me?: PlayerState;
   gold?: number;
+  bootsFrom?: GameSnapshot["bootsFrom"];
+  questBoots?: number;
   playstyle?: Playstyle;
   stats?: ChampionStats;
   history?: MatchRecord[];
@@ -131,7 +134,7 @@ export interface BuildContext {
   /**
    * Game mode ("arena", "sr", "aram", "mayhem"). When set, recommendations use that mode's item
    * pool (see itemMapFor) regardless of the globally active map. "arena" also switches to
-   * top-4 wording, per-round gold and a separate Prismatic item list.
+   * top-3 wording, per-round gold and a separate Prismatic item list.
    */
   mode?: string;
   /** User's picks among the plan's rune / spells / core / starter / boots options (option keys; see engine/options). */
@@ -235,7 +238,7 @@ function personalItemStat(history: MatchRecord[] | undefined, champion: string, 
 
 function winInfo(ctx: BuildContext, id: number): WinInfo | undefined {
   const g = statFor(ctx.stats, id);
-  if (g && g.games >= 20) return { rate: g.wins / g.games, games: g.games, source: "global", ...(isArena(ctx) ? { metric: "top4" as const } : {}) };
+  if (g && g.games >= 20) return { rate: g.wins / g.games, games: g.games, source: "global", ...(isArena(ctx) ? { metric: "top3" as const } : {}) };
   const p = personalItemStat(ctx.history, ctx.champion.id, id);
   if (p && p.games >= 3) return { rate: p.wins / p.games, games: p.games, source: "personal" };
   return undefined;
@@ -331,8 +334,8 @@ function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason:
       const rate = (s: { wins: number; games: number }) => s.wins / Math.max(1, s.games);
       const mine = ctx.stats.boots[String(best!.id)]!;
       const beaten = Object.entries(ctx.stats.boots).some(([id, s]) => Number(id) !== best!.id && s.games >= 30 && rate(s) > rate(mine) + 0.02);
-      const what = isArena(ctx) ? "top-4 rate" : "win rate";
-      reason = beaten ? `Most built boots for this champion (${Math.round(rate(mine) * 100)}% ${isArena(ctx) ? "top 4" : "win rate"})` : `Highest ${what} boots for this champion`;
+      const what = isArena(ctx) ? "top-3 rate" : "win rate";
+      reason = beaten ? `Most built boots for this champion (${Math.round(rate(mine) * 100)}% ${isArena(ctx) ? "top 3" : "win rate"})` : `Highest ${what} boots for this champion`;
     }
   }
 
@@ -428,7 +431,7 @@ function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: Bui
     core = top.items;
     source = "stats";
     const versus = ctx.choice?.vs && data.championsById.get(ctx.choice.vs)?.name;
-    const rate = `${((top.stat.wins / Math.max(1, top.stat.games)) * 100).toFixed(1)}%${arena ? " top 4" : ""} over ${top.stat.games} games`;
+    const rate = `${((top.stat.wins / Math.max(1, top.stat.games)) * 100).toFixed(1)}%${arena ? " top 3" : ""} over ${top.stat.games} games`;
     const src = stats?.source === "hexmayhem" ? "HexMayhem" : stats?.source === "opgg" ? "OP.GG" : stats?.source === "riot" ? "Your dataset" : "Stats";
     label = versus ? `${src} build vs ${versus} · ${rate}` : picked && coreIndex ? `Your core build pick · ${rate}` : `${src} most played build · ${rate}`;
   } else if (isDefault && stats?.bestBuild && stats.bestBuild.length >= 2) {
@@ -441,7 +444,7 @@ function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: Bui
       core = [...items, ...core.filter((c) => !items.some((i) => i.id === c.id))].slice(0, 3);
       source = "stats";
       const src = stats.source === "hexmayhem" ? "HexMayhem" : (stats.source as string) === "opgg" ? "OP.GG" : "Data";
-      label = `${src} top build · ${champion.name} ${(overall * 100).toFixed(1)}% ${arena ? "top 4" : "win rate"} over ${fmtCount(stats.games)} games`;
+      label = `${src} top build · ${champion.name} ${(overall * 100).toFixed(1)}% ${arena ? "top 3" : "win rate"} over ${fmtCount(stats.games)} games`;
     }
   }
 
@@ -513,7 +516,7 @@ export function recommendBuild(ctx: BuildContext): BuildPlan {
   }
 }
 
-/** Arena Prismatic items in the champion's stats, best top-4 rate first (min. 1% of games / 20). */
+/** Arena Prismatic items in the champion's stats, best top-3 rate first (min. 1% of games / 20). */
 function prismaticPicks(ctx: BuildContext, mk: (item: Item) => ItemRec): ItemRec[] {
   const { stats, data } = ctx;
   if (!stats?.items || !isArena(ctx)) return [];
@@ -811,18 +814,26 @@ function planBuild(ctx: BuildContext): BuildPlan {
   const bootsPick = chosenBoots
     ? {
         boots: chosenBoots.item,
-        reason: `Your pick · ${pctText(chosenBoots.stat)} ${arena ? "top 4" : "win rate"} over ${fmtCount(chosenBoots.stat.games)} games`,
+        reason: `Your pick · ${pctText(chosenBoots.stat)} ${arena ? "top 3" : "win rate"} over ${fmtCount(chosenBoots.stat.games)} games`,
         alternatives: [
           ...(auto.boots && auto.boots.id !== chosenBoots.item.id ? [{ item: auto.boots, reason: `Auto: ${auto.reason}` }] : []),
           ...auto.alternatives.filter((a) => a.item.id !== chosenBoots.item.id),
         ],
       }
     : auto;
-  const ownedBoots = (me?.items ?? []).map((i) => data.items.get(i.id)).find((it) => it?.tags.includes("Boots") && it.cost > 300 && onMap(it));
+  const ownedBoots = [...(me?.items ?? []).map((i) => i.id), ctx.questBoots ?? 0].map((id) => data.items.get(id)).find((it) => it?.tags.includes("Boots") && it.cost > 300 && onMap(it));
   const bootsItem = ownedBoots ?? bootsPick.boots;
   const boots = bootsItem
     ? mk(bootsItem, "boots", [ownedBoots && ownedBoots.id !== bootsPick.boots?.id ? "Your current boots" : bootsPick.reason])
     : undefined;
+  if (boots && ctx.bootsFrom === "rune") {
+    boots.waits = true;
+    boots.reasons.unshift("Magical Footwear gives you the first pair for free");
+  }
+  if (boots && ctx.bootsFrom === "quest") {
+    boots.owned = true;
+    boots.reasons = ["Your boots moved to the extra slot from the bot lane quest"];
+  }
 
   // Six slots: with six completed items that aren't boots, there's no room left for boots.
   const order = boots && finalItems.length < 6 ? [finalItems[0], boots, ...finalItems.slice(1)].filter(Boolean) : finalItems;
@@ -858,7 +869,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
   // ---- next buy
   // Arena hands out gold per round: without a live gold value there's nothing to compare against.
   let next: NextBuy | undefined;
-  const target = order.find((r) => !r.owned);
+  const target = order.find((r) => !r.owned && !r.waits);
   if (target && arena && ctx.gold === undefined) {
     const costLeft = Math.max(0, target.item.cost - target.invested);
     next = { rec: target, costLeft, missingGold: costLeft, affordable: false, goldUnknown: true };

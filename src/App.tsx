@@ -2,7 +2,7 @@ import { Suspense, lazy, memo, useEffect, useRef, useState, type ComponentType, 
 import { useDiscordStatus } from "./app/discordStatus";
 import { getLanguage, t, useLanguage } from "./i18n";
 import { te } from "./i18nText";
-import { actions, effectiveMode, getState, hasAugments, liveTabAvailable, tabIsRestored, useApp, useDerived, useLeagueAutoImport, useMigrateBuildChoice, type Derived, type Tab } from "./app/store";
+import { actions, effectiveMode, gameHasOwnWindow, getState, hasAugments, liveTabAvailable, tabIsRestored, useApp, useDerived, useLeagueAutoImport, useMigrateBuildChoice, type Derived, type Tab } from "./app/store";
 import * as bridge from "./bridge";
 import { CommandPalette } from "./ui/CommandPalette";
 import { OfflineNote } from "./ui/OfflineNote";
@@ -158,9 +158,17 @@ function Failure() {
  *  page gives way to Home. */
 function useLiveTabFollowsGame(ready: boolean, mode: Derived["mode"]) {
   const available = useApp(liveTabAvailable);
+  const elsewhere = useApp(gameHasOwnWindow);
+  const phase = useApp((s) => s.clientInfo?.phase);
+  useEffect(() => {
+    if (ready) void actions.checkScreens().catch(() => {});
+  }, [ready, phase]);
+  useEffect(() => {
+    if (ready && elsewhere && ["live", "champselect"].includes(getState().tab)) actions.setTab("home");
+  }, [ready, elsewhere]);
   useEffect(() => {
     // Also from a page that was only reopened from the last session (nothing picked since).
-    if (ready && mode !== "explore" && (getState().tab === "home" || tabIsRestored())) actions.setTab("live");
+    if (ready && mode !== "explore" && !gameHasOwnWindow(getState()) && (getState().tab === "home" || tabIsRestored())) actions.setTab("live");
   }, [ready, mode]);
   useEffect(() => {
     const tab = getState().tab;

@@ -1,0 +1,61 @@
+.ng {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 14px 16px;
+}
+.ng-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 200px;
+}
+.ng h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+}
+.ng-main strong {
+  font-size: var(--fs-lead);
+}
+.ng-met {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.ng-met ol {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ng-met li {
+  width: 18px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+.ng-met li[data-met="true"] {
+  background: var(--good);
+}
+.ng-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 20px;
+  padding: 10px 14px;
+  background: var(--raised);
+}
+.ng-check svg {
+  color: var(--muted);
+}
+.ng-check[data-met="true"] svg {
+  color: var(--good);
+}
+.ng-check .row-note {
+  margin-left: auto;
+}

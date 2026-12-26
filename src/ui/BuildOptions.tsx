@@ -17,7 +17,7 @@ type Choose = (patch: Partial<BuildChoice>) => void;
 interface Props {
   plan: BuildPlan;
   onChoose?: Choose;
-  top4?: boolean;
+  top3?: boolean;
 }
 
 function ItemTile({ item }: { item: Item }) {
@@ -54,10 +54,10 @@ const PlayedFirst = ({ title }: { title: string }) => (
 
 const pickNote = (picked: boolean | undefined, auto: boolean) => (picked ? ` (${tx("Your pick")})` : auto ? ` (${tx("Auto")})` : "");
 
-export function CoreOptions({ builds: opts, index, laner, onChoose, top4 }: { builds: BuildOption[]; index: number; laner?: string; onChoose?: Choose; top4?: boolean }) {
+export function CoreOptions({ builds: opts, index, laner, onChoose, top3 }: { builds: BuildOption[]; index: number; laner?: string; onChoose?: Choose; top3?: boolean }) {
   if (opts.length < 2) return null;
   return (
-    <Section title="Core builds" extra={<OptionsHelp top4={top4} />}>
+    <Section title="Core builds" extra={<OptionsHelp top3={top3} />}>
       <OptionList label="Core builds">
         {opts.map((o, i) => (
           <OptionRow
@@ -66,7 +66,7 @@ export function CoreOptions({ builds: opts, index, laner, onChoose, top4 }: { bu
             onPick={onChoose && (() => onChoose({ core: i === 0 ? undefined : o.key, vs: o.vs }))}
             label={`${tf("Core build {n}", { n: i + 1 })}: ${o.items.map((it) => it.name).join(", ")}`}
             stat={o.stat}
-            top4={top4}
+            top3={top3}
             testId={`core-opt-${i}`}
           >
             <Items items={o.items} linked />
@@ -74,9 +74,9 @@ export function CoreOptions({ builds: opts, index, laner, onChoose, top4 }: { bu
             {!o.vs && o.tag && (
               <span
                 className="bo-note"
-                title={tx(o.tag === "popular" ? "What most players build, the one the stats sites list first" : top4 ? "Highest top-4 rate among builds with at least 3% of games" : "Highest win rate among builds with at least 3% of games")}
+                title={tx(o.tag === "popular" ? "What most players build, the one the stats sites list first" : top3 ? "Highest top-3 rate among builds with at least 3% of games" : "Highest win rate among builds with at least 3% of games")}
               >
-                {tx(o.tag === "popular" ? "Most played" : top4 ? "Highest top 4" : "Highest win rate")}
+                {tx(o.tag === "popular" ? "Most played" : top3 ? "Highest top 3" : "Highest win rate")}
               </span>
             )}
           </OptionRow>
@@ -86,13 +86,13 @@ export function CoreOptions({ builds: opts, index, laner, onChoose, top4 }: { bu
   );
 }
 
-export function StarterOptions({ plan, onChoose, top4, note }: Props & { note?: string }) {
+export function StarterOptions({ plan, onChoose, top3, note }: Props & { note?: string }) {
   const opts = plan.starterOptions;
   if (opts.length < 2) return null;
   const auto = plan.starterAutoIndex;
   return (
     <Section
-      title={top4 ? "First shop" : "Starting items"}
+      title={top3 ? "First shop" : "Starting items"}
       foldId="build.starter"
       extra={
         plan.starterPicked && onChoose ? (
@@ -117,7 +117,7 @@ export function StarterOptions({ plan, onChoose, top4, note }: Props & { note?: 
               onPick={onChoose && (() => onChoose({ starter: picked ? undefined : o.key }))}
               label={`${tx("Starting items")} ${i + 1}: ${o.items.map((it) => it.name).join(", ")}${pickNote(picked, i === auto)}`}
               stat={o.stat}
-              top4={top4}
+              top3={top3}
               testId={`starter-opt-${i}`}
             >
               <Items items={o.items} />
@@ -130,7 +130,7 @@ export function StarterOptions({ plan, onChoose, top4, note }: Props & { note?: 
   );
 }
 
-export function BootsOptions({ plan, onChoose, top4 }: Props) {
+export function BootsOptions({ plan, onChoose, top3 }: Props) {
   const opts = plan.bootsOptions;
   const others = plan.bootsAlternatives.filter((a) => !opts.some((o) => o.item.id === a.item.id) || a.reason.startsWith("Auto"));
   if (!opts.length && !others.length) return null;
@@ -159,7 +159,7 @@ export function BootsOptions({ plan, onChoose, top4 }: Props) {
                 onPick={onChoose && (() => onChoose({ boots: picked ? undefined : o.key }))}
                 label={`${o.item.name}${pickNote(picked, on)}`}
                 stat={o.stat}
-                top4={top4}
+                top3={top3}
                 testId={`boots-opt-${i}`}
               >
                 <ItemTile item={o.item} />

@@ -115,6 +115,9 @@ function effectsOf(html: string, groups: ItemGroup[]): ItemEffect[] {
 const onRift = (id: number, it: RawItem) =>
   id < 100000 && it.maps?.["11"] === true && it.gold.purchasable && !it.hideFromAll && !it.requiredChampion && !it.requiredAlly;
 
+const BASIC_BOOTS = "1001";
+const FREE_BOOTS = "2422";
+
 export function itemAliases(raw: Record<string, RawItem>): Map<number, number> {
   const aliases = new Map<number, number>();
   for (const [key, it] of Object.entries(raw)) {
@@ -123,6 +126,7 @@ export function itemAliases(raw: Record<string, RawItem>): Map<number, number> {
     const copyOf = id >= 320000 && id < 330000 ? id - 320000 : 0;
     if (copyOf && raw[copyOf]?.name === it.name) aliases.set(id, raw[copyOf].inStore === false && raw[copyOf].specialRecipe ? raw[copyOf].specialRecipe! : copyOf);
   }
+  if (raw[FREE_BOOTS] && raw[BASIC_BOOTS]) aliases.set(Number(FREE_BOOTS), Number(BASIC_BOOTS));
   for (const [id, base] of aliases) if (aliases.has(base)) aliases.set(id, aliases.get(base)!);
   return aliases;
 }

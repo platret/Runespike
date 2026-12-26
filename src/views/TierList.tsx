@@ -27,7 +27,7 @@ export const TIER_SOURCE: Record<TierMode, { name: string; note: string }> = {
   mayhem: { name: "HexMayhem", note: "All ranks" },
   aram: { name: "OP.GG", note: "All ranks" },
   sr: { name: "OP.GG", note: "Emerald+" },
-  arena: { name: "OP.GG", note: "All ranks · % = top-4 finishes" },
+  arena: { name: "OP.GG", note: "All ranks · % = top-3 finishes" },
 };
 
 export const fmtPct = (x: number | undefined, digits = 1) => (x === undefined ? "–" : `${(x * 100).toFixed(digits)}%`);

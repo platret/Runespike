@@ -129,4 +129,16 @@ describe("lane coach", () => {
           expect(c.notes.length).toBeLessThanOrEqual(2);
         }
   });
+
+  it("adds what your own games say, as a note of its own", () => {
+    const snap = game(QUIET, { Jinx: 14, Nautilus: 18 });
+    const plain = coach(snap)!;
+    const habit = { deaths: 7, takedowns: 0, minutes: 20 };
+    const burnt = coach(snap, { habits: { empty: { shift: -0.5, ...habit } } })!;
+    expect(burnt.push).toBeLessThan(plain.push);
+    expect(burnt.notes).toContainEqual({ k: "risky", side: "freeze", count: 7 });
+    const bold = coach(game(QUIET, { Jinx: 14 }), { habits: { outnumber: { shift: 0.5, ...habit } } })!;
+    expect(reasons(bold)).toEqual(["outnumber", "strong"]);
+    expect(coach(snap, { habits: { empty: { shift: -0.1, ...habit } } })).toEqual(plain);
+  });
 });

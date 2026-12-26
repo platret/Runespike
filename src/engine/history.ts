@@ -1,5 +1,6 @@
 import { patchOf, STAT_KEYS } from "./profile";
 import { normalizePlayers } from "./eogStats";
+import { normalizeGoal } from "./goals";
 import { normalizeTimeline } from "./timeline";
 import type { ChampionStats, MatchRecord, WinStat } from "./types";
 
@@ -138,6 +139,8 @@ export function parseHistoryImport(raw: unknown): HistoryImport {
       ...(num(o.queue) ? { queue: Math.round(num(o.queue)!) } : {}),
       ...(typeof o.account === "string" ? { account: o.account } : {}),
       ...(num(o.teamKills) !== undefined && num(o.teamKills)! > 0 ? { teamKills: Math.round(num(o.teamKills)!) } : {}),
+      ...(num(o.gameId) ? { gameId: num(o.gameId) } : {}),
+      ...(normalizeGoal(o.goal) ? { goal: normalizeGoal(o.goal) } : {}),
       ...statsOf(o.stats),
       ...(normalizePlayers(o.players) ? { players: normalizePlayers(o.players) } : {}),
     });

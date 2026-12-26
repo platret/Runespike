@@ -32,6 +32,7 @@ export type IconName =
   | "keyboard"
   | "folder"
   | "window"
+  | "voice"
   | "lock"
   | "home"
   | "star"
@@ -219,6 +220,13 @@ const PATHS: Record<IconName, ReactNode> = {
     <>
       <rect x="3.5" y="5" width="17" height="14" rx="2" />
       <path d="M3.5 9h17M14 13.5h3.5V16" />
+    </>
+  ),
+  voice: (
+    <>
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
+      <path d="M15.5 9.2a4 4 0 0 1 0 5.6" />
+      <path d="M18 6.7a7.5 7.5 0 0 1 0 10.6" />
     </>
   ),
   lock: (

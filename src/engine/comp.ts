@@ -63,7 +63,7 @@ export interface CompProfile {
   strengths: CompNote[];
 }
 
-const TEAM_SIZE: Record<GameModeKind, number> = { sr: 5, aram: 5, mayhem: 5, arena: 2 };
+const TEAM_SIZE: Record<GameModeKind, number> = { sr: 5, aram: 5, mayhem: 5, arena: 3 };
 
 /** Axes shown per mode: no split-push on single-lane maps, no waves in Arena. */
 export function compAxes(mode: GameModeKind): CompAxis[] {

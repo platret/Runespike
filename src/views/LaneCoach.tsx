@@ -51,6 +51,10 @@ function noteText({ k, name = "", objective, count = 0 }: CoachNote): string {
       return tf("You're ahead: a frozen wave starves {name}", { name });
     case "even":
       return t("Even lane: last-hit and wait for a mistake");
+    case "risky":
+      return tf("Careful, you've died {n} times in moments like this", { n: count });
+    case "strong":
+      return t("This usually goes well for you");
   }
 }
 

@@ -128,23 +128,6 @@
   flex-direction: column;
   gap: 16px;
 }
-.draft-advice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-.draft-advice svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--good);
-}
-.draft-advice p {
-  margin: 0;
-  color: var(--text-2);
-}
-.draft-advice strong {
-  color: var(--text);
-}
 .draft-column-hint {
   text-align: right;
 }

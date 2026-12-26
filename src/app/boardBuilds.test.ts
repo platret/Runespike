@@ -47,7 +47,9 @@ describe("builds in the match window", () => {
     for (const core of [IE, PD, LDR, BT]) expect(later).not.toContain(core);
   });
 
-  it("shows nothing in Arena, where item win rates aren't allowed", () => {
-    expect(board([], "arena")).toBeUndefined();
+  it("shows one build without win rates in Arena", () => {
+    const b = board([], "arena")!;
+    expect(b.list).toEqual([]);
+    expect(b.kit!.later.map((i) => i.id).slice(0, 3)).toEqual([IE, PD, LDR]);
   });
 });

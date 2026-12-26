@@ -362,7 +362,7 @@ export function MatchWindowRows() {
   const key = useApp((s) => s.settings.hotkeyBoard);
   return (
     <>
-      <ToggleRow checked={inGame} onChange={(v) => update({ matchWindowInGame: v })} title="Keep it open in game" hint="Ranks, gold, CS and dragon and Baron times for the whole match" />
+      <ToggleRow checked={inGame} onChange={(v) => update({ matchWindowInGame: v })} title="Keep it open in game" hint="Everything about the game goes there. The main window stays free for looking things up." />
       <ActionRow title="Open it now" hint={key ? <>{t("Turn it on and off with")} <Kbd>{key}</Kbd></> : "Opens by itself when you have two or more monitors"} label="Open" disabled={!isTauri} onClick={() => void setMatchWindow(true)} />
     </>
   );

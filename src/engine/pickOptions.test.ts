@@ -83,7 +83,7 @@ describe("verdicts", () => {
     expect(pickVerdict({ ...o, source: "bench", delta: 0.005 }).text).toBe("Slight upgrade");
     expect(pickVerdict({ ...o, source: "bench", delta: 0.001 }).tone).toBe("even");
     expect(pickVerdict({ ...o, source: "bench", delta: -0.02 })).toEqual({ text: "Keep yours", tone: "down" });
-    expect(pickVerdict({ ...o, source: "team", delta: 0.02 }, true).text).toBe("Stronger duo pick");
+    expect(pickVerdict({ ...o, source: "team", delta: 0.02 }, true).text).toBe("Stronger team pick");
     expect(pickVerdict({ id: "y", name: "y", source: "bench" }).text).toBe("No data");
     expect(signedPct(0.024)).toBe("+2.4%");
     expect(signedPct(-0.01)).toBe("−1.0%");

@@ -303,7 +303,7 @@ export function worstDeficit(m: MatchRecord): number | undefined {
  * - Farmer: 8+ CS/min (Summoner's Rift only).
  * - Triple / Quadra / Penta kill: the largest multi-kill from the client's end-of-game stats.
  * - Personal best: most kills on that champion in that mode, after at least 4 earlier games.
- * Carry, Team player and Comeback don't apply to Arena (2-player teams, rounds).
+ * Carry, Team player and Comeback don't apply to Arena (small teams, rounds).
  */
 export function matchAwards(m: MatchRecord, history: MatchRecord[] = []): Award[] {
   const out: Award[] = [];

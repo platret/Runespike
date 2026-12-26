@@ -106,8 +106,8 @@ function sameIdentity(a: Obj, b: Obj): boolean {
 
 /**
  * Parse the end-of-game stats block. `undefined` when it isn't one (no players). Missing stats are
- * left out per player; unknown champions keep the client's champion name. Arena lists every duo
- * (8 to 16 players); its team is the duo (`PLAYER_SUBTEAM`) and its placement is kept per player.
+ * left out per player; unknown champions keep the client's champion name. Arena lists every team
+ * (up to 18 players); its team is the `PLAYER_SUBTEAM` and its placement is kept per player.
  */
 export function parseEogBlock(raw: unknown, championsByKey: Map<number, Champion>): EogGame | undefined {
   const block = obj(raw);
@@ -184,7 +184,7 @@ function statsOf(st: Obj | undefined): Record<string, number> | undefined {
 }
 
 /**
- * Your team first (you first in it), then the other teams: Arena duos by placement, else by team
+ * Your team first (you first in it), then the other teams: Arena teams by placement, else by team
  * id. The order inside a team is the client's.
  */
 export function orderPlayers(players: MatchPlayer[]): MatchPlayer[] {
@@ -235,7 +235,7 @@ export function eogRecordIndex(history: MatchRecord[], eog: EogGame, now = Date.
 
 /** The record with the game's players (and your own stats, if it had none) added. */
 export function withEog(m: MatchRecord, eog: EogGame): MatchRecord {
-  return { ...m, players: eog.players, ...(!m.stats && eog.myStats ? { stats: eog.myStats } : {}) };
+  return { ...m, players: eog.players, ...(eog.gameId ? { gameId: eog.gameId } : {}), ...(!m.stats && eog.myStats ? { stats: eog.myStats } : {}) };
 }
 
 // ------------------------------------------------------------------ stored records
@@ -330,7 +330,7 @@ export interface FocusStat {
   kind: EogRowKind;
   /** Your value. */
   value: number;
-  /** Average of your teammates (your duo partner in Arena), you left out; undefined with no teammate value. */
+  /** Average of your teammates (your team in Arena), you left out; undefined with no teammate value. */
   team?: number;
   /** Average of everyone on the other team(s). */
   enemy?: number;
@@ -349,7 +349,7 @@ export interface FocusStat {
 export interface MyFocus {
   me: MatchPlayer;
   arena: boolean;
-  /** Arena: your duo's placement and how many duos there were. */
+  /** Arena: your team's placement and how many teams there were. */
   place?: number;
   teams?: number;
   stats: FocusStat[];

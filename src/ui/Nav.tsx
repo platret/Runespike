@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties } from "react";
-import { actions, liveTabAvailable, sectionOf, useApp, useDerived, type Section, type Tab } from "../app/store";
+import { actions, gameHasOwnWindow, liveTabAvailable, sectionOf, useApp, useDerived, useLookup, type Section, type Tab } from "../app/store";
 import { rankLabel } from "../engine/sources/opggProfile";
 import { t, tf } from "../i18n";
 import { displayPatch } from "./format";
@@ -69,6 +69,7 @@ function Status() {
   const picking = useApp((s) => !!s.champSelect);
   const connected = useAccountSync();
   const version = useApp((s) => s.data?.version);
+  const details = useApp(gameHasOwnWindow);
   const [state, label] = inGame
     ? ["game", "In game"]
     : preview
@@ -78,8 +79,8 @@ function Status() {
         : connected
           ? ["open", "League open"]
           : ["closed", "League closed"];
-  return (
-    <div className="side-status" data-state={state} title={t(label)}>
+  const body = (
+    <>
       <span className="side-dot" aria-hidden="true" />
       <span className="side-status-text">{t(label)}</span>
       {version && (
@@ -88,6 +89,15 @@ function Status() {
           {displayPatch(version)}
         </span>
       )}
+    </>
+  );
+  return details ? (
+    <button type="button" className="side-status" data-state="game" title={t("Open the game page")} onClick={() => openTab("live")}>
+      {body}
+    </button>
+  ) : (
+    <div className="side-status" data-state={state} title={t(label)}>
+      {body}
     </div>
   );
 }
@@ -95,8 +105,8 @@ function Status() {
 export function Nav() {
   const ready = useApp((s) => s.status === "ready");
   const tab = useApp((s) => s.tab);
-  const playTab = useApp((s): Tab => (liveTabAvailable(s) ? "live" : "home"));
   const offered = useApp((s) => s.offered.length + s.statCards.length);
+  const playTab = useApp((s): Tab => (liveTabAvailable(s) && (offered > 0 || !gameHasOwnWindow(s)) ? "live" : "home"));
   const current = sectionOf(tab);
   return (
     <aside className="side" onMouseDown={dragWindow}>
@@ -157,7 +167,10 @@ const CHAMPION_TABS: Array<{ id: Tab; label: string }> = [
 
 export function ChampionsTabs({ augments }: { augments: boolean }) {
   const tab = useApp((s) => s.tab);
-  const { baseChampion, mode } = useDerived();
+  const derived = useDerived();
+  const lookup = useLookup();
+  const mode = lookup ? "explore" : derived.mode;
+  const baseChampion = lookup ? lookup.champion : derived.baseChampion;
   const onChampionPage = tab === "build" || tab === "guide";
   if (sectionOf(tab) !== "champions" || (onChampionPage && baseChampion)) return null;
   const open = (next: Tab) =>

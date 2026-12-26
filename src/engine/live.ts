@@ -1,7 +1,7 @@
 // Parses Riot's Live Client Data API (`/liveclientdata/allgamedata`) into a GameSnapshot.
 
 import { asBuilt } from "./builtDamage";
-import type { GameSnapshot, ObjectiveEvent, PlayerState, StaticData } from "./types";
+import type { Fights, GameSnapshot, ObjectiveEvent, PlayerState, StaticData } from "./types";
 import { findChampion } from "./staticData";
 
 interface LiveSpellRaw {
@@ -47,12 +47,13 @@ export interface AllGameDataRaw {
     currentGold?: number;
     level?: number;
     championStats?: Record<string, unknown>;
+    fullRunes?: { generalRunes?: Array<{ id?: number }> };
     /** Your ability ranks, e.g. { Q: { abilityLevel: 3 } } (Passive has none). */
     abilities?: Record<string, { abilityLevel?: number; id?: string; displayName?: string; rawDisplayName?: string } | undefined>;
   };
   allPlayers?: LivePlayerRaw[];
   gameData?: { gameMode?: string; gameTime?: number; mapNumber?: number };
-  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; DragonType?: string; InhibKilled?: string }> };
+  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; VictimName?: string; Assisters?: string[]; DragonType?: string; InhibKilled?: string }> };
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -68,18 +69,37 @@ function inhibitorEvent(name: string, time: number): ObjectiveEvent[] {
   return team ? [{ kind: "inhibitor", time, team: team === "1" ? "ORDER" : "CHAOS", lane: INHIBITOR_LANE[lane!] }] : [];
 }
 
-function objectiveEvents(events: NonNullable<NonNullable<AllGameDataRaw["events"]>["Events"]>, raw: LivePlayerRaw[], players: PlayerState[]): ObjectiveEvent[] {
-  const teamOf = new Map<string, PlayerState["team"]>();
+type RawEvents = NonNullable<NonNullable<AllGameDataRaw["events"]>["Events"]>;
+
+function playersByName(raw: LivePlayerRaw[], players: PlayerState[]): Map<string, PlayerState> {
+  const out = new Map<string, PlayerState>();
   players.forEach((p, i) => {
     const r = raw[i];
-    for (const n of [r?.riotIdGameName, r?.riotId, r?.summonerName].map((x) => str(x).toLowerCase())) if (n) teamOf.set(n, p.team).set(n.split("#")[0]!, p.team);
+    for (const n of [r?.riotIdGameName, r?.riotId, r?.summonerName].map((x) => str(x).toLowerCase())) if (n) out.set(n, p).set(n.split("#")[0]!, p);
   });
+  return out;
+}
+
+function fightsOf(events: RawEvents, byName: Map<string, PlayerState>, me: PlayerState): Fights {
+  const who = (name: unknown) => byName.get(str(name).toLowerCase());
+  const fights: Fights = { deaths: [], takedowns: [] };
+  for (const e of events) {
+    if (e?.EventName !== "ChampionKill" || typeof e.EventTime !== "number") continue;
+    const t = Math.round(e.EventTime);
+    const killer = who(e.KillerName);
+    if (who(e.VictimName) === me) fights.deaths.push({ t, ...(killer?.champion ? { by: killer.champion.id } : {}) });
+    else if (killer === me || (Array.isArray(e.Assisters) && e.Assisters.some((a) => who(a) === me))) fights.takedowns.push(t);
+  }
+  return fights;
+}
+
+function objectiveEvents(events: RawEvents, byName: Map<string, PlayerState>): ObjectiveEvent[] {
   return events.flatMap((e) => {
     if (typeof e?.EventTime !== "number") return [];
     if (e.EventName === "InhibKilled") return inhibitorEvent(str(e.InhibKilled), e.EventTime);
     const kind = OBJECTIVE_KIND[str(e.EventName)];
     if (!kind) return [];
-    const team = teamOf.get(str(e.KillerName).toLowerCase());
+    const team = byName.get(str(e.KillerName).toLowerCase())?.team;
     return [{ kind, time: e.EventTime, ...(team ? { team } : {}), ...(e.DragonType === "Elder" ? { elder: true } : {}) }];
   });
 }
@@ -104,6 +124,33 @@ function regularItemId(id: number, data: StaticData | null): number {
   if (alias) return alias;
   if (data && id >= 220000 && id < 230000 && !data.items.has(id) && data.items.has(id - 220000)) return id - 220000;
   return id;
+}
+
+const MAGICAL_FOOTWEAR = 8304;
+
+const bootsOf = (me: PlayerState, data: StaticData | null) => me.items.find((i) => data?.items.get(i.id)?.tags.includes("Boots"))?.id;
+
+function waitsForFreeBoots(active: NonNullable<AllGameDataRaw["activePlayer"]>, me: PlayerState, data: StaticData | null): boolean {
+  const runes = active.fullRunes?.generalRunes;
+  return Array.isArray(runes) && runes.some((r) => r?.id === MAGICAL_FOOTWEAR) && !bootsOf(me, data);
+}
+
+export function withQuestBoots(previous: GameSnapshot | null, next: GameSnapshot, data: StaticData | null): GameSnapshot {
+  if (!previous || next.me.position !== "BOTTOM" || bootsOf(next.me, data)) return next;
+  const sameGame = previous.me.riotId === next.me.riotId && previous.me.championName === next.me.championName && previous.gameTime <= next.gameTime;
+  const questBoots = sameGame ? (previous.questBoots ?? bootsOf(previous.me, data)) : undefined;
+  return questBoots ? { ...next, bootsFrom: "quest", questBoots } : next;
+}
+
+const ARENA_TEAM = 3;
+
+export function withArenaTeam(snap: GameSnapshot, picks: string[]): GameSnapshot {
+  if (snap.gameMode !== "CHERRY") return snap;
+  const others = [...snap.allies, ...snap.enemies];
+  const mine = !!snap.me.champion && picks.length <= ARENA_TEAM && picks.includes(snap.me.champion.id);
+  const mates = mine ? picks.flatMap((id) => others.find((p) => p.champion?.id === id) ?? []) : [];
+  const allies = mates.length ? mates : snap.allies.length < ARENA_TEAM ? snap.allies : [];
+  return { ...snap, allies, enemies: others.filter((p) => !allies.includes(p)) };
 }
 
 /**
@@ -177,7 +224,9 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   const events = Array.isArray(raw.events?.Events) ? raw.events.Events : [];
   const end = events.find((e) => e?.EventName === "GameEnd");
   const tower = events.find((e) => e?.EventName === "TurretKilled" && typeof e.EventTime === "number");
-  const objectives = objectiveEvents(events, players, mapped);
+  const byName = playersByName(players, mapped);
+  const objectives = objectiveEvents(events, byName);
+  const fights = fightsOf(events, byName, me);
   const gameTime = num(raw.gameData?.gameTime);
   const maxHealth = num(active.championStats?.maxHealth);
   const ab = active.abilities;
@@ -200,7 +249,9 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
     loading: !active.championStats || gameTime <= 1,
     ...(tower ? { firstTowerAt: tower.EventTime } : {}),
     ...(objectives.length ? { events: objectives } : {}),
+    ...(fights.deaths.length || fights.takedowns.length ? { fights } : {}),
     ...(me.dead && myRespawn !== undefined ? { respawnIn: Math.max(0, Math.ceil(myRespawn)) } : {}),
+    ...(matched && waitsForFreeBoots(active, me, data) ? { bootsFrom: "rune" as const } : {}),
     ...(maxHealth > 0 ? { health: Math.min(1, Math.max(0, num(active.championStats?.currentHealth) / maxHealth)) } : {}),
     ...(Object.values(ranks).every((v) => v !== undefined) ? { skills: ranks as Record<"Q" | "W" | "E" | "R", number> } : {}),
     ...(apheliosMain(ab?.Q) ? { apheliosMain: apheliosMain(ab?.Q) } : {}),

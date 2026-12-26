@@ -1,0 +1,13 @@
+.deaths {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.deaths-time {
+  width: 44px;
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+}
+.deaths-none {
+  width: 32px;
+}

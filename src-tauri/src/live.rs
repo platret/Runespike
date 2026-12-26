@@ -6,7 +6,7 @@
 //! [`Feed`] and the same emit functions below, so the frontend sees identical payloads.
 
 use crate::lcu_events::{ChampChange, Feed, InfoChange};
-use crate::{lcu, lcu_ws, recorder, startup, store, AppState};
+use crate::{lcu, lcu_ws, recorder, replay, startup, store, AppState};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
@@ -125,6 +125,11 @@ fn hides_overlay(phase: &str) -> bool {
     matches!(phase, "GameStart" | "InProgress")
 }
 
+fn client_in_game() -> bool {
+    let info = with_feed(|f| f.info());
+    matches!(info.get("phase").and_then(Value::as_str), Some("GameStart" | "InProgress" | "Reconnect"))
+}
+
 /// Live Client `gameData.gameMode` values with augment / stat-card offers: ARAM: Mayhem ("KIWI",
 /// queue 2400) and Arena ("CHERRY", queues 1700 / 1710). Augment scans only run in these.
 pub fn is_augment_mode(game_mode: &str) -> bool {
@@ -175,6 +180,10 @@ pub async fn run(app: AppHandle) {
             // 404 during the loading screen / spectating is normal; still record it.
             Ok(r) => (None, true, Some(format!("HTTP {}", r.status().as_u16()))),
             Err(e) => (None, false, (!e.is_connect()).then(|| e.to_string())),
+        };
+        let snapshot = match snapshot {
+            Some(v) if v.pointer("/activePlayer/championStats").is_none() && !client_in_game() && replay::is_playing().await => None,
+            other => other,
         };
         // During the loading screen the API answers but has no active player yet.
         let in_game_now = snapshot

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { actions, useApp } from "../app/store";
+import { actions, gameHasOwnWindow, useApp } from "../app/store";
 import { t } from "../i18n";
 import { Icon } from "./icons";
 
@@ -11,6 +11,7 @@ export function LiveGameBanner() {
   const inChampSelect = useApp((s) => !!s.champSelect);
   const offer = useApp((s) => !!s.live && (s.offered.length > 0 || s.statCards.length > 0));
   const phase = inChampSelect ? "champselect" : inGame ? "live" : null;
+  const elsewhere = useApp(gameHasOwnWindow);
   const [, rerender] = useState(0);
 
   useEffect(() => {
@@ -18,7 +19,7 @@ export function LiveGameBanner() {
   }, [phase]);
 
   const key = offer ? "offer" : phase;
-  if (!phase || tab === "live" || tab === "champselect" || closedFor === key) return null;
+  if (!phase || tab === "live" || tab === "champselect" || closedFor === key || (elsewhere && !offer)) return null;
   return (
     <div className="note note-float live-banner" role="status">
       <Icon name={offer ? "augments" : "play"} size={16} />

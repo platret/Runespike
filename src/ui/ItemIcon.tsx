@@ -18,8 +18,8 @@ export function WinRate({ wr }: { wr?: WinInfo }) {
   const good = wr.rate >= 0.52;
   const bad = wr.rate < 0.48;
   return (
-    <span className={`wr ${good ? "wr-good" : bad ? "wr-bad" : ""}`} title={wr.metric === "top4" ? tx("Top-4 finish rate (Arena)") : undefined}>
-      {(wr.rate * 100).toFixed(1)}%{wr.metric === "top4" && <span className="wr-meta"> {tx("top 4")}</span>}<span className="wr-meta"> · {gold(wr.games)} {tx("games")} · {wr.source === "global" ? tx("Global") : tx("You")}</span>
+    <span className={`wr ${good ? "wr-good" : bad ? "wr-bad" : ""}`} title={wr.metric === "top3" ? tx("Top-3 finish rate (Arena)") : undefined}>
+      {(wr.rate * 100).toFixed(1)}%{wr.metric === "top3" && <span className="wr-meta"> {tx("top 3")}</span>}<span className="wr-meta"> · {gold(wr.games)} {tx("games")} · {wr.source === "global" ? tx("Global") : tx("You")}</span>
     </span>
   );
 }

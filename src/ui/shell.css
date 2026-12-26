@@ -247,6 +247,18 @@
   padding: 0 11px;
   font-size: var(--fs-small);
 }
+button.side-status {
+  width: 100%;
+  padding-block: 6px;
+  border: 0;
+  border-radius: var(--r-panel);
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+button.side-status:hover {
+  background: var(--raised);
+}
 .side-dot {
   width: 7px;
   height: 7px;

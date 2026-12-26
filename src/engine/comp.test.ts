@@ -86,8 +86,8 @@ describe("analyzeComp", () => {
     expect(compAxes("sr")).toContain("splitpush");
     expect(compAxes("aram")).not.toContain("splitpush");
     expect(compAxes("arena")).not.toContain("waveclear");
-    // One tank fills an Arena duo's frontline but not a 5v5 one.
-    expect(analyzeComp(team("Malphite", "Jinx"), "arena").scores.frontline).toBe(1);
+    // One tank nearly fills an Arena team's frontline but not a 5v5 one.
+    expect(analyzeComp(team("Malphite", "Jinx"), "arena").scores.frontline).toBeGreaterThan(0.8);
     expect(analyzeComp(team("Malphite", "Jinx"), "sr").scores.frontline).toBeLessThan(0.6);
   });
 

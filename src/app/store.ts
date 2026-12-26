@@ -10,7 +10,7 @@ import type { PickAdvice } from "../engine/pickTypes";
 import * as bridge from "../bridge";
 import { AUGMENTS, findAugment, rankAugments, registerArenaAugments, registerAugments, setAugmentPool, type AugmentScore, type GlobalAugmentStat } from "../engine/augments";
 import { AUGMENTS_URL, championUrl, parseAugmentTable, parseChampionPage, toChampionStats } from "../engine/sources/hexmayhem";
-import { mergeOpggChampion, opggChampionUrl, opggPosition, opggRunePages, opggToChampionStats, parseOpggChampionPage, parseOpggMatchups, withOpggRunes, type OpggMatchup, type OpggMode } from "../engine/sources/opgg";
+import { mergeOpggChampion, opggChampionUrl, opggPosition, opggRunePages, opggSlug, opggToChampionStats, OPGG_SITE, parseOpggChampionPage, parseOpggMatchups, parseOpggSynergies, withOpggRunes, type OpggMatchup, type OpggMode, type OpggSynergy } from "../engine/sources/opgg";
 import { loadProfile, opggRegionFromPlatform, profileUrl, type PlayerProfile } from "../engine/sources/opggProfile";
 import { parseClientPlayer, parseLcuHistory, withClientPlayer, type ClientPlayer } from "../engine/sources/lcuHistory";
 import { buildList, currentBuild, withMatchup, type BuildOption } from "../engine/buildList";
@@ -32,8 +32,12 @@ import { buildItemSetBlocks, buildRunePage, itemSetTitle } from "../engine/impor
 import { mergeChoice, migrateChoice, needsMigration, runeKey, runeOptions, spellKey, spellOptions, type BuildChoice, type ChoiceValue } from "../engine/options";
 import { personalChampionStats } from "../engine/history";
 import { patchOf } from "../engine/profile";
+import { normalizeVoice, VOICE_DEFAULTS, type VoiceSettings } from "../engine/callouts";
+import { logCall } from "../engine/coachLog";
+import { isGoalChoice, nextGoal, type Goal, type GoalChoice } from "../engine/goals";
+import type { LaneCoach } from "../engine/laneCoach";
 import { stepTimeline, type GameTimeline, type TimelineRecorder, type TimelineSample } from "../engine/timeline";
-import { datasetMode, historyForMode, modeFromGameMode, type GameModeKind } from "../engine/mode";
+import { datasetMode, historyForMode, modeFor, modeFromGameMode, type GameModeKind } from "../engine/mode";
 import { activeRoles, applyRoles, assignRole, NO_OVERRIDES, playerKey, roleGameKey, type RoleOverrides } from "../engine/roles";
 import type { Lane } from "../engine/power";
 import { NEW_TRACKER, stepPick, type PickTracker } from "../engine/pickDetect";
@@ -43,7 +47,7 @@ import { fetchClientGames, parseClientHistory, sameGame } from "../engine/client
 import { eogRecordIndex, parseEogBlock, withEog, type EogGame } from "../engine/eogStats";
 import { normalizeSession, sessionHasPicks, sessionIdentity, sessionMatches, sessionSignature, SESSION_VERSION, type SavedSession } from "../engine/gameSession";
 import { defaultWebSource, fallbackNotice, resolveSource, selectedSource, sourcesForMode, type DataSourceId, type SourceResolution } from "../engine/dataSource";
-import { parseLiveGame, type AllGameDataRaw } from "../engine/live";
+import { parseLiveGame, withArenaTeam, withQuestBoots, type AllGameDataRaw } from "../engine/live";
 import { stabilizeSnapshot } from "../engine/liveStable";
 import { matchAugments, type OcrLine, type OcrMatch } from "../engine/ocrMatch";
 import { isShopScreen } from "../engine/shopScreen";
@@ -150,6 +154,7 @@ export interface ClientInfo {
   phase?: string | null;
   gameMode?: string | null;
   queueId?: number | null;
+  mapId?: number | null;
   region?: string | null;
   platformId?: string | null;
 }
@@ -252,6 +257,9 @@ export interface Settings {
   loadingTags: boolean;
   objectiveTimers: boolean;
   laneCoach: boolean;
+  coachLearns: boolean;
+  goal: GoalChoice;
+  voice: VoiceSettings;
   scoreboardGold: boolean;
   /** "auto" follows the queue you're in; otherwise forced. */
   mode: "auto" | GameModeKind;
@@ -359,6 +367,9 @@ export const DEFAULT_SETTINGS: Settings = {
   loadingTags: true,
   objectiveTimers: true,
   laneCoach: true,
+  coachLearns: true,
+  goal: "auto",
+  voice: VOICE_DEFAULTS,
   scoreboardGold: true,
   leaguePath: "",
   scanRegion: SCAN_REGION,
@@ -479,6 +490,8 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
     const d = s.discord as Partial<Settings["discord"]> | undefined;
     s.discord = { enabled: d?.enabled === true, appId: typeof d?.appId === "string" ? d.appId : "" };
   }
+  if (!isGoalChoice(s.goal)) s.goal = "auto";
+  s.voice = normalizeVoice(r.voice);
   if (!Array.isArray(s.favorites)) s.favorites = [...DEFAULT_SETTINGS.favorites];
   else if (s.favorites.some((f) => typeof f !== "string")) s.favorites = s.favorites.filter((f): f is string => typeof f === "string");
   return s;
@@ -538,6 +551,12 @@ export interface MatchupTable {
   at: number;
 }
 
+export interface PairTable {
+  status: "loading" | "ok" | "error";
+  rows: OpggSynergy[];
+  at: number;
+}
+
 export interface ScanState {
   status: "idle" | "scanning" | "done" | "error";
   error?: string;
@@ -546,6 +565,11 @@ export interface ScanState {
   matches?: OcrMatch[];
   /** Stat cards read by the scan (a Stat Anvil offer instead of augments). */
   stats?: number;
+}
+
+export interface Lookup {
+  champion: string;
+  role: string;
 }
 
 /** When no game is running the user can explore any matchup. */
@@ -586,11 +610,14 @@ export interface State {
   /** Demo stage picked in the menu bar (null = off): a sample champ select, game, offer or post-game. */
   demoStage: DemoStage | null;
   explore: Explore;
+  lookup: Lookup | null;
+  secondScreen: boolean;
   champSelect: ChampSelectState | null;
   /** Your team's champions in champ select's order (its last poll), kept into the loading screen,
    *  which lays your team's cards out in that order. */
   teamOrder: string[];
   matchups: Record<string, MatchupTable>;
+  pairs: Record<string, PairTable>;
   timeline: TimelineSample[];
   history: MatchRecord[];
   account: Account | null;
@@ -683,9 +710,12 @@ let state: State = {
   demo: false,
   demoStage: null,
   explore: { champion: "", enemies: [], source: "detected" },
+  lookup: null,
+  secondScreen: false,
   champSelect: null,
   teamOrder: [],
   matchups: {},
+  pairs: {},
   timeline: [],
   history: [],
   stats: null,
@@ -785,7 +815,7 @@ export const demoMode = (stage: DemoStage): GameModeKind => (stage === "augments
 /** The mode currently detected from the game or League client, if any. */
 export function detectedMode(s: State): GameModeKind | undefined {
   if (s.demoStage) return demoMode(s.demoStage);
-  return modeFromGameMode(s.live?.gameMode) ?? (s.live?.mapNumber === 11 ? "sr" : undefined) ?? modeFromGameMode(s.clientInfo?.gameMode);
+  return modeFor(s.live?.gameMode, s.live?.mapNumber) ?? modeFor(s.clientInfo?.gameMode, s.clientInfo?.mapId);
 }
 
 /** The mode used for data: the sample game's own, else forced in Settings, else detected, else the last detected one. */
@@ -890,6 +920,7 @@ export interface DataSourceInfo extends SourceResolution {
 export interface Derived {
   game: GameSnapshot | null;
   mode: "live" | "demo" | "champselect" | "explore";
+  lookup: boolean;
   /** Your champion with the selected build style applied (archetype/damage may differ from base). */
   champion?: Champion;
   baseChampion?: Champion;
@@ -953,8 +984,8 @@ export function DerivedProvider({ children }: { children: ReactNode }) {
  * inside reads that mode's results through useDerived(). Mount it only when `mode` differs from the
  * app's mode; it has no side effects on the app (no item-map switch, no build-change intel).
  */
-export function DerivedModeProvider({ mode, children }: { mode: GameModeKind; children: ReactNode }) {
-  const value = useDerivedCompute(mode);
+export function DerivedModeProvider({ mode, lookup, children }: { mode: GameModeKind; lookup?: Lookup; children: ReactNode }) {
+  const value = useDerivedCompute(mode, lookup);
   return createElement(DerivedContext.Provider, { value }, children);
 }
 
@@ -965,25 +996,30 @@ export function useDerived(): Derived {
   return shared ?? useDerivedCompute();
 }
 
-function useDerivedCompute(modeOverride?: GameModeKind): Derived {
+const NO_AUGMENTS: string[] = [];
+
+function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derived {
+  const looking = !!lookup;
   const data = useApp((s) => s.data);
-  const live = useApp((s) => s.live);
-  const demo = useApp((s) => s.demo);
+  const live = useApp((s) => (looking ? null : s.live));
+  const demo = useApp((s) => !looking && s.demo);
   const demoStage = useApp((s) => s.demoStage);
-  const explore = useApp((s) => s.explore);
-  const champSelect = useApp((s) => s.champSelect);
+  const explored = useApp((s) => s.explore);
+  const wanted = lookup?.champion;
+  const explore = useMemo((): Explore => (wanted === undefined ? explored : { ...explored, champion: wanted, source: "manual" }), [explored, wanted]);
+  const champSelect = useApp((s) => (looking ? null : s.champSelect));
   const settings = useApp((s) => s.settings);
   const history = useApp((s) => s.history);
   const stats = useApp((s) => s.stats);
   const web = useApp((s) => s.web);
-  const myAugments = useApp((s) => s.myAugments);
+  const myAugments = useApp((s) => (looking ? NO_AUGMENTS : s.myAugments));
   const offered = useApp((s) => s.offered);
   const statCards = useApp((s) => s.statCards);
 
   // The mode picks the explore starting gold, so a mode switch must rebuild the stand-in game.
   const modeForGame = modeOverride ?? effectiveMode(state);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const rawGame = useMemo(() => currentGame(state, modeOverride), [data, live, demo, demoStage, explore, champSelect, settings.startGold, modeForGame]);
+  const rawGame = useMemo(() => currentGame({ ...state, live, demo, explore, champSelect }, modeOverride), [data, live, demo, demoStage, explore, champSelect, settings.startGold, modeForGame]);
   // Summoner's Rift role overrides (Players tab / Build row) apply on top of the API's roles.
   const roleKey = modeForGame === "sr" && rawGame && (live || demo) ? roleGameKey(rawGame) : undefined;
   const roles = useMemo(() => activeRoles(settings.roleOverrides, roleKey), [settings.roleOverrides, roleKey]);
@@ -999,7 +1035,8 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
   const threat = useMemo(() => analyzeEnemies(game?.enemies ?? []), [enemiesKey]);
 
   const clientInfo = useApp((s) => s.clientInfo);
-  const champSelectPosition = useApp((s) => rolePosition(s));
+  const lookupRole = lookup?.role || undefined;
+  const champSelectPosition = useApp((s) => (looking ? lookupRole : rolePosition(s)));
   // Your role: a manual override wins over champ select's assignment (SR stats are per role).
   const myOverride = game && roles !== NO_OVERRIDES ? roles[playerKey(game.me)] : undefined;
   const lastPosition = myOverride ? opggPosition(myOverride) : champSelectPosition;
@@ -1080,6 +1117,7 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
       enemies: game.enemies,
       gold: game.gold,
       gameTime: game.gameTime,
+      bootsFrom: game.bootsFrom,
       position: lastPosition,
       stats: championStats,
       style: variantIsDefault ? undefined : variant,
@@ -1101,6 +1139,8 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
       me: game.me,
       // Arena hands out gold per round: only a live game has a real value to compare against.
       gold: gameMode === "arena" && game.source !== "live" ? undefined : game.gold,
+      bootsFrom: game.bootsFrom,
+      questBoots: game.questBoots,
       playstyle: settings.playstyle,
       stats: statsSource === "global" ? championStats : undefined,
       history: sourceHistory,
@@ -1115,7 +1155,7 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
     // Only the parts of `game` it reads (live snapshots share unchanged parts, see liveStable.ts):
     // a poll where only the clock moved doesn't rebuild the plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, champion, game?.me, game?.gold, game?.source, threat, settings.playstyle, settings.startGold, championStats, statsSource, sourceHistory, variant, variantIsDefault, gameMode, followed, myAugments]);
+  }, [data, champion, game?.me, game?.gold, game?.bootsFrom, game?.questBoots, game?.source, threat, settings.playstyle, settings.startGold, championStats, statsSource, sourceHistory, variant, variantIsDefault, gameMode, followed, myAugments]);
   const starter = basePlan?.starterSource === "stats" ? basePlan.starter : undefined;
   const picks = useMemo(() => settled && withSteps(settled.input, settled.picks, starter), [settled, starter]);
   const plan = useMemo(() => (basePlan && data && (live || demo) ? leadWithPick(basePlan, picks, data, game?.gold ?? 0) : basePlan), [basePlan, picks, data, live, demo, game?.gold]);
@@ -1182,7 +1222,7 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const power = useMemo(() => scoreboardPower(game, data, { mode: gameMode, myChampion: champion }), [data, game?.me, game?.allies, game?.enemies, game?.gameMode, !game, gameMode, champion]);
   const mode: Derived["mode"] = live ? "live" : demo ? "demo" : champSelect ? "champselect" : "explore";
-  return { game, mode, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
+  return { game, mode, lookup: looking, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
 }
 
 /** Passive + Q/W/E/R info (names, icons, descriptions) for a champion; [] while loading. */
@@ -1300,6 +1340,19 @@ export const actions = {
       put({ status: "error", rows: cur?.rows ?? [], at: Date.now() });
     }
   },
+  async loadPairs(adc: string) {
+    if (!state.settings.webStats) return;
+    const cur = state.pairs[adc];
+    if (cur && (cur.status === "loading" || Date.now() - cur.at < (cur.status === "error" ? 60_000 : STATS_MAX_AGE_H * 3600e3))) return;
+    const put = (table: PairTable) => set((s) => ({ pairs: { ...s.pairs, [adc]: table } }));
+    put({ status: "loading", rows: cur?.rows ?? [], at: Date.now() });
+    try {
+      const found = parseOpggSynergies(await bridge.fetchText(`${OPGG_SITE}/lol/champions/${opggSlug(adc)}/synergies`, `opgg-syn-sr-${adc.toLowerCase()}.html`, STATS_MAX_AGE_H));
+      put({ status: "ok", rows: found.support ?? [], at: Date.now() });
+    } catch {
+      put({ status: "error", rows: cur?.rows ?? [], at: Date.now() });
+    }
+  },
   /** Star / unstar a champion (shown on Home). */
   toggleFavorite(id: string) {
     const favs = state.settings.favorites ?? [];
@@ -1317,6 +1370,15 @@ export const actions = {
   openLastGame() {
     const rec = lastGame(state.history);
     if (rec) set({ postGame: rec });
+  },
+  logCoach(coach: LaneCoach) {
+    const snap = state.live;
+    if (!snap || !timelineRec) return;
+    const calls = timelineRec.timeline.coach ?? [];
+    const coached = logCall(calls, coach, snap.gameTime);
+    if (coached === calls) return;
+    timelineRec = { ...timelineRec, timeline: { ...timelineRec.timeline, coach: coached } };
+    noteSessionChange();
   },
   dismissPostGame() {
     // Closing the demo's summary ends the demo (there's nothing else on that stage).
@@ -1459,7 +1521,15 @@ export const actions = {
   },
   setExploreChampion(id: string) {
     if (id) rememberPick(id);
-    set((s) => (s.live ? { explore: { ...s.explore, champion: id, source: "manual" } } : { explore: { ...s.explore, champion: id, source: "manual" }, myAugments: [], offered: [] }));
+    if (state.live) return set({ lookup: { champion: id, role: "" } });
+    set((s) => ({ explore: { ...s.explore, champion: id, source: "manual" }, myAugments: [], offered: [] }));
+  },
+  setLookup(champion: string, role: string) {
+    set({ lookup: { champion, role } });
+  },
+  async checkScreens() {
+    const secondScreen = await bridge.secondScreen();
+    if (secondScreen !== state.secondScreen) set({ secondScreen });
   },
   setExploreEnemies(ids: string[]) {
     set((s) => ({ explore: { ...s.explore, enemies: ids.slice(0, 5) } }));
@@ -1578,8 +1648,8 @@ async function importClientGames(max: number, account?: string, since = () => ""
   const details = new Map(
     found.flatMap((r) => {
       const own = known(r);
-      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account };
-      return own && (own.queue !== next.queue || own.account !== next.account) ? [[own.id, next] as const] : [];
+      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account, gameId: r.gameId ?? own?.gameId };
+      return own && (own.queue !== next.queue || own.account !== next.account || own.gameId !== next.gameId) ? [[own.id, next] as const] : [];
     }),
   );
   if (details.size) set((s) => ({ history: s.history.map((m) => ({ ...m, ...details.get(m.id) })) }));
@@ -1847,8 +1917,9 @@ let parkedAugments: { key: string; augs: string[]; at: number } | null = null;
 const PARK_MS = 10 * 60_000;
 
 function onLiveGame(raw: AllGameDataRaw) {
-  const parsed = parseLiveGame(raw, state.data, state.champSelect?.me?.id || state.explore.champion || state.settings.lastChampion);
-  if (!parsed) return;
+  const read = parseLiveGame(raw, state.data, state.champSelect?.me?.id || state.explore.champion || state.settings.lastChampion);
+  if (!read) return;
+  const parsed = withQuestBoots(state.live, withArenaTeam(read, state.teamOrder), state.data);
   // A real game ends the demo (and clears its sample champ select / offers first).
   if (state.demoStage) setDemoStage(null);
   // Reuse unchanged parts of the previous snapshot (an identical poll keeps the same object).
@@ -1874,7 +1945,7 @@ function onLiveGame(raw: AllGameDataRaw) {
     const parked = parkedAugments && parkedAugments.key === key && Date.now() - parkedAugments.at < PARK_MS ? parkedAugments.augs : [];
     parkedAugments = null;
     // The main window owns your augments (the HUD layer draws them from its view, app/hudFeed.tsx).
-    set({ myAugments: parked, offered: [], scan: { status: "idle" }, intel: [] });
+    set({ myAugments: parked, offered: [], scan: { status: "idle" }, intel: [], lookup: null });
   }
   // Nexis restarted mid-game (it or the PC crashed): bring back this game's picks, if it's the same game.
   if (savedSession && !snap.loading && !snap.ended) restoreSession(snap, key);
@@ -1895,7 +1966,7 @@ function onLiveGame(raw: AllGameDataRaw) {
   }
   // Open the Live game page once per game: on the loading screen, straight from champ select or
   // from Home (only matters if the overlay is open; never mid-change in Settings or Overlays).
-  if (tabSwitchedFor !== key && !snap.ended && (snap.loading || fromChampSelect || state.tab === "home" || tabRestored)) {
+  if (!gameHasOwnWindow(state) && tabSwitchedFor !== key && !snap.ended && (snap.loading || fromChampSelect || state.tab === "home" || tabRestored)) {
     tabSwitchedFor = key;
     if (!keepsTab(state.tab)) set({ tab: "live" });
   }
@@ -2070,11 +2141,17 @@ async function recordMatch(snap: GameSnapshot) {
   await saveGameRecord(rec);
 }
 
+export function goalNow(s: { history: MatchRecord[]; settings: Settings }): Goal | undefined {
+  const goal = nextGoal(s.history, s.settings.goal);
+  return goal && { kind: goal.kind, target: goal.target };
+}
+
 /** Your team's kills (for kill participation) and the patch (the game data's version), when known. */
-function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch"> {
+function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal"> {
   const teamKills = snap.me.kills + snap.allies.reduce((n, p) => n + (p.kills || 0), 0);
   const patch = patchOf(state.data?.version);
-  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}) };
+  const goal = modeFromGameMode(snap.gameMode) === "sr" ? goalNow(state) : undefined;
+  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}) };
 }
 
 /** Add a finished game to History and open its post-game summary (if that's on). */
@@ -2762,6 +2839,25 @@ function gameStarting(info: ClientInfo | null): boolean {
 /** Whether the Live game page has something to show: champ select, a game (or one loading), the demo. */
 export function liveTabAvailable(s: State): boolean {
   return !!s.champSelect || !!s.live || s.demo || (!!s.demoStage && s.demoStage !== "postgame") || gameStarting(s.clientInfo);
+}
+
+export function gameHasOwnWindow(s: State): boolean {
+  const { matchWindow, matchWindowInGame } = s.settings;
+  return s.secondScreen && matchWindow && matchWindowInGame && !s.demo && !s.demoStage && !s.champSelect && (!!s.live || gameStarting(s.clientInfo));
+}
+
+function lookedUp(s: State): string | undefined {
+  if (!s.live || s.demo) return undefined;
+  const mine = s.live.me.champion?.id ?? "";
+  const picked = s.lookup?.champion;
+  if (gameHasOwnWindow(s)) return picked ?? mine;
+  return picked === mine ? undefined : picked;
+}
+
+export function useLookup(): Lookup | undefined {
+  const champion = useApp(lookedUp);
+  const role = useApp((s) => s.lookup?.role ?? "");
+  return useMemo(() => (champion === undefined ? undefined : { champion, role }), [champion, role]);
 }
 
 /** Backend `navigate` requests: champ select and in-game augment scans land on the Live game page. */

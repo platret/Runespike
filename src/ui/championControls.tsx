@@ -48,8 +48,10 @@ export function setRoleFor(champion: string, role: TierPosition | "") {
 }
 
 export function openWithRole(champion: string, mode: GameModeKind, role?: TierPosition) {
-  if (mode === "sr" && role && !getState().live && role !== opggPosition(getState().lastPosition)) setRoleFor(champion, role);
+  const { live, lastPosition } = getState();
+  if (mode === "sr" && role && !live && role !== opggPosition(lastPosition)) setRoleFor(champion, role);
   actions.setExploreChampion(champion);
+  if (mode === "sr" && role && live) actions.setLookup(champion, role);
 }
 
 export function RoleFilter<T extends TierPosition | "all">({ value, onChange, all = false }: { value: T; onChange: (r: T) => void; all?: boolean }) {
@@ -73,14 +75,14 @@ export function useSlashFocus(input: RefObject<HTMLInputElement | null>) {
 export function useRoleOfThisChampion(d: Derived) {
   const role = useApp((s) => s.settings.srRole);
   const id = d.baseChampion?.id;
-  const stale = d.mode === "explore" && !!role && !!id && rolePick?.champion !== id;
+  const stale = !d.lookup && d.mode === "explore" && !!role && !!id && rolePick?.champion !== id;
   useEffect(() => {
     if (stale) void actions.setSrRole("");
   }, [stale]);
 }
 
 export function RoleSelect({ d, main, align = "right" }: { d: Derived; main?: TierPosition; align?: "left" | "right" }) {
-  const picked = opggPosition(useApp((s) => s.settings.srRole));
+  const picked = opggPosition(useApp((s) => (d.lookup ? (s.lookup?.role ?? "") : s.settings.srRole)));
   const shown = picked ?? opggPosition(d.position) ?? main;
   const id = d.baseChampion?.id;
   if (d.gameMode !== "sr" || !id) return null;
@@ -90,7 +92,7 @@ export function RoleSelect({ d, main, align = "right" }: { d: Derived; main?: Ti
       align={align}
       value={picked ?? ""}
       options={[{ value: "", label: "Automatic", hint: "Champ select's role, or the champion's main role" }, ...ROLE_OPTIONS]}
-      onChange={(r) => setRoleFor(id, r)}
+      onChange={(r) => (d.lookup ? actions.setLookup(id, r) : setRoleFor(id, r))}
       trigger={<RoleTag position={shown}>{tx(shown ? ROLE_LABEL[shown] : "Automatic")}</RoleTag>}
     />
   );

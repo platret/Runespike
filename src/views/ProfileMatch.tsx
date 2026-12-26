@@ -5,11 +5,13 @@ import { queueName } from "../engine/queues";
 import type { MatchRecord, StaticData } from "../engine/types";
 import { tf, t as tx } from "../i18n";
 import { GameIcon } from "../ui/GameIcon";
+import { GoalCheck } from "../ui/NextGoal";
 import { SectionTabs } from "../ui/SectionTabs";
 import { clock, displayPatch } from "../ui/format";
 import { Icon } from "../ui/icons";
 import { EogStatsSection } from "./EogStats";
 import { BuiltItems, GameTimelinePanel, coreTiming } from "./GameTimeline";
+import { Deaths } from "./Deaths";
 import { AugmentName, Awards, GameFigures, champName, modeLabel, resultWord, uiLocale } from "./profileParts";
 
 type MatchTab = "overview" | "stats";
@@ -37,6 +39,7 @@ function Overview({ record: m, history, data }: { record: MatchRecord; history: 
   return (
     <>
       <section className="section" aria-label={tx("Compared with your usual")}>
+        <GoalCheck record={m} />
         <GameFigures record={m} history={history} data={data} />
         {!compared && <p className="pf-empty">{tx("Not enough earlier games on this champion to compare yet (2 needed), or nothing stood out.")}</p>}
       </section>
@@ -49,6 +52,7 @@ function Overview({ record: m, history, data }: { record: MatchRecord; history: 
         </header>
         <BuiltItems record={m} data={data} />
       </section>
+      <Deaths record={m} data={data} />
       {m.augments.length > 0 && (
         <section className="section" aria-labelledby="pf-augs">
           <h2 className="section-title" id="pf-augs">

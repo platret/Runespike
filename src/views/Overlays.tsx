@@ -33,6 +33,7 @@ import {
   useHudOpacity,
 } from "./overlaySettings";
 import { CampTimersRow } from "../ui/CampTimers";
+import { CoachLearnsRow, VoiceRows } from "./voiceSettings";
 import { OVERLAYS, overlayOn, overlayPatch, overlayWarning, type OverlayDef, type OverlayId } from "./overlaysModel";
 import { ActionRow } from "./settingsUi";
 import "./overlays.css";
@@ -133,7 +134,8 @@ function LastGameRow() {
 
 const OPTIONS: Partial<Record<OverlayId, { preview?: boolean; rows?: () => ReactNode }>> = {
   timers: { preview: true, rows: () => <CampTimersRow /> },
-  coach: { preview: true },
+  coach: { preview: true, rows: () => <CoachLearnsRow /> },
+  voice: { rows: () => <VoiceRows /> },
   scoreboard: { preview: true },
   loadingtags: { preview: true },
   levelup: { preview: true, rows: () => <AbilityBarRows /> },

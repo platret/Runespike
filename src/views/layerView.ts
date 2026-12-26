@@ -85,7 +85,7 @@ export function layerSettingsOf(raw: Record<string, unknown>): LayerSettings {
 
 /** One line of a tier badge under an augment / stat card. */
 export type BadgeLine =
-  | { k: "wr"; rate: number; metric?: "win" | "top4"; pickRate?: number; games: number; source: string }
+  | { k: "wr"; rate: number; metric?: "win" | "top3"; pickRate?: number; games: number; source: string }
   | { k: "stat"; stats: string[] }
   | { k: "score"; score: number }
   | { k: "text"; text: string }

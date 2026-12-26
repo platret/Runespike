@@ -18,6 +18,7 @@ describe("League client match history", () => {
     const [r] = parseClientHistory({ games: { games: [game()] } }, byKey);
     expect(r).toEqual({
       id: "lcu-5001",
+      gameId: 5001,
       date: "2026-11-20T20:20:00.000Z",
       champion: "Ahri",
       result: "Win",

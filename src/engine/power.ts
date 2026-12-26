@@ -128,7 +128,7 @@ export interface TeamPower {
   /** ally − enemy */
   diff: { itemGold: number; levels: number; kills: number };
   /**
-   * False when the two sides aren't real teams (Arena: 2v2v2v2 and the scoreboard doesn't say which
+   * False when the two sides aren't real teams (Arena: six teams of three and the scoreboard doesn't say which
    * enemies are paired), so team bars should be skipped.
    */
   teamsComparable: boolean;

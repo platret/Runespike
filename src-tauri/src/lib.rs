@@ -30,11 +30,13 @@ mod lcu_ws;
 mod league_import;
 mod live;
 mod recorder;
+mod replay;
 mod scoreboard;
 mod startup;
 mod store;
 mod tray_menu;
 mod updater;
+mod voice;
 mod window;
 
 use serde_json::{json, Value};
@@ -1353,6 +1355,7 @@ pub fn run() {
             set_window_preset,
             set_mini_mode,
             board::set_match_window,
+            board::second_screen,
             board::board_page,
             camp_timers::get_camp_timers,
             camp_timers::set_camp_timers,
@@ -1384,7 +1387,10 @@ pub fn run() {
             diag::diag_note,
             updater::update_status,
             updater::check_update,
-            updater::restart_app
+            updater::restart_app,
+            voice::play_clip,
+            replay::replay_state,
+            replay::watch_replay
         ])
         .build(context)
         .expect("error while running Runespike")

@@ -16,7 +16,7 @@ import "./champselect-mini.css";
 
 const MAX_CHIPS = 5;
 const MAX_YOURS = 3;
-const SHORT: Record<string, string> = { "Swap if you can": "Swap||pick bar", "Stronger duo pick": "Duo pick" };
+const SHORT: Record<string, string> = { "Swap if you can": "Swap||pick bar", "Stronger team pick": "Team pick" };
 const SOURCE: Partial<Record<PickOption["source"], string>> = { card: "Card", bench: "Bench", team: "Teammate" };
 
 interface Chip extends PickOption {
@@ -57,7 +57,7 @@ export function ChampSelectMini({ d, sample, maxChips = MAX_CHIPS }: { d: Derive
     return [...yours, ...options.filter((o) => !yours.some((y) => y.id === o.id))].slice(0, maxChips);
   }, [r, mode, data, cs, rows, me, position, favorites, history, maxChips]);
   const loading = !sample && !!cs && rows === undefined && pending;
-  const empty = !cs ? "Waiting for your champion…" : mode === "sr" ? "No tier data for this role yet." : mode === "arena" ? "Your duo partner's pick shows up here." : "No bench champions yet";
+  const empty = !cs ? "Waiting for your champion…" : mode === "sr" ? "No tier data for this role yet." : mode === "arena" ? "Your teammates' champions show up here." : "No bench champions yet";
   return (
     <div
       className="csm"

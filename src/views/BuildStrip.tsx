@@ -66,7 +66,7 @@ function Side({ title, items, note }: { title: string; items: Array<{ item: Item
   );
 }
 
-const rate = (s: WinStat | undefined, top4: boolean) => s && `${pct(winRateOf(s), 1)} ${rateWord(top4)}`;
+const rate = (s: WinStat | undefined, top3: boolean) => s && `${pct(winRateOf(s), 1)} ${rateWord(top3)}`;
 
 export function BuildStrip({ d, plan, hideStart = false, embedded = false }: { d: Derived; plan: BuildPlan; hideStart?: boolean; embedded?: boolean }) {
   const arena = d.gameMode === "arena";
@@ -123,7 +123,7 @@ export function BuildStrip({ d, plan, hideStart = false, embedded = false }: { d
           </div>
         )}
       </div>
-      {embedded && arena && <ArenaPlacement stats={d.championStats} className="order-source" showTop4={false} />}
+      {embedded && arena && <ArenaPlacement stats={d.championStats} className="order-source" showTop3={false} />}
       <BuildNotes plan={plan} />
       {plan.playstyle !== "balanced" && (
         <p className="order-source">

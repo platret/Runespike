@@ -6,7 +6,7 @@ import { baselineFor, roleOf, type Baseline, type ChosenBuild } from "./riftBase
 import { itemRates } from "./itemRates";
 import { bestPart } from "./parts";
 import { clamp } from "./text";
-import type { Archetype, Champion, ChampionStats, Item, PlayerState, StaticData } from "./types";
+import type { Archetype, Champion, ChampionStats, GameSnapshot, Item, PlayerState, StaticData } from "./types";
 
 export interface PickInput extends ChosenBuild {
   data: StaticData;
@@ -15,6 +15,7 @@ export interface PickInput extends ChosenBuild {
   enemies: PlayerState[];
   gold: number;
   gameTime?: number;
+  bootsFrom?: GameSnapshot["bootsFrom"];
   position?: string;
   stats?: ChampionStats;
   meUnknown?: boolean;
@@ -196,7 +197,7 @@ function blocked(ctx: Context, it: Item): boolean {
 }
 
 function needsBoots(ctx: Context, seen: boolean): boolean {
-  if (seen || ctx.boots || ctx.champion.id === BAREFOOT) return false;
+  if (seen || ctx.boots || ctx.input.bootsFrom || ctx.champion.id === BAREFOOT) return false;
   return !(ctx.role === "bot" && (ctx.input.gameTime ?? 0) >= QUEST_BOOTS_AFTER_S && ctx.finished.length > 0);
 }
 

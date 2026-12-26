@@ -74,7 +74,7 @@ export function RunesSpells({
   const pairIdx = choiceIndex(pairs.map(spellKey), choice?.spells);
   const page = pages[pageIdx];
   if (!page && !pairs.length) return null;
-  const top4 = stats?.mode === "arena";
+  const top3 = stats?.mode === "arena";
   const rune = (id: number) => data.runes.get(id);
 
   return (
@@ -83,7 +83,7 @@ export function RunesSpells({
         <Section
           title="Runes"
           extra={
-            pages.length > 1 && <OptionsHelp top4={top4} note={tx("Rune pages are listed most played first; the first page is the default.")} />
+            pages.length > 1 && <OptionsHelp top3={top3} note={tx("Rune pages are listed most played first; the first page is the default.")} />
           }
         >
           <div className="panel card-flush rs">
@@ -99,7 +99,7 @@ export function RunesSpells({
                       label={`${keystone?.name ?? tf("Page {n}", { n: i + 1 })} + ${rune(p.sub)?.name ?? tx("Secondary")}`}
                       title={p.shards?.map((id) => SHARDS[id]?.name ?? id).join(", ")}
                       stat={p}
-                      top4={top4}
+                      top3={top3}
                       testId={`rune-tab-${i}`}
                     >
                       <span className="rs-page-icons">
@@ -116,7 +116,7 @@ export function RunesSpells({
               </ul>
             ) : (
               <div className="rs-single">
-                <Rates stat={page} top4={top4} />
+                <Rates stat={page} top3={top3} />
               </div>
             )}
             <RuneSheet page={page} data={data} />
@@ -137,7 +137,7 @@ export function RunesSpells({
                     onPick={onChoose && pairs.length > 1 ? () => onChoose({ spells: i === 0 ? undefined : spellKey(s) }) : undefined}
                     label={names}
                     stat={s}
-                    top4={top4}
+                    top3={top3}
                     testId={`spell-row-${i}`}
                   >
                     <span className="rs-pair">

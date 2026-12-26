@@ -185,7 +185,7 @@ const RENAME_RETRIES: u32 = 4;
 /// window-geometry debounce, cache fetches), so each writes its own temp file; `before_rename`
 /// (the backup copy) and the rename itself are serialized. A temp file that can't be renamed into
 /// place is removed (any left by a crash are swept after an hour, see `prune_cache_dir`).
-fn write_atomic(path: &Path, bytes: &[u8], before_rename: impl FnOnce()) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8], before_rename: impl FnOnce()) -> Result<(), String> {
     static WRITE: Mutex<()> = Mutex::new(());
     let tmp = temp_path(path);
     if let Err(e) = std::fs::write(&tmp, bytes) {

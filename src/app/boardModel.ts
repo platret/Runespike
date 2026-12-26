@@ -1,21 +1,24 @@
+import { botLane, type Duo } from "../engine/botLane";
 import { analyzeComp } from "../engine/comp";
 import { banIdeas, counterPicks, enemyNotes, laneAnswers, laneResult, type CounterPick } from "../engine/counterPicks";
 import { counterCards, type SpellBook } from "../engine/counterplay";
 import { comparison } from "../engine/compare";
 import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
+import { liveGoal, reached, type Goal } from "../engine/goals";
 import type { GameModeKind } from "../engine/mode";
 import { objectives } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
 import { opggPosition } from "../engine/sources/opgg";
 import { rankLabel, scoutTags, summarizeProfile, type PlayerProfile } from "../engine/sources/opggProfile";
-import { findTierRow, TIER_POSITIONS, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
+import { compareTierRows, findTierRow, resolveChampionId, TIER_POSITIONS, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
 import { inventoryValue } from "../engine/intel";
 import type { TimelineSample } from "../engine/timeline";
-import type { PickAdvice } from "../engine/pickTypes";
+import { pickOptions, pickVerdict } from "../engine/pickOptions";
 import type { Champion, GameSnapshot, PlayerState, StaticData } from "../engine/types";
+import type { BuyAdvice } from "../ui/BuyNext";
 import { averageOn, latelyOf, mainsOf, partiesOf } from "./playerFacts";
-import type { BoardAnswers, BoardBuilds, BoardChampion, BoardItem, BoardPick, BoardPlayer, BoardProfile, BoardView } from "../views/boardView";
-import { matchupKey, themeVars, type ChampSelectState, type MatchupTable, type Settings, type TierListState } from "./store";
+import type { BoardAnswers, BoardBotLane, BoardBuilds, BoardChampion, BoardGoal, BoardItem, BoardPick, BoardPlayer, BoardProfile, BoardSwaps, BoardView } from "../views/boardView";
+import { matchupKey, themeVars, type ChampSelectState, type MatchupTable, type PairTable, type Settings, type TierListState } from "./store";
 
 export interface BoardInput {
   data: StaticData;
@@ -27,10 +30,12 @@ export interface BoardInput {
   profiles: Record<string, PlayerProfile | "loading" | "error" | "private">;
   tierList?: TierListState;
   matchups: Record<string, MatchupTable>;
+  pairs?: Record<string, PairTable>;
+  goal?: Goal;
   timeline: TimelineSample[];
   position?: string;
   builds?: BoardBuilds;
-  advice?: PickAdvice;
+  advice?: BuyAdvice;
   book?: SpellBook;
   now?: number;
 }
@@ -45,6 +50,8 @@ const YOURS = 4;
 const TEAM = 5;
 const TAGS = 5;
 const ANSWERS = 3;
+const BOT_LANE_ENDS = 14 * 60;
+const MIN_PAIR_GAMES = 100;
 const DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
 
 const face = (c: Champion): BoardChampion => ({ id: c.id, name: c.name, icon: c.icon });
@@ -224,10 +231,71 @@ function compare(o: BoardInput, game: GameSnapshot, laner?: Champion, role?: Tie
   return comparison({ game, data: o.data, laner: game.enemies.find((p) => p.champion?.id === laner?.id), peers, position: role?.toUpperCase() });
 }
 
+function swapsOf(cs: ChampSelectState, mode: GameModeKind, rows: ChampionTierRow[]): BoardSwaps {
+  const { options, upgrade, mine } = pickOptions({ mode, me: cs.me, team: cs.team, bench: cs.bench, offers: cs.offers, rows });
+  return {
+    list: options.flatMap((option) => {
+      const { champ, source, row, delta } = option;
+      const { text, tone } = pickVerdict(option);
+      return champ ? [{ champion: face(champ), source, verdict: text, tone, ...(row ? { grade: row.tier, winRate: row.winRate } : {}), ...(delta !== undefined ? { delta } : {}) }] : [];
+    }),
+    ...(cs.me && mine ? { me: cs.me.name } : {}),
+    ...(cs.me && upgrade?.delta !== undefined ? { upgrade: { name: upgrade.name, source: upgrade.source, delta: upgrade.delta } } : {}),
+  };
+}
+
+function strongest(rows: ChampionTierRow[], taken: Champion[], data: StaticData): CounterPick[] {
+  const gone = new Set(taken.map((c) => c.id));
+  return [...rows].sort(compareTierRows).flatMap((row) => {
+    const champion = data.championsById.get(row.championKey);
+    return champion && !gone.has(champion.id) ? [{ champion, row, reasons: [], score: row.winRate }] : [];
+  });
+}
+
+function duoOf(players: BoardPlayer[], data: StaticData): Duo | undefined {
+  const at = (role: TierPosition) => data.championsById.get(players.find((p) => p.role === role)?.champion?.id ?? "");
+  const [adc, support] = [at("adc"), at("support")];
+  return adc && support ? { adc, support } : undefined;
+}
+
+function botLaneOf(o: BoardInput, allies: BoardPlayer[], enemies: BoardPlayer[]): { lane: BoardBotLane; needs: BoardNeed[]; pairs: string[] } | undefined {
+  const [you, them] = [duoOf(allies, o.data), duoOf(enemies, o.data)];
+  if (!you || !them) return undefined;
+  const table = (role: "adc" | "support") => o.matchups[matchupKey(them[role].id, role)];
+  const pairs = [you, them].map((duo) => o.pairs?.[duo.adc.id]);
+  const together = ({ support }: Duo, rows: PairTable["rows"] = []) => {
+    const row = rows.find((r) => resolveChampionId(r.championKey, o.data) === support.id);
+    return row && row.games >= MIN_PAIR_GAMES ? { winRate: row.winRate, games: row.games } : undefined;
+  };
+  const waiting = [table("adc"), table("support"), ...pairs].some((x) => !x || x.status === "loading");
+  const lane = botLane({
+    you,
+    them,
+    adc: laneResult(table("adc")?.rows, you.adc.id, o.data),
+    support: laneResult(table("support")?.rows, you.support.id, o.data),
+    together: { you: together(you, pairs[0]?.rows), them: together(them, pairs[1]?.rows) },
+  });
+  return {
+    lane: { ...lane, mine: [face(you.adc), face(you.support)], theirs: [face(them.adc), face(them.support)], loading: o.settings.webStats && waiting },
+    needs: [
+      { champion: them.adc.id, position: "adc" },
+      { champion: them.support.id, position: "support" },
+    ],
+    pairs: [you.adc.id, them.adc.id],
+  };
+}
+
+function goalOf(goal: Goal, game: GameSnapshot): BoardGoal {
+  const { me, allies, gameTime: seconds } = game;
+  const kills = [me, ...allies].reduce((sum, p) => sum + p.kills, 0);
+  const value = liveGoal(goal, { cs: me.creepScore, deaths: me.deaths, vision: me.visionScore, seconds, ...(kills ? { share: Math.min(1, (me.kills + me.assists) / kills) } : {}) });
+  return { ...goal, ...(value !== undefined ? { value, met: reached(goal, value) } : {}) };
+}
+
 export const matchChampions = (cs: ChampSelectState | null, game: GameSnapshot | null): Champion[] =>
   known(cs ? [cs.me ?? cs.hover, ...(cs.foes ?? []).map((f) => f.champion)] : game ? [game.me.champion, ...game.enemies.map((p) => p.champion)] : []);
 
-export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[] } {
+export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]; pairs: string[] } {
   const { data, settings, mode, champSelect: cs, game } = o;
   const rows = o.tierList?.rows ?? [];
   const sr = mode === "sr";
@@ -246,14 +314,13 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
 
   const stars = new Set(settings.favorites);
   const toPick = (p: CounterPick): BoardPick => ({ champion: face(p.champion), grade: p.row.tier, winRate: p.row.winRate, ...(p.lane ? { lane: p.lane } : {}), reasons: p.reasons, favorite: stars.has(p.champion.id) });
-  const ranked =
-    cs && role && rows.length
-      ? counterPicks({ data, rows, position: role, enemies: enemyChamps, taken: [...cs.team.filter((c) => c.id !== cs.me?.id), ...banned.ally, ...banned.enemy], laner, matchups: table?.rows })
-      : [];
+  const taken = cs ? [...cs.team.filter((c) => c.id !== cs.me?.id), ...banned.ally, ...banned.enemy] : [];
+  const ranked = !cs || !rows.length ? [] : role ? counterPicks({ data, rows, position: role, enemies: enemyChamps, taken, laner, matchups: table?.rows }) : mode === "arena" ? strongest(rows, taken, data) : [];
   const best = ranked.slice(0, BEST);
-  const status = !cs || !role ? "off" : !settings.webStats ? "off" : ranked.length ? "ready" : o.tierList?.status === "error" ? "error" : "loading";
+  const status = !cs || (sr && !role) || !settings.webStats ? "off" : ranked.length || (!sr && rows.length) ? "ready" : o.tierList?.status === "error" ? "error" : "loading";
   const lane = laner && mine ? laneResult(table?.rows, mine.id, data) : undefined;
   const live = game && !game.loading && !cs ? game : undefined;
+  const bot = (role === "adc" || role === "support") && (!live || live.gameTime < BOT_LANE_ENDS) ? botLaneOf(o, allies, enemies) : undefined;
   const ally = damageOf(allyChamps);
   const enemy = damageOf(enemyChamps);
 
@@ -274,8 +341,9 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
       yours: ranked.filter((p) => stars.has(p.champion.id) && !best.includes(p)).slice(0, YOURS).map(toPick),
       laneStatus: !laner ? "none" : (table?.status ?? "loading"),
     },
+    ...(cs && (mode === "aram" || mode === "mayhem") ? { swaps: swapsOf(cs, mode, rows) } : {}),
     ...(mine || cs?.hover ? { builds: o.builds } : {}),
-    ...(live && o.advice?.top.length ? { buy: { top: o.advice.top, more: o.advice.more, ...(o.advice.steps ? { steps: o.advice.steps } : {}) } } : {}),
+    ...(live && o.advice?.top.length ? { buy: { top: o.advice.top, more: o.advice.more, ...(o.advice.steps?.length ? { steps: o.advice.steps } : {}) } } : {}),
     ...(live && sr ? { compare: compare(o, live, laner, role) } : {}),
     counters: counterCards(mine ?? cs?.hover, [...new Set(enemyChamps)], laner?.id, o.book),
     ...(laner ? { laner: face(laner) } : {}),
@@ -291,7 +359,11 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
     goldHistory: live && o.power?.teamsComparable ? o.timeline.map((s) => ({ t: s.t, diff: (s.teamItemGold - s.enemyItemGold) * TEAM })) : [],
     gameTime: live ? Math.floor(live.gameTime) : 0,
     ...(live && objectives(live) ? { objectives: objectives(live) } : {}),
+    ...(bot ? { botLane: bot.lane } : {}),
+    ...(live && sr && o.goal ? { goal: goalOf(o.goal, live) } : {}),
   };
   const lanes = cs && sr ? foes.flatMap((f) => (f.champion && f.role ? [{ champion: f.champion.id, position: f.role as TierPosition }] : [])) : laner && role ? [{ champion: laner.id, position: role }] : [];
-  return { view, needs: wantsBans ? [...lanes, { champion: hopeful.id, position: role }] : lanes };
+  const wanted = [...lanes, ...(bot?.needs ?? []), ...(wantsBans ? [{ champion: hopeful.id, position: role }] : [])];
+  const needs = [...new Map(wanted.map((n) => [matchupKey(n.champion, n.position), n])).values()];
+  return { view, needs, pairs: bot?.pairs ?? [] };
 }

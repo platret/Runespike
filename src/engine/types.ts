@@ -2,6 +2,7 @@
 
 import type { ItemTraits } from "./itemTraits";
 import type { DDSpellLike } from "./tooltipText";
+import type { Goal } from "./goals";
 import type { GameTimeline } from "./timeline";
 
 export type DamageType = "ap" | "ad" | "mixed";
@@ -174,6 +175,16 @@ export interface ObjectiveEvent {
   lane?: "top" | "mid" | "bot";
 }
 
+export interface DeathMark {
+  t: number;
+  by?: string;
+}
+
+export interface Fights {
+  deaths: DeathMark[];
+  takedowns: number[];
+}
+
 export interface GameSnapshot {
   source: "live" | "demo";
   gameMode: string;
@@ -192,9 +203,12 @@ export interface GameSnapshot {
   /** Seconds until you respawn, while dead. */
   respawnIn?: number;
   health?: number;
+  bootsFrom?: "rune" | "quest";
+  questBoots?: number;
   /** Game time (s) of the first turret kill (Live Client events), if any. */
   firstTowerAt?: number;
   events?: ObjectiveEvent[];
+  fights?: Fights;
   /** Aphelios only: the main-hand weapon, read from his current Q in the Live Client API. */
   apheliosMain?: "Calibrum" | "Severum" | "Gravitum" | "Infernum" | "Crescendum";
 }
@@ -261,7 +275,7 @@ export interface ChampionStats extends WinStat {
   mode?: string;
   /** Per-augment tier published or derived by the source: 0 (best, "OP") .. 5 (worst). */
   augmentTiers?: Record<string, number>;
-  /** Arena: average placement (1..8) and share of 1st places (0..1). */
+  /** Arena: average placement (1..6) and share of 1st places (0..1). */
   avgPlace?: number;
   firstRate?: number;
 }
@@ -289,6 +303,8 @@ export interface MatchRecord {
   patch?: string;
   queue?: number;
   account?: string;
+  gameId?: number;
+  goal?: Goal;
   /** Kills by your whole team (you included), for kill participation; absent when unknown. */
   teamKills?: number;
   /** Your end-of-game stats from the League client (damage, gold, vision…): client imports, and
@@ -307,11 +323,11 @@ export interface MatchPlayer {
   ch: string;
   /** Riot ID game name (no tag), as the client showed it. */
   n?: string;
-  /** Team: 100 / 200, or the duo's subteam in Arena. */
+  /** Team: 100 / 200, or the subteam in Arena. */
   t: number;
   /** You. */
   me?: 1;
-  /** Arena placement of the duo (1 = first). */
+  /** Arena placement of the team (1 = first). */
   pl?: number;
   k?: number;
   d?: number;

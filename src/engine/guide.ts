@@ -42,7 +42,7 @@ export function skillPlanFor(champion: Champion, variant?: BuildVariant, stats?:
     return {
       max,
       start: curated?.start ?? max,
-      note: `Most common order · ${(top.wins / top.games * 100).toFixed(1)}% ${stats?.mode === "arena" ? "top 4" : "win rate"} over ${top.games} games`,
+      note: `Most common order · ${(top.wins / top.games * 100).toFixed(1)}% ${stats?.mode === "arena" ? "top 3" : "win rate"} over ${top.games} games`,
       source: "stats",
     };
   }

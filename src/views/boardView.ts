@@ -1,12 +1,16 @@
+import type { BotLane } from "../engine/botLane";
 import type { PickReason, EnemyNote, LaneResult } from "../engine/counterPicks";
+import type { Goal } from "../engine/goals";
 import type { CounterCard } from "../engine/counterplay";
 import type { Comparison } from "../engine/compare";
-import type { PickAdvice } from "../engine/pickTypes";
+import type { PickOption, VerdictTone } from "../engine/pickOptions";
 import type { GameModeKind } from "../engine/mode";
 import type { Objectives } from "../engine/objectives";
 import type { ScoutTag } from "../engine/sources/opggProfile";
 import type { TierPosition } from "../engine/sources/tierlists";
 import type { Lang } from "../i18n";
+import type { BuyAdvice } from "../ui/BuyNext";
+import type { SwapUpgrade } from "../ui/SwapAdvice";
 
 export const BOARD_VIEW_EVENT = "board-view";
 export const BOARD_VIEW_REQUEST = "request-board-view";
@@ -132,6 +136,17 @@ export interface BoardPlayer {
   live?: BoardLive;
 }
 
+export interface BoardBotLane extends BotLane {
+  mine: [adc: BoardChampion, support: BoardChampion];
+  theirs: [adc: BoardChampion, support: BoardChampion];
+  loading: boolean;
+}
+
+export interface BoardGoal extends Goal {
+  value?: number;
+  met?: boolean;
+}
+
 export interface BoardPick {
   champion: BoardChampion;
   grade: string;
@@ -146,6 +161,22 @@ export interface BoardPicks {
   best: BoardPick[];
   yours: BoardPick[];
   laneStatus: "none" | "loading" | "ok" | "error";
+}
+
+export interface BoardSwap {
+  champion: BoardChampion;
+  source: PickOption["source"];
+  grade?: string;
+  winRate?: number;
+  delta?: number;
+  verdict: string;
+  tone: VerdictTone;
+}
+
+export interface BoardSwaps {
+  list: BoardSwap[];
+  me?: string;
+  upgrade?: SwapUpgrade;
 }
 
 export interface BoardBan {
@@ -179,9 +210,10 @@ export interface BoardView {
   enemies: BoardPlayer[];
   bans: { ally: BoardChampion[]; enemy: BoardChampion[] };
   picks: BoardPicks;
+  swaps?: BoardSwaps;
   builds?: BoardBuilds;
   counters: CounterCard[];
-  buy?: Pick<PickAdvice, "top" | "more" | "steps">;
+  buy?: BuyAdvice;
   compare?: Comparison;
   laner?: BoardChampion;
   lane?: LaneResult & { me: BoardChampion };
@@ -194,4 +226,6 @@ export interface BoardView {
   kills?: { ally: number; enemy: number };
   gameTime: number;
   objectives?: Objectives;
+  botLane?: BoardBotLane;
+  goal?: BoardGoal;
 }

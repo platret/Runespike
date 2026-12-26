@@ -195,7 +195,7 @@ export function EnemyBuilds({ d, power, data }: { d: Derived; power: TeamPower; 
         <h2 className="section-title" id="tp-builds">
           {t("Enemy builds")}
         </h2>
-        {!power.teamsComparable && <span className="dim">{t("Arena \u00b7 enemy duos aren't shown on the scoreboard")}</span>}
+        {!power.teamsComparable && <span className="dim">{t("Arena \u00b7 enemy teams aren't shown on the scoreboard")}</span>}
       </header>
       <ul className="panel card-flush rows">
         {power.builds.map((b, i) => {

@@ -14,6 +14,7 @@ import { ChampionSearch } from "../ui/ChampionSearch";
 import { FavStar } from "../ui/FavStar";
 import { GameIcon } from "../ui/GameIcon";
 import { ModeSelect } from "../ui/ModeSelect";
+import { NextGoal } from "../ui/NextGoal";
 import { CheckRow, QuickToggles, useWindowCheck, type Check } from "../ui/QuickSetup";
 import { toast } from "../ui/Toasts";
 import { clock, displayPatch, pct, relativeDate } from "../ui/format";
@@ -328,6 +329,7 @@ export function HomeView({ d }: { d: Derived }) {
       <HomeProfile champion={featured?.id ?? "Vayne"} games={newest} />
       <div className="home-cols">
         <div className="home-main">
+          <NextGoal history={newest} />
           <StandsOut data={data} history={newest} />
           <Matches data={data} history={newest} />
         </div>

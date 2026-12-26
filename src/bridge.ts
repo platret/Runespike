@@ -169,6 +169,8 @@ interface LcuMock {
   playerHistory?: (args: { puuid: string; count: number }) => unknown;
   player?: (args: { puuid: string }) => unknown;
   state?: () => LeagueState;
+  replayState?: (args: { gameId: number }) => ReplayInfo;
+  watchReplay?: (args: { gameId: number; from?: number }) => Promise<void> | void;
 }
 const lcuMock = (): LcuMock | undefined => (typeof window !== "undefined" ? (window as { __NEXIS_LCU__?: LcuMock }).__NEXIS_LCU__ : undefined);
 const NEEDS_DESKTOP = "Importing to League needs the desktop app.";
@@ -221,6 +223,27 @@ export async function lcuPlayerHistory(puuid: string, count: number): Promise<un
 export async function lcuPlayer(puuid: string): Promise<unknown> {
   if (isTauri) return tauriInvoke<unknown>("lcu_player", { puuid });
   return (await lcuMock()?.player?.({ puuid })) ?? null;
+}
+
+export interface ReplayInfo {
+  status: "ready" | "download" | "gone" | "offline";
+  controls: boolean;
+}
+
+export async function replayState(gameId: number): Promise<ReplayInfo | null> {
+  if (isTauri) return tauriInvoke<ReplayInfo>("replay_state", { gameId });
+  return lcuMock()?.replayState?.({ gameId }) ?? null;
+}
+
+export async function watchReplay(gameId: number, from?: number): Promise<void> {
+  if (isTauri) return tauriInvoke<void>("watch_replay", { gameId, from });
+  await lcuMock()?.watchReplay?.({ gameId, from });
+}
+
+export async function playClip(clip: string, volume: number): Promise<boolean> {
+  if (isTauri) return tauriInvoke<boolean>("play_clip", { clip, volume });
+  const mock = (window as unknown as { __NEXIS_CLIP__?: (clip: string, volume: number) => boolean }).__NEXIS_CLIP__;
+  return mock ? mock(clip, volume) : false;
 }
 
 /** The last game's end-of-game stats block from the League client (raw JSON, read-only). */
@@ -354,6 +377,11 @@ export async function setAlwaysOnTop(on: boolean): Promise<void> {
   if (!isTauri) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().setAlwaysOnTop(on);
+}
+
+export async function secondScreen(): Promise<boolean> {
+  if (isTauri) return tauriInvoke<boolean>("second_screen");
+  return !!(window as unknown as { __NEXIS_SECOND_SCREEN__?: boolean }).__NEXIS_SECOND_SCREEN__;
 }
 
 export async function setMatchWindow(on: boolean): Promise<void> {

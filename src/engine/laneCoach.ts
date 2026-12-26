@@ -1,4 +1,5 @@
 import { objectives, type ObjectiveId } from "./objectives";
+import type { Habits } from "./coachLog";
 import type { GameSnapshot, PlayerState } from "./types";
 
 export type CoachReason =
@@ -14,7 +15,9 @@ export type CoachReason =
   | "low-health"
   | "behind"
   | "ahead"
-  | "even";
+  | "even"
+  | "risky"
+  | "strong";
 
 export interface CoachNote {
   k: CoachReason;
@@ -42,6 +45,7 @@ export interface CoachInput {
   watch: LaneWatch;
   lead?: { gold: number; level: number };
   canBuy?: boolean;
+  habits?: Habits;
 }
 
 type Lane = "top" | "mid" | "bot";
@@ -80,8 +84,14 @@ const WEIGHT: Record<CoachReason, number> = {
   behind: -0.9,
   ahead: -0.6,
   even: 0,
+  risky: 0,
+  strong: 0,
 };
 const LONG_FREE_BONUS = 0.7;
+const HABIT_COUNTS = 0.25;
+const HABIT_MAX = 0.9;
+
+export const isReason = (k: unknown): k is CoachReason => typeof k === "string" && Object.hasOwn(WEIGHT, k);
 
 const laneOf = (p: PlayerState): Lane | undefined => LANE[p.position?.toUpperCase() ?? ""];
 const nameOf = (p: PlayerState) => p.champion?.name ?? p.championName;
@@ -108,7 +118,7 @@ const cannonInLane = (now: number) => {
   return now >= CANNON.first && since >= CANNON.inLane[0] && since <= CANNON.inLane[1];
 };
 
-export function laneCoach(snap: GameSnapshot, { watch, lead, canBuy }: CoachInput): LaneCoach | undefined {
+export function laneCoach(snap: GameSnapshot, { watch, lead, canBuy, habits }: CoachInput): LaneCoach | undefined {
   const now = snap.gameTime;
   const lane = laneOf(snap.me);
   const goals = objectives(snap);
@@ -128,7 +138,7 @@ export function laneCoach(snap: GameSnapshot, { watch, lead, canBuy }: CoachInpu
   if (!teamDown && (!foes.length || (!laning && !gone.length && !goal))) return undefined;
 
   const found: Array<CoachNote & { weight: number }> = [];
-  const add = (k: CoachReason, more: Partial<CoachNote> = {}, extra = 0) => found.push({ k, side: WEIGHT[k] > 0 ? "push" : "freeze", weight: WEIGHT[k] + extra, ...more });
+  const add = (k: CoachReason, more: Partial<CoachNote> = {}, extra = 0) => found.push({ k, side: WEIGHT[k] + extra > 0 ? "push" : "freeze", weight: WEIGHT[k] + extra, ...more });
 
   if (teamDown) add("team-down", { count: down.length });
   if (foes.length && !present.length) add("empty", {}, away(gone[0]!) >= LONG_FREE ? LONG_FREE_BONUS : 0);
@@ -146,6 +156,10 @@ export function laneCoach(snap: GameSnapshot, { watch, lead, canBuy }: CoachInpu
     if (cannonInLane(now)) add("cannon");
   }
   if (!found.length) add("even");
+  const known = found.flatMap((n) => habits?.[n.k] ?? []).sort((a, b) => a.shift - b.shift);
+  const habit = Math.max(-HABIT_MAX, Math.min(HABIT_MAX, known.reduce((sum, h) => sum + h.shift, 0)));
+  if (habit <= -HABIT_COUNTS) add("risky", { count: known[0]!.deaths }, habit);
+  else if (habit >= HABIT_COUNTS) add("strong", {}, habit);
 
   const push = percent(found.reduce((sum, n) => sum + n.weight, 0));
   found.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));

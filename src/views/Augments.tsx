@@ -75,7 +75,7 @@ function WinLine({ s }: { s: AugmentScore }) {
   return (
     <span className="aug-wr">
       {[
-        `${pct(s.winRate.rate)} ${s.winRate.metric === "top4" ? tx("top 4") : tx("win||stats line")}`,
+        `${pct(s.winRate.rate)} ${s.winRate.metric === "top3" ? tx("top 3") : tx("win||stats line")}`,
         pr !== undefined && `${pct(pr)} ${tx("pick||stats line")}`,
         `${fmtN(s.winRate.games)} ${tx("games")}`,
         tx(WR_SOURCE[s.winRate.source]),
@@ -297,7 +297,7 @@ function StatPriority({ ranked, championName }: { ranked: StatScore[]; championN
 
 function targetNote({ score, pairsWith }: AugmentTarget): string {
   if (pairsWith.length) return tf("Pairs with {names}", { names: pairsWith.join(", ") });
-  if (score.winRate) return `${pct(score.winRate.rate)} ${tx(score.winRate.metric === "top4" ? "top 4" : "win||stats line")}`;
+  if (score.winRate) return `${pct(score.winRate.rate)} ${tx(score.winRate.metric === "top3" ? "top 3" : "win||stats line")}`;
   return te(score.reasons[0]) ?? "";
 }
 
@@ -660,7 +660,7 @@ function useRatingNote(d: Derived): string {
   const own = d.allRanked.filter((s) => s.winRate?.source === "champion").length;
   const games = d.championStats?.games;
   if (own > 0)
-    return `${tf(d.gameMode === "arena" ? "The % is the top-4 rate on {name}" : "The % is the win rate on {name}", { name: c.name })}${games ? ` (${fmtN(games)} ${tx("games")})` : ""}.`;
+    return `${tf(d.gameMode === "arena" ? "The % is the top-3 rate on {name}" : "The % is the win rate on {name}", { name: c.name })}${games ? ` (${fmtN(games)} ${tx("games")})` : ""}.`;
   if (webOn && entry === "loading") return tf("Loading {name} stats…", { name: c.name });
   if (webOn && entry === "error") return tf("No numbers for {name} right now. Rated by champion fit and by all champions' stats.", { name: c.name });
   return tx(d.statsProvider === "personal" ? "Rated by champion fit and your own games." : "Rated by how well each one fits the champion.");

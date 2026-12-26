@@ -100,11 +100,44 @@ describe("match window in champ select", () => {
     expect(view.allies[1]).toMatchObject({ name: "P1" });
   });
 
-  it("hides names in streamer mode and has no pick list outside the Rift", () => {
+  it("hides names in streamer mode", () => {
     expect(draft(raw(), { settings: { ...DEFAULT_SETTINGS, streamerMode: true } }).view.allies.every((p) => !p.name)).toBe(true);
-    const aram = draft(raw({ theirTeam: [] }), { mode: "aram" });
-    expect(aram.view.picks.status).toBe("off");
-    expect(aram.needs).toEqual([]);
+  });
+
+  it("compares your champion with the bench and possible trades in ARAM and Mayhem", () => {
+    const bench = [{ championId: key("MissFortune") }];
+    const abyss = (r: Partial<ChampSelectRaw>, patch: Partial<BoardInput> = {}) => draft(raw({ theirTeam: [], myTeam: [ally(0, "Lux", ""), ally(1, "Ezreal", "")], benchChampions: bench, ...r }), { mode: "mayhem", ...patch });
+    const { view, needs } = abyss({});
+    expect(needs).toEqual([]);
+    expect(view.swaps?.list.map((s) => [s.champion.id, s.source, s.verdict])).toEqual([
+      ["MissFortune", "bench", "Swap if you can"],
+      ["Lux", "team", "Ask to trade"],
+      ["Ezreal", "you", "Your pick"],
+    ]);
+    expect(view.swaps).toMatchObject({ me: "Ezreal", upgrade: { name: "Miss Fortune", source: "bench" } });
+    expect(view.swaps?.list[0]!.delta).toBeCloseTo(0.03);
+    expect(abyss({ benchChampions: [], myTeam: [ally(1, "MissFortune", "")] }).view.swaps).toEqual({ me: "Miss Fortune", list: [expect.objectContaining({ source: "you" })] });
+    expect(abyss({}, { tierList: undefined }).view.picks.status).toBe("loading");
+    expect(abyss({}, { tierList: { status: "error", error: "down" } }).view.picks.status).toBe("error");
+  });
+
+  it("rates the cards you can choose from before you have a champion", () => {
+    const { view } = draft(raw({ theirTeam: [], myTeam: [ally(1, null, "")], subsetChampionIds: [key("Ezreal"), key("MissFortune")] }), { mode: "mayhem" });
+    expect(view.swaps?.list.map((s) => [s.champion.id, s.verdict])).toEqual([
+      ["MissFortune", "Take this card"],
+      ["Ezreal", "Weaker card"],
+    ]);
+    expect(view.swaps?.upgrade).toBeUndefined();
+  });
+
+  it("lists the strongest champions still open in Arena", () => {
+    const { view } = draft(raw({ theirTeam: [], bans: { myTeamBans: [key("MissFortune")], theirTeamBans: [] } }), { mode: "arena" });
+    expect(view.swaps).toBeUndefined();
+    expect(view.picks.status).toBe("ready");
+    const names = view.picks.best.map((p) => p.champion.id);
+    expect(names).toContain("Jinx");
+    expect(names).not.toContain("MissFortune");
+    expect(names).not.toContain("Garen");
   });
 
   it("tells how to counter their team, lane opponent first, with your own abilities", () => {
@@ -234,5 +267,39 @@ describe("match window in a game", () => {
     expect(view).toMatchObject({ stage: "idle", allies: [], enemies: [], counters: [] });
     expect(view.role).toBeUndefined();
     expect(needs).toEqual([]);
+  });
+});
+
+describe("bot lane, two against two", () => {
+  const four = (patch: Partial<ChampSelectRaw> = {}) =>
+    raw({
+      myTeam: [ally(0, "Garen", "top"), ally(1, "Jinx", "bottom"), ally(2, "Lux", "utility")],
+      theirTeam: [
+        { cellId: 5, championId: key("Ezreal"), assignedPosition: "bottom" },
+        { cellId: 6, championId: key("Malphite"), assignedPosition: "utility" },
+      ],
+      ...patch,
+    });
+
+  it("asks for the numbers it needs and shows once all four are known", () => {
+    const { view, needs, pairs } = draft(four());
+    expect(view.botLane).toMatchObject({ mine: [{ id: "Jinx" }, { id: "Lux" }], theirs: [{ id: "Ezreal" }, { id: "Malphite" }], loading: true });
+    expect(needs).toEqual(expect.arrayContaining([{ champion: "Ezreal", position: "adc" }, { champion: "Malphite", position: "support" }]));
+    expect(pairs).toEqual(["Jinx", "Ezreal"]);
+  });
+
+  it("puts lane and pair numbers together", () => {
+    const table = (championKey: string, winRate: number) => ({ status: "ok" as const, at: 0, rows: [{ championKey, winRate, games: 4000 }] as never });
+    const { view } = draft(four(), {
+      matchups: { [matchupKey("Ezreal", "adc")]: table("Jinx", 0.48), [matchupKey("Malphite", "support")]: table("Lux", 0.5) },
+      pairs: { Jinx: table("Lux", 0.53), Ezreal: table("Malphite", 0.5) },
+    });
+    expect(view.botLane).toMatchObject({ loading: false, adc: { games: 4000 }, together: { you: { winRate: 0.53, games: 4000 } } });
+    expect(view.botLane!.chance).toBeGreaterThan(0.5);
+  });
+
+  it("stays away when you play somewhere else or a champion is missing", () => {
+    expect(draft(four({ localPlayerCellId: 0 })).view.botLane).toBeUndefined();
+    expect(draft(raw()).view.botLane).toBeUndefined();
   });
 });

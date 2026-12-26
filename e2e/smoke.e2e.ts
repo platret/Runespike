@@ -1016,12 +1016,13 @@ test("champ select shows your own record on the champions you can take", async (
   await expect(jinx).toContainText("2W 1L for you");
 });
 
-test("Duo partners: Arena partners from OP.GG synergies", async ({ start }) => {
+test("Duo partners on the Rift, good teammates in Arena, from OP.GG synergies", async ({ start }) => {
   const page = await start({ settings: { mode: "arena" } });
   await openBuild(page, "Jinx");
+  const mates = page.getByRole("region", { name: "Good teammates" });
+  await expect(mates).toContainText("OP.GG Arena");
+  await expect(mates.getByRole("listitem")).toHaveCount(6);
   const card = page.getByRole("region", { name: "Duo partners" });
-  await expect(card).toContainText("OP.GG Arena");
-  await expect(card.getByRole("listitem")).toHaveCount(6);
   await pickOption(page, "Game mode", "Summoner's Rift");
   await pickOption(page, "Role", "Bot");
   await expect(card).toContainText("bot lane");

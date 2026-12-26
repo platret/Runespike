@@ -243,7 +243,7 @@ export function BuildSections({ d, embedded = false }: { d: Derived; embedded?: 
   const inGame = d.mode === "live" || d.mode === "demo";
   const pastStart = inGame && !!g && !g.loading && (g.gameTime > 90 || g.me.items.some((i) => i.id > 0));
   const choose = chooser(d);
-  const top4 = d.gameMode === "arena";
+  const top3 = d.gameMode === "arena";
   return (
     <>
       <BuildStrip d={d} plan={plan} hideStart={pastStart} embedded={embedded} />
@@ -254,12 +254,12 @@ export function BuildSections({ d, embedded = false }: { d: Derived; embedded?: 
       <SkillOrder d={d} spells={spells} />
       <div className="build-cols">
         <div className="build-col">
-          <CoreOptions builds={d.builds} index={d.buildIndex} laner={d.laner?.name} onChoose={choose} top4={top4} />
+          <CoreOptions builds={d.builds} index={d.buildIndex} laner={d.laner?.name} onChoose={choose} top3={top3} />
           <Swaps plan={plan} />
         </div>
         <div className="build-col">
-          <BootsOptions plan={plan} onChoose={choose} top4={top4} />
-          {!pastStart && <StarterOptions plan={plan} onChoose={choose} top4={top4} />}
+          <BootsOptions plan={plan} onChoose={choose} top3={top3} />
+          {!pastStart && <StarterOptions plan={plan} onChoose={choose} top3={top3} />}
         </div>
       </div>
       <DuoCard d={d} />

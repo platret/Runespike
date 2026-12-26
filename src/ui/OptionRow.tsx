@@ -7,13 +7,13 @@ import "./option-row.css";
 
 export const gamesText = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 10000 ? `${(n / 1000).toFixed(0)}k` : n.toLocaleString("en-US"));
 
-export const rateWord = (top4?: boolean) => tx(top4 ? "top 4" : "win rate");
+export const rateWord = (top3?: boolean) => tx(top3 ? "top 3" : "win rate");
 
-export function Rates({ stat, top4 }: { stat: WinStat; top4?: boolean }) {
+export function Rates({ stat, top3 }: { stat: WinStat; top3?: boolean }) {
   return (
     <span className="opt-rates">
       <span>
-        <b>{pct(winRateOf(stat), 1)}</b> {rateWord(top4)}
+        <b>{pct(winRateOf(stat), 1)}</b> {rateWord(top3)}
       </span>
       <small>
         {stat.pickRate !== undefined && `${pct(stat.pickRate, 1)} ${tx("picked")} · `}
@@ -37,7 +37,7 @@ export function OptionRow({
   label,
   title,
   stat,
-  top4,
+  top3,
   testId,
   children,
 }: {
@@ -46,7 +46,7 @@ export function OptionRow({
   label: string;
   title?: string;
   stat: WinStat;
-  top4?: boolean;
+  top3?: boolean;
   testId?: string;
   children: ReactNode;
 }) {
@@ -68,7 +68,7 @@ export function OptionRow({
     >
       <span className="opt-dot" aria-hidden="true" />
       <span className="opt-main">{children}</span>
-      <Rates stat={stat} top4={top4} />
+      <Rates stat={stat} top3={top3} />
     </li>
   );
 }

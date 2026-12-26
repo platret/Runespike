@@ -69,6 +69,7 @@ export function parseClientHistory(raw: unknown, championsByKey: Map<number, Cha
     const stats = pickStats(st);
     out.push({
       id: `lcu-${g.gameId}`,
+      gameId: g.gameId,
       date: new Date(created.getTime() + n(g.gameDuration) * 1000).toISOString(),
       champion: champ.id,
       result: st.win ? "Win" : "Lose",

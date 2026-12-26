@@ -18,6 +18,7 @@ import { ActionMenu } from "../ui/ActionMenu";
 import { GameIcon } from "../ui/GameIcon";
 import { AugmentTip } from "../ui/GameTips";
 import { ItemIcon } from "../ui/ItemIcon";
+import { GoalCheck } from "../ui/NextGoal";
 import { SectionTabs } from "../ui/SectionTabs";
 import { toast } from "../ui/Toasts";
 import { RARITY_LABEL, clock, winRate } from "../ui/format";
@@ -25,6 +26,7 @@ import { Icon } from "../ui/icons";
 import { copyOpggLink } from "../ui/opggLink";
 import { useDialogFocus } from "../ui/useDialogFocus";
 import { wrappedPng } from "../ui/wrappedImage";
+import { Deaths } from "./Deaths";
 import { EogStatsSection } from "./EogStats";
 import { BuiltItems, GameTimelinePanel, coreTiming } from "./GameTimeline";
 import { Awards, Figures, GameFigures, champName, modeLabel, ratioText, resultWord, wl } from "./profileParts";
@@ -297,9 +299,11 @@ export function PostGameSummary({ record, onClose, onOpenHistory }: { record: Ma
             <EogStatsSection record={record} data={data} />
           ) : (
             <>
+              <GoalCheck record={record} />
               <GameFigures record={record} history={history} data={data} />
               <BuildSection record={record} data={data} build={build} />
               <GameTimelinePanel record={record} data={data} />
+              <Deaths record={record} data={data} />
               {augments.length > 0 && <AugmentSection augments={augments} champion={name} />}
               <ChampionSection record={record} history={history} champion={name} />
             </>

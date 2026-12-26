@@ -7,8 +7,10 @@
 //
 // Everything is pure: the store owns the recorder between snapshots.
 
+import { isReason } from "./laneCoach";
 import { inventoryValue, isBigItem, isLegendary } from "./intel";
-import type { GameSnapshot, Item, PlayerState, StaticData } from "./types";
+import { MAX_CALLS, type CoachCall } from "./coachLog";
+import type { Fights, GameSnapshot, Item, PlayerState, StaticData } from "./types";
 
 export interface TimelineSample {
   /** Game time (s). */
@@ -33,6 +35,8 @@ export interface GameTimeline {
   items: Array<{ t: number; itemId: number }>;
   /** Times you reached level 6 / 11 / 16. */
   levels: Array<{ t: number; level: number }>;
+  fights?: Fights;
+  coach?: CoachCall[];
 }
 
 export interface TimelineRecorder {
@@ -49,6 +53,7 @@ export interface TimelineRecorder {
 export const SAMPLE_EVERY = 30;
 export const MAX_SAMPLES = 120;
 export const MAX_ITEM_EVENTS = 40;
+const MAX_FIGHTS = 100;
 /** A completed item gone again within this many seconds of buying it was an undo, not a buy + sell. */
 export const UNDO_WINDOW = 30;
 /** Items already owned in the first snapshot count as bought only before this (opening shop). */
@@ -168,6 +173,8 @@ export function stepTimeline(rec: TimelineRecorder | null, snap: GameSnapshot, d
     r.level = lvl;
   }
 
+  if (snap.fights) tl.fights = snap.fights;
+
   // Sampling: every `every` seconds, plus always the final snapshot.
   const last = tl.samples[tl.samples.length - 1];
   if (t >= r.nextAt || (snap.ended && (!last || last.t < t))) {
@@ -238,6 +245,26 @@ export function summarizeTimeline(tl: GameTimeline, data: StaticData | null): Ti
 
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+function fightsFrom(raw: unknown): Fights | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  const deaths = list(o.deaths)
+    .filter((d): d is { t: number; by?: unknown } => !!d && fin((d as { t?: unknown }).t))
+    .slice(0, MAX_FIGHTS)
+    .map((d) => ({ t: d.t, ...(typeof d.by === "string" ? { by: d.by.slice(0, 40) } : {}) }));
+  const takedowns = list(o.takedowns).filter(fin).slice(0, MAX_FIGHTS);
+  return deaths.length || takedowns.length ? { deaths, takedowns } : undefined;
+}
+
+function callsFrom(raw: unknown): CoachCall[] {
+  return list(raw)
+    .filter((c): c is CoachCall => !!c && fin((c as CoachCall).t) && fin((c as CoachCall).push) && Array.isArray((c as CoachCall).why) && (c as CoachCall).why.every(isReason))
+    .slice(0, MAX_CALLS)
+    .map(({ t, push, why }) => ({ t, push: Math.min(100, push), why: why.slice(0, 2) }));
+}
+
 /** Validate a stored / imported timeline; undefined when it isn't one (older entries have none). */
 export function normalizeTimeline(raw: unknown): GameTimeline | undefined {
   if (!raw || typeof raw !== "object") return undefined;
@@ -260,5 +287,7 @@ export function normalizeTimeline(raw: unknown): GameTimeline | undefined {
     .slice(0, LEVEL_MARKS.length)
     .map((e) => ({ t: e.t, level: e.level }));
   if (!samples.length && !items.length) return undefined;
-  return { samples, items, levels };
+  const fights = fightsFrom(o.fights);
+  const coach = callsFrom(o.coach);
+  return { samples, items, levels, ...(fights ? { fights } : {}), ...(coach.length ? { coach } : {}) };
 }

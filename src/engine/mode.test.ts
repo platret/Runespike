@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { augmentStats, personalChampionStats } from "./history";
-import { datasetMode, historyForMode, matchMode, modeFromQueue } from "./mode";
+import { datasetMode, historyForMode, matchMode, modeFor, modeFromQueue } from "./mode";
 import type { MatchRecord } from "./types";
 
 const rec = (gameMode: string, augments: string[] = [], extra: Partial<MatchRecord> = {}): MatchRecord => ({
@@ -17,6 +17,21 @@ const rec = (gameMode: string, augments: string[] = [], extra: Partial<MatchReco
   enemies: [],
   gameMode,
   ...extra,
+});
+
+describe("the mode you are in", () => {
+  it("goes by the map in special modes, so the last mode played never decides", () => {
+    for (const special of ["URF", "ARURF", "ONEFORALL", "ULTBOOK"]) expect(modeFor(special, 11)).toBe("sr");
+    expect(modeFor("BRAWL", 35)).toBe("aram");
+    expect(modeFor("SOMETHING_NEW", 12)).toBe("aram");
+    expect(modeFor("SOMETHING_NEW", 30)).toBe("arena");
+  });
+
+  it("trusts a known game mode over the map, and says nothing without either", () => {
+    expect(modeFor("KIWI", 12)).toBe("mayhem");
+    expect(modeFor("TFT", 22)).toBeUndefined();
+    expect(modeFor(null, null)).toBeUndefined();
+  });
 });
 
 describe("match mode attribution", () => {

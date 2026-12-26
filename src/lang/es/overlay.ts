@@ -113,7 +113,7 @@ const words: Words = {
   "Sample augment {n}": "Aumento de ejemplo {n}",
   "Team": "Equipo",
   "Standard": "Estándar",
-  "Top 4": "Top 4",
+  "Top 3": "Top 3",
   "silver": "plata",
   "gold": "oro",
   "prismatic": "prismático",
@@ -180,6 +180,8 @@ const words: Words = {
   "Voidgrubs": "Larvas del Vacío",
   "Rift Herald": "Heraldo de la Grieta",
   "Baron": "Barón",
+  "Careful, you've died {n} times in moments like this": "Cuidado, has muerto {n} veces en momentos así",
+  "This usually goes well for you": "Esto suele salirte bien",
 };
 
 export default words;

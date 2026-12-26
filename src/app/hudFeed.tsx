@@ -10,6 +10,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "../bridge";
 import { rerollAdvice, type AugmentScore } from "../engine/augments";
 import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
+import { NOTHING_SAID, nextCallout } from "../engine/callouts";
+import { coachMemory, type Habits } from "../engine/coachLog";
 import { NO_WATCH, laneCoach, watchDeaths } from "../engine/laneCoach";
 import { objectives } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
@@ -21,7 +23,8 @@ import type { HudModel } from "../views/MiniHud";
 import { hudOf, type HudSettings } from "../views/hudSettings";
 import { augmentBadge } from "../views/layerParts";
 import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerCoach, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
-import { useApp, useDerived, type Settings } from "./store";
+import { sayCallout } from "./voice";
+import { actions, useApp, useDerived, type Settings } from "./store";
 
 /** Gold for a purchase worth looking at the HUD for (wakes a faded HUD). */
 const MEANINGFUL_BUY = 800;
@@ -78,15 +81,15 @@ function useTimers(game: GameSnapshot | null, on: boolean, started: number): Lay
   }, [game, on, started]);
 }
 
-function useCoach(game: GameSnapshot | null, on: boolean, started: number, power: TeamPower | undefined, canBuy: boolean): LayerCoach | null {
+function useCoach(game: GameSnapshot | null, on: boolean, started: number, power: TeamPower | undefined, canBuy: boolean, habits?: Habits): LayerCoach | null {
   const watch = useRef(NO_WATCH);
   const lane = power?.myLane;
   return useMemo(() => {
     if (!game) return null;
     watch.current = watchDeaths(watch.current, game);
-    const coach = on ? laneCoach(game, { watch: watch.current, canBuy, ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) }) : undefined;
+    const coach = on ? laneCoach(game, { watch: watch.current, canBuy, habits, ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) }) : undefined;
     return coach ? { ...coach, started } : null;
-  }, [game, on, started, lane, canBuy]);
+  }, [game, on, started, lane, canBuy, habits]);
 }
 
 export function laneGold(power: TeamPower | undefined): LayerGold | null {
@@ -115,6 +118,8 @@ export function useLayerView(): LayerView {
   const profiles = useApp((s) => s.scout.profiles);
   const teamOrder = useApp((s) => s.teamOrder);
   const mainShown = useMainShown();
+  const history = useApp((s) => s.history);
+  const habits = useMemo(() => (settings.coachLearns ? coachMemory(history).habits : undefined), [settings.coachLearns, history]);
   // The layout editor's sample follows the stats box options (only the rows switched on).
   const bench = useMemo(() => hudOf(settings).bench, [settings]);
   const benchKey = JSON.stringify(bench);
@@ -174,7 +179,19 @@ export function useLayerView(): LayerView {
 
   const started = useStarted(game);
   const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled, started);
-  const coach = useCoach(game, settings.laneCoach && settings.hudEnabled, started, derived.power, canBuy);
+  const coach = useCoach(game, settings.laneCoach && settings.hudEnabled, started, derived.power, canBuy, habits);
+  useEffect(() => {
+    if (coach && !demo) actions.logCoach(coach);
+  }, [coach, demo]);
+  const spoken = useRef(NOTHING_SAID);
+  const [pick] = model.picks?.top ?? [];
+  const item = pick ? (pick.affordable ? pick.name : undefined) : model.next?.affordable ? model.next.item.name : undefined;
+  useEffect(() => {
+    if (!game || demo) return;
+    const { memory, say } = nextCallout(spoken.current, game, settings.voice, { coach, item });
+    spoken.current = memory;
+    if (say) void sayCallout(say, settings.voice.volume, settings.language).catch(() => {});
+  }, [game, demo, coach, item, settings.voice, settings.language]);
   const lanes = useMemo(() => (game && settings.scoreboardGold ? laneGold(derived.power) : null), [game, settings.scoreboardGold, derived.power]);
 
   return {

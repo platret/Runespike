@@ -157,7 +157,7 @@ function cleanDesc(desc?: string): string {
 
 // ------------------------------------------------------------------ Arena augment pool
 //
-// Arena (2v2v2v2, gameMode "CHERRY") has its own augment pool. Many names are shared with
+// Arena (six teams of three, gameMode "CHERRY") has its own augment pool. Many names are shared with
 // ARAM: Mayhem (Mayhem borrowed them), some exist only in Arena. The catalogue (AUGMENTS) holds
 // both; ranking filters it to the pool of the mode being played.
 
@@ -252,8 +252,8 @@ export interface AugmentScore {
     games: number;
     pickRate?: number;
     source: "champion" | "global" | "personal";
-    /** What `rate` measures: games won, or (Arena champion stats) top-4 finishes. Absent = win. */
-    metric?: "win" | "top4";
+    /** What `rate` measures: games won, or (Arena champion stats) top-3 finishes. Absent = win. */
+    metric?: "win" | "top3";
   };
   /** Tier published by the global data source (S/A/B/…), if any. */
   globalTier?: string;
@@ -381,9 +381,9 @@ export function scoreAugment(aug: Augment, ctx: AugmentContext): AugmentScore {
   // picked on the champion, so they're treated as unproven rather than trusted on fit alone.
   let winRate: AugmentScore["winRate"];
   let unproven = false;
-  // Arena (OP.GG): a "win" is a top-4 finish.
-  const top4 = (ctx.mode ?? ctx.stats?.mode) === "arena";
-  const rateWord = top4 ? "top-4 rate" : "win rate";
+  // Arena (OP.GG): a "win" is a top-3 finish.
+  const top3 = (ctx.mode ?? ctx.stats?.mode) === "arena";
+  const rateWord = top3 ? "top-3 rate" : "win rate";
   const g = byName(ctx.stats?.augments, aug.name);
   const champAvg = ctx.stats && ctx.stats.games ? ctx.stats.wins / ctx.stats.games : 0.5;
   const champHasAugData = !!ctx.stats?.augments && Object.keys(ctx.stats.augments).length >= 30;
@@ -400,7 +400,7 @@ export function scoreAugment(aug: Augment, ctx: AugmentContext): AugmentScore {
     } else {
       score += (wr - champAvg) * 1.2;
     }
-    winRate = { rate: g.wins / g.games, games: g.games, pickRate: g.pickRate, source: "champion", ...(top4 ? { metric: "top4" as const } : {}) };
+    winRate = { rate: g.wins / g.games, games: g.games, pickRate: g.pickRate, source: "champion", ...(top3 ? { metric: "top3" as const } : {}) };
   } else if (champHasAugData && champ) {
     score = 0.12 + score * 0.3; // caps unproven picks below any augment with average real results
     reasons.unshift(`Rarely picked on ${champ.name}, so no reliable ${rateWord}`);

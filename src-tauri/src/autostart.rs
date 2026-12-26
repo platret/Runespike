@@ -12,7 +12,7 @@ mod imp {
     const NAME: PCWSTR = w!("Runespike");
 
     fn command() -> Option<String> {
-        let exe = std::env::current_exe().ok()?;
+        let exe = std::env::current_exe().ok().filter(|exe| !exe.starts_with(std::env::temp_dir()))?;
         Some(format!("\"{}\" {}", exe.display(), crate::startup::HIDDEN_ARG))
     }
 
@@ -66,11 +66,16 @@ mod imp {
     /// The portable folder may have moved: re-point an existing entry at this exe.
     pub fn refresh() {
         if let (Some(cur), Some(want)) = (current(), command()) {
-            if cur != want && enabled() {
+            if cur != want && enabled() && !super::exe_of(&cur).is_some_and(|exe| exe.exists()) {
                 let _ = set(true);
             }
         }
     }
+}
+
+fn exe_of(command: &str) -> Option<&std::path::Path> {
+    let (exe, _) = command.strip_prefix('"')?.split_once('"')?;
+    Some(std::path::Path::new(exe))
 }
 
 #[cfg(not(windows))]
@@ -95,4 +100,16 @@ pub fn get_autostart() -> bool {
 pub fn set_autostart(on: bool) -> Result<bool, String> {
     imp::set(on)?;
     Ok(imp::enabled())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    #[test]
+    fn knows_which_exe_windows_starts() {
+        assert_eq!(super::exe_of("\"D:\\My Apps\\Runespike.exe\" --hidden"), Some(Path::new("D:\\My Apps\\Runespike.exe")));
+        assert_eq!(super::exe_of("Runespike.exe --hidden"), None);
+        assert_eq!(super::exe_of(""), None);
+    }
 }

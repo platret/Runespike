@@ -44,7 +44,7 @@ export function buySteps(input: PickInput, settled: SettledPicks, starter: Item[
   };
 
   const starting = (input.gameTime ?? 0) < STARTERS_UNTIL_S && !bag.length;
-  if (starting) for (const it of starter) add(it, "start");
+  if (starting) for (const it of starter) if (!(input.bootsFrom && bootsTier(it))) add(it, "start");
 
   const { top, more } = settled.advice;
   let target = top[0] && data.items.get(top[0].id);

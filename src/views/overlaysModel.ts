@@ -2,7 +2,7 @@ import type { Settings } from "../app/store";
 import type { IconName } from "../ui/icons";
 import { hudOf } from "./hudSettings";
 
-export type OverlayId = "hud" | "timers" | "coach" | "scoreboard" | "loadingtags" | "levelup" | "shop" | "augments" | "picks" | "champselect" | "matchwindow" | "postgame" | "discord";
+export type OverlayId = "hud" | "timers" | "coach" | "voice" | "scoreboard" | "loadingtags" | "levelup" | "shop" | "augments" | "picks" | "champselect" | "matchwindow" | "postgame" | "discord";
 
 export interface OverlayDef {
   id: OverlayId;
@@ -16,6 +16,7 @@ export const OVERLAYS: OverlayDef[] = [
   { id: "hud", title: "Item panel", desc: "Your next items and why, on screen for the whole game.", icon: "layers" },
   { id: "timers", title: "Objective timers", desc: "Dragon, Baron, Herald, inhibitors and team buffs at the top of the screen.", icon: "clock", only: "Summoner's Rift" },
   { id: "coach", title: "Lane coach", desc: "Weighs pushing against freezing from deaths, levels, items and objectives. It can't see the wave itself.", icon: "swap", only: "Summoner's Rift" },
+  { id: "voice", title: "Voice callouts", desc: "Says the few things worth hearing, like \"Dragon in one minute\", so you can keep your eyes on the fight.", icon: "voice" },
   { id: "scoreboard", title: "Gold on the scoreboard", desc: "Hold Tab to see who has more item gold in every lane.", icon: "coin", only: "Summoner's Rift" },
   { id: "loadingtags", title: "Loading screen tags", desc: "Short notes on each player, like a loss streak, between the two rows of cards.", icon: "user" },
   { id: "levelup", title: "Level-up arrow", desc: "Points at the ability to level next, on League's ability bar.", icon: "chevronUp" },
@@ -46,6 +47,8 @@ export function overlayOn(id: OverlayId, s: Settings): boolean {
       return s.objectiveTimers;
     case "coach":
       return s.laneCoach;
+    case "voice":
+      return s.voice.on;
     case "scoreboard":
       return s.scoreboardGold;
     case "loadingtags":
@@ -77,6 +80,8 @@ export function overlayPatch(id: OverlayId, on: boolean, s: Settings): Partial<S
       return { objectiveTimers: on };
     case "coach":
       return { laneCoach: on };
+    case "voice":
+      return { voice: { ...s.voice, on } };
     case "scoreboard":
       return { scoreboardGold: on };
     case "loadingtags":

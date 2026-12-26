@@ -103,6 +103,34 @@ What to dodge, which ability to wait for before you go in, and which of your own
 <tr>
 <td valign="top">
 
+**Voice callouts**<br>
+A calm voice says "Dragon spawns in one minute", when your lane opponent is dead or on the way back, and when you have the gold for your next item. Off until you turn it on.
+
+</td>
+<td valign="top">
+
+**Learn from every game**<br>
+One small goal per game, your deaths with a button that opens League's replay right before them, and a lane coach that gets more careful where you often die.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Bot lane 2v2**<br>
+How your duo does against theirs, from OP.GG's win rates, and who is stronger early, in the middle and late.
+
+</td>
+<td valign="top">
+
+**A window for the game**<br>
+With a second monitor, everything about the match opens there. The main window stays free for looking things up.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 **Works by itself**<br>
 Starts with Windows, opens with League, sets your runes and items when you lock in, and updates itself. Each one has a switch.
 
@@ -224,6 +252,7 @@ Runespike has no server. It never reads game memory, never injects anything, nev
 | League client | Reads your profile, champ select and match history, and the level, rank, mastery and recent games of the players in your game. They stay on your PC, except for the player lookup | Close the app |
 | Set runes and items | Writes rune pages and item sets to your client. The introduction turns it on unless you say no | Settings > League client |
 | Camp timers | Turns on League's own timers for jungle camps in its settings. The introduction turns it on unless you say no | Overlay page |
+| Replay of a death | Opens the replay through your League client and jumps to the moment. The first time, it turns on League's own replay controls (`EnableReplayApi`) in `game.cfg` | Only when you press Watch |
 | Launch with Windows | Adds an autostart entry for your Windows user. The introduction turns it on unless you say no | Settings > General |
 | Discord status | Tells Discord on your PC what you play. Off by default | Overlay page |
 
@@ -274,7 +303,7 @@ npm run mock:game -- --scenario full-ap
 
 Runespike is based on [NexisOverlay](https://github.com/exodux-dev/NexisOverlay) by the Nexis Overlay contributors. Both are under the [MIT license](LICENSE).
 
-Statistics come from [OP.GG](https://op.gg) and [HexMayhem](https://hexmayhem.com). Game data comes from Riot's Data Dragon and [CommunityDragon](https://communitydragon.org). The typeface is [Inter](https://github.com/rsms/inter), under the [SIL Open Font License](src/assets/fonts/OFL-Inter.txt), and the logo's letters are drawn after [Cinzel](https://github.com/NDISCOVER/Cinzel).
+Statistics come from [OP.GG](https://op.gg) and [HexMayhem](https://hexmayhem.com). Game data comes from Riot's Data Dragon and [CommunityDragon](https://communitydragon.org). The typeface is [Inter](https://github.com/rsms/inter), under the [SIL Open Font License](src/assets/fonts/OFL-Inter.txt), and the logo's letters are drawn after [Cinzel](https://github.com/NDISCOVER/Cinzel). The voice callouts were recorded with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) by [`scripts/voice-clips.py`](scripts/voice-clips.py).
 
 <br>
 

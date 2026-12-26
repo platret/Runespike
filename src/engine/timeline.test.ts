@@ -207,3 +207,18 @@ describe("transforming items", () => {
     expect(isDone(manamune)).toBe(false);
   });
 });
+
+describe("fights and coach calls in a saved game", () => {
+  const sample = { t: 0, level: 1, cs: 0, kills: 0, deaths: 0, assists: 0, itemGold: 0, teamItemGold: 0, enemyItemGold: 0 };
+
+  it("come back as they were saved", () => {
+    const saved = { samples: [sample], items: [], fights: { deaths: [{ t: 200, by: "Jinx" }, { t: 600 }], takedowns: [300] }, coach: [{ t: 180, push: 70, why: ["empty"] }] };
+    expect(normalizeTimeline(JSON.parse(JSON.stringify(saved)))).toMatchObject({ fights: saved.fights, coach: saved.coach });
+  });
+
+  it("drop what can't be read", () => {
+    const t = normalizeTimeline({ samples: [sample], items: [], fights: { deaths: [{ t: "x" }, { t: 5, by: 3 }], takedowns: ["a", 9] }, coach: [{ t: 1 }, null, { t: 2, push: 40, why: ["nonsense"] }, { t: 3, push: 140, why: ["empty"] }] });
+    expect(t?.fights).toEqual({ deaths: [{ t: 5 }], takedowns: [9] });
+    expect(t?.coach).toEqual([{ t: 3, push: 100, why: ["empty"] }]);
+  });
+});

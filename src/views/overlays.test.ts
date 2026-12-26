@@ -16,7 +16,7 @@ describe("overlays model", () => {
   afterEach(() => setLanguage("en"));
 
   it("lists every overlay once, in a stable order", () => {
-    expect(OVERLAYS.map((o) => o.id)).toEqual(["hud", "timers", "coach", "scoreboard", "loadingtags", "levelup", "shop", "augments", "picks", "champselect", "matchwindow", "postgame", "discord"]);
+    expect(OVERLAYS.map((o) => o.id)).toEqual(["hud", "timers", "coach", "voice", "scoreboard", "loadingtags", "levelup", "shop", "augments", "picks", "champselect", "matchwindow", "postgame", "discord"]);
   });
 
   it("each toggle turns its own setting on and off and reads it back", () => {

@@ -91,7 +91,7 @@ export function Badge({
       </>
     ) : line.k === "wr" ? (
       <>
-        {(line.rate * 100).toFixed(1)}% {line.metric === "top4" ? "Top 4" : "WR"}{" "}
+        {(line.rate * 100).toFixed(1)}% {line.metric === "top3" ? "Top 3" : "WR"}{" "}
         <small>
           {line.pickRate !== undefined && <>· {(line.pickRate * 100).toFixed(1)}% {t("pick")} </>}·{" "}
           {fmtGames(line.games)} {t(line.source === "personal" ? "of your games" : "games")}

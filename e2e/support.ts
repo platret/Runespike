@@ -245,6 +245,17 @@ export function riftGame() {
   return game;
 }
 
+const ARENA = ["Zed", "Vi", "Sett", "Jhin", "Ashe", "Zac", "Brand", "Swain", "Olaf", "Sion", "Rell", "Amumu", "Yuumi", "Shaco"];
+
+export function arenaGame() {
+  const game = riftGame();
+  game.gameData.gameMode = "CHERRY";
+  const [me, jinx, leona] = ["Ahri", "Jinx", "Leona"].map((name) => game.allPlayers.find((p) => p.championName === name)!);
+  const seat = (p: typeof me, team: string) => ({ ...p, team, position: "" });
+  game.allPlayers = [seat(me!, "ORDER"), ...ARENA.map((name, i) => ({ ...seat(jinx!, i % 2 ? "ORDER" : "CHAOS"), championName: name, rawChampionName: "", riotId: `${name}#EUW`, riotIdGameName: name, summonerName: name })), seat(jinx!, "CHAOS"), seat(leona!, "ORDER")];
+  return game;
+}
+
 /** Champ select session as the LCU reports it: you on Ahri, a bench to swap with. */
 export const champSelect = {
   localPlayerCellId: 0,

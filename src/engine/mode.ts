@@ -13,7 +13,7 @@ export function modeFromGameMode(gm?: string | null): GameModeKind | undefined {
       return "mayhem";
     case "ARAM":
       return "aram";
-    case "CHERRY": // Arena (2v2v2v2)
+    case "CHERRY":
       return "arena";
     case "CLASSIC":
     case "PRACTICETOOL":
@@ -22,6 +22,12 @@ export function modeFromGameMode(gm?: string | null): GameModeKind | undefined {
     default:
       return undefined;
   }
+}
+
+const MAP_MODE: Record<number, GameModeKind> = { 11: "sr", 12: "aram", 21: "sr", 30: "arena", 35: "aram", 453: "sr" };
+
+export function modeFor(gameMode?: string | null, mapId?: number | null): GameModeKind | undefined {
+  return modeFromGameMode(gameMode) ?? MAP_MODE[mapId ?? 0];
 }
 
 /**

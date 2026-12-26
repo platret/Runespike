@@ -1,6 +1,6 @@
 // Every player's end-of-game stats: the League client's stats block (the `eog-stats` event) is
 // added to the game just recorded, shown in the post-game summary's Stats tab and on the match page
-// in Profile; the demo's post-game sample has them too; Arena lists every duo by placement.
+// in Profile; the demo's post-game sample has them too; Arena lists every team by placement.
 // All player names here are made up.
 
 import type { Page } from "@playwright/test";
@@ -150,10 +150,10 @@ test("demo post-game: Stats tab at 820px wide scrolls inside its frame, stat nam
   expect(box.x + box.width).toBeLessThanOrEqual(820);
 });
 
-/** An Arena game: 8 duos, yours placed 3rd. */
+/** An Arena game: 6 teams of three, yours placed 3rd. */
 function arenaRecord() {
-  const champs = ["Ahri", "Jinx", "Lux", "Leona", "Darius", "Soraka", "Aatrox", "Vladimir", "Zed", "Malphite", "Caitlyn", "Morgana", "Garen", "MasterYi", "MissFortune", "Annie"];
-  const place = [3, 3, 1, 1, 2, 2, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8];
+  const champs = ["Ahri", "Jinx", "Lux", "Leona", "Darius", "Soraka", "Aatrox", "Vladimir", "Zed", "Malphite", "Caitlyn", "Morgana", "Garen", "MasterYi", "MissFortune", "Annie", "Sett", "Vi"];
+  const place = [3, 1, 2, 4, 5, 6];
   return {
     id: "arena-1",
     date: new Date(Date.now() - 2 * 3600_000).toISOString(),
@@ -167,26 +167,26 @@ function arenaRecord() {
     augments: [],
     enemies: [],
     gameMode: "CHERRY",
-    players: champs.map((ch, i) => ({ ch, n: `Player ${i + 1}`, t: Math.floor(i / 2) + 1, pl: place[i], ...(i === 0 ? { me: 1 } : {}), k: 8 - (i % 8), d: 4, a: 5, dmg: 20_000 + i * 700, gold: 9000, level: 16 + (i % 2) })),
+    players: champs.map((ch, i) => ({ ch, n: `Player ${i + 1}`, t: Math.floor(i / 3) + 1, pl: place[Math.floor(i / 3)], ...(i === 0 ? { me: 1 } : {}), k: 8 - (i % 8), d: 4, a: 5, dmg: 20_000 + i * 700, gold: 9000, level: 16 + (i % 2) })),
   };
 }
 
-test("Arena: every duo by placement, yours first; in Spanish", async ({ start }) => {
+test("Arena: every team by placement, yours first; in Spanish", async ({ start }) => {
   const page = await start({ settings: { language: "es" } });
   await page.evaluate((r) => (window as unknown as { __nexis: { devHooks: { set: (p: unknown) => void } } }).__nexis.devHooks.set({ postGame: r }), arenaRecord());
   const dialog = dialogOf(page);
   await dialog.getByRole("tab", { name: "Estadísticas" }).click();
-  // Your duo's placement up top; your damage against your duo partner and the other duos.
-  await expect(dialog.locator('[data-focus="place"]')).toContainText("3.º de 8");
+  // Your team's placement up top; your damage against your teammates and the other teams.
+  await expect(dialog.locator('[data-focus="place"]')).toContainText("3.º de 6");
   const dmg = dialog.locator('.eogf [data-focus="dmg"]');
-  await expect(dmg.locator(".eogf-rank")).toHaveText("16.º de 16");
-  await expect(dialog.locator(".eogf thead")).toContainText("Tu dúo");
+  await expect(dmg.locator(".eogf-rank")).toHaveText("18.º de 18");
+  await expect(dialog.locator(".eogf thead")).toContainText("Tu equipo");
   await expect(dmg).toHaveAttribute("data-tone", "bad");
   await dialog.getByRole("button", { name: "Mostrar todos los jugadores" }).click();
-  await expect(dialog.locator(".eog-player")).toHaveCount(16);
-  await expect(dialog.locator(".eog-team")).toHaveText(["Tu dúo · #3", "#1", "#2", "#4", "#5", "#6", "#7", "#8"]);
+  await expect(dialog.locator(".eog-player")).toHaveCount(18);
+  await expect(dialog.locator(".eog-team")).toHaveText(["Tu equipo · #3", "#1", "#2", "#4", "#5", "#6"]);
   await expect(dialog.locator('[data-stat="place"] th')).toHaveText("Posición");
-  await expect(dialog.locator('[data-stat="place"] .eog-best')).toHaveText(["#1", "#1"]);
+  await expect(dialog.locator('[data-stat="place"] .eog-best')).toHaveText(["#1", "#1", "#1"]);
   // Everyone has the same gold: the row shows, nothing in bold.
   await expect(dialog.locator('[data-stat="gold"] .eog-best')).toHaveCount(0);
   await expect(dialog.getByText("Lo mejor de cada fila, en negrita.", { exact: false })).toBeVisible();

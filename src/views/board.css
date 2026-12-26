@@ -288,9 +288,19 @@
   text-align: right;
 }
 .bd-pick {
-  grid-template-columns: 16px auto minmax(0, 1fr) auto auto;
+  grid-template-columns: 16px auto minmax(0, 1fr);
+  grid-auto-flow: column;
   min-height: 56px;
   padding-block: 8px;
+}
+.bd-swap {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+.bd-swap.is-mine {
+  background: var(--hover);
+}
+.bd-center .draft-advice {
+  padding: 0 14px 12px;
 }
 .bd-num {
   color: var(--muted);

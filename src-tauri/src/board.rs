@@ -39,7 +39,7 @@ pub fn wanted(before: &str, now: &str, stay_in_game: bool) -> Want {
     if now == "ChampSelect" {
         Want::Open
     } else if in_match(now) {
-        if stay_in_game && just_started {
+        if stay_in_game && (just_started || before == "ChampSelect") {
             Want::Open
         } else if stay_in_game {
             Want::Keep
@@ -224,6 +224,11 @@ pub fn on_phase(app: &AppHandle, now: &str) {
 }
 
 #[tauri::command]
+pub fn second_screen(app: AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|main| window::screens(&main).len() > 1)
+}
+
+#[tauri::command]
 pub fn set_match_window(app: AppHandle, on: bool) {
     if on {
         open(&app, false);
@@ -268,7 +273,7 @@ mod tests {
     #[test]
     fn opens_for_champ_select_and_closes_after_the_match() {
         assert_eq!(wanted("Lobby", "ChampSelect", true), Want::Open);
-        assert_eq!(wanted("ChampSelect", "GameStart", true), Want::Keep);
+        assert_eq!(wanted("ChampSelect", "GameStart", true), Want::Open);
         assert_eq!(wanted("GameStart", "InProgress", true), Want::Keep);
         assert_eq!(wanted("ChampSelect", "GameStart", false), Want::Close);
         assert_eq!(wanted("InProgress", "WaitingForStats", true), Want::Close);

@@ -28,8 +28,8 @@ function cell(kind: EogRow["kind"], v: number | undefined): string {
 function teamLabel(g: { mine: boolean; place?: number }, arena: boolean): string {
   if (!arena) return g.mine ? tx("Your team") : tx("Enemy team");
   const place = g.place !== undefined ? `#${g.place}` : "";
-  if (g.mine) return place ? `${tx("Your duo")} · ${place}` : tx("Your duo");
-  return place || tx("Other duo");
+  if (g.mine) return place ? `${tx("Your team")} · ${place}` : tx("Your team");
+  return place || tx("Other team");
 }
 
 function EogStatsTable({ players, data }: { players: MatchPlayer[]; data: StaticData | null | undefined }) {
@@ -152,11 +152,11 @@ function EogFocus({ focus, me }: { focus: MyFocus; me?: MatchPlayer }) {
             <th scope="col">{tx("You")}</th>
             <th scope="col">
               <i className="eogf-key eogf-team" />
-              {focus.arena ? tx("Your duo") : tx("Team avg")}
+              {focus.arena ? tx("Your team") : tx("Team avg")}
             </th>
             <th scope="col">
               <i className="eogf-key eogf-enemy" />
-              {focus.arena ? tx("Other duos") : tx("Enemy avg")}
+              {focus.arena ? tx("Other teams") : tx("Enemy avg")}
             </th>
             <th scope="col" title={tx("Your rank among everyone in the game")}>
               {tx("Rank||stats")}

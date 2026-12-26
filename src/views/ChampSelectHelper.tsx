@@ -10,7 +10,7 @@ import { tf, t as tx } from "../i18n";
 import { rateName } from "../ui/arenaText";
 import { Empty, Skeleton, friendlyError } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
-import { Icon } from "../ui/icons";
+import { SwapAdvice } from "../ui/SwapAdvice";
 import { Tip } from "../ui/Tip";
 import { fitSentence, yourChampions } from "./draftModel";
 import { ChampTierTip, TIER_SOURCE, TierBadge, fmtPct } from "./TierList";
@@ -131,27 +131,8 @@ function StatsProblem({ d }: { d: Derived }) {
 export function Recommendation({ d, draft, me, keep = false }: { d: Derived; draft: Draft; me?: Champion; keep?: boolean }) {
   const { upgrade, mine, options } = draft;
   if (!me || !mine) return null;
-  const sr = d.gameMode === "sr";
-  if (upgrade?.delta !== undefined) {
-    const how = upgrade.source === "team" ? "Ask {name}'s player to trade" : upgrade.source === "bench" ? "Grab {name} from the bench" : "Consider {name}";
-    return (
-      <div className="draft-advice">
-        <Icon name="swap" size={16} />
-        <p>
-          <strong>{tf(how, { name: upgrade.name })}.</strong> {tf("{delta} {rate} over {name}.", { delta: signedPct(upgrade.delta), rate: tx(rateName(d.gameMode)).toLowerCase(), name: me.name })}
-        </p>
-      </div>
-    );
-  }
-  if (!keep || !options.some((o) => o.source !== "you")) return null;
-  return (
-    <div className="draft-advice">
-      <Icon name="check" size={16} />
-      <p>
-        <strong>{tf("Keep {name}.", { name: me.name })}</strong> {tx(sr ? "It's among the strongest picks for this role." : "Nothing available is clearly better.")}
-      </p>
-    </div>
-  );
+  if (upgrade?.delta !== undefined) return <SwapAdvice mode={d.gameMode} me={me.name} upgrade={{ ...upgrade, delta: upgrade.delta }} />;
+  return keep && options.some((o) => o.source !== "you") ? <SwapAdvice mode={d.gameMode} me={me.name} /> : null;
 }
 
 export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: { d: Derived; cs: ChampSelectState; draft: Draft; team: Champion[]; me?: Champion; onPick: (id: string) => void; onHover: (c?: Champion) => void }) {
@@ -191,7 +172,7 @@ export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: {
     return [
       mineList,
       mode === "arena"
-        ? { id: "team", title: tx("Your duo"), hint: source, rows: from("team"), empty: tx("Your duo partner's pick shows up here.") }
+        ? { id: "team", title: tx("Your team"), hint: source, rows: from("team"), empty: tx("Your teammates' champions show up here.") }
         : { id: "best", title: role ? tf("Best {role} picks", { role }) : tx("Best picks"), hint: source, rows: from("pool"), empty: tx("No tier data for this role yet."), needsStats: true },
     ];
   }, [yours, options, team, me, mine, mode, role, openPool, cs.offers]);

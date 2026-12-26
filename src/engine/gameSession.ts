@@ -132,7 +132,7 @@ export function sessionSignature(s: SavedSession): string {
     s.intel.length && s.intel[s.intel.length - 1].id,
     s.intel.length,
     s.toasted.length,
-    tl ? [tl.timeline.samples.length, tl.timeline.samples[tl.timeline.samples.length - 1]?.t, tl.timeline.items.length, tl.timeline.levels.length, tl.owned] : null,
+    tl ? [tl.timeline.samples.length, tl.timeline.samples[tl.timeline.samples.length - 1]?.t, tl.timeline.items.length, tl.timeline.levels.length, tl.owned, tl.timeline.fights?.deaths.length, tl.timeline.fights?.takedowns.length, tl.timeline.coach?.length] : null,
   ]);
 }
 

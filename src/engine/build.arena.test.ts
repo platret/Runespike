@@ -1,5 +1,5 @@
 // Arena (gameMode CHERRY) build behavior: Arena-only item pool, Prismatic items in their own list,
-// per-round gold (no fake start gold), top-4 wording — and other modes unchanged.
+// per-round gold (no fake start gold), top-3 wording — and other modes unchanged.
 
 import { describe, expect, it } from "vitest";
 import { demoAllGameData, makeFixtureRaw, makeFixtureStaticData } from "../dev/fixture";
@@ -85,7 +85,7 @@ describe("recommendBuild in Arena", () => {
   it("lists Prismatic items separately, never in the gold build", () => {
     const plan = recommendBuild({ data, champion: jinx, threat, mode: "arena", stats: arenaStats() });
     expect(plan.prismatic.map((r) => r.item.id)).toEqual([443090]);
-    expect(plan.prismatic[0].winRate).toMatchObject({ metric: "top4", games: 1500 });
+    expect(plan.prismatic[0].winRate).toMatchObject({ metric: "top3", games: 1500 });
     expect(plan.order.some((r) => r.item.id === 443090)).toBe(false);
     expect(plan.situational.some((r) => r.item.id === 443090)).toBe(false);
     expect(plan.next?.rec.item.id).not.toBe(443090);
@@ -96,13 +96,13 @@ describe("recommendBuild in Arena", () => {
     expect(plan.prismatic).toEqual([]);
   });
 
-  it("says top 4 instead of win rate", () => {
+  it("says top 3 instead of win rate", () => {
     const stats = arenaStats({ bestBuild: [byName("Infinity Edge").id, byName("Phantom Dancer")?.id ?? 3046, byName("Lord Dominik's Regards")?.id ?? 3036] });
     const plan = recommendBuild({ data, champion: jinx, threat, mode: "arena", stats });
-    expect(plan.sourceLabel).toMatch(/top 4/);
+    expect(plan.sourceLabel).toMatch(/top 3/);
     expect(plan.sourceLabel).not.toMatch(/win rate/);
     const ie = plan.order.find((r) => r.item.name === "Infinity Edge");
-    expect(ie?.winRate?.metric).toBe("top4");
+    expect(ie?.winRate?.metric).toBe("top3");
 
     // Same stats outside Arena keep the win wording.
     const sr = recommendBuild({ data, champion: jinx, threat, mode: "aram", stats: { ...stats, mode: undefined } });
@@ -156,19 +156,19 @@ describe("Arena live items", () => {
 
 describe("Arena wording in augments and the skill guide", () => {
   const aug = findAugment("Jeweled Gauntlet") ?? findAugment("Infinite Recursion");
-  it("tags champion augment rates as top-4 rates in Arena only", () => {
+  it("tags champion augment rates as top-3 rates in Arena only", () => {
     if (!aug) throw new Error("fixture augment missing");
     const stats = { games: 10000, wins: 5000, items: {}, augments: { [aug.name]: { games: 2000, wins: 1300 } } } as unknown as ChampionStats;
     const [arena] = rankAugments([aug], { champion: jinx, stats: { ...stats, mode: "arena" }, mode: "arena" });
-    expect(arena.winRate).toMatchObject({ source: "champion", metric: "top4" });
-    expect(arena.reasons.join(" ")).toMatch(/top-4 rate/);
+    expect(arena.winRate).toMatchObject({ source: "champion", metric: "top3" });
+    expect(arena.reasons.join(" ")).toMatch(/top-3 rate/);
     const [mayhem] = rankAugments([aug], { champion: jinx, stats, mode: "mayhem" });
     expect(mayhem.winRate?.metric).toBeUndefined();
     expect(mayhem.reasons.join(" ")).toMatch(/win rate/);
   });
-  it("labels the stats skill order with top 4 in Arena", () => {
+  it("labels the stats skill order with top 3 in Arena", () => {
     const stats = { games: 1000, wins: 500, items: {}, skillOrders: [{ order: "QWE", games: 400, wins: 220 }] } as unknown as ChampionStats;
-    expect(skillPlanFor(jinx, undefined, { ...stats, mode: "arena" }).note).toMatch(/55\.0% top 4 over 400 games/);
+    expect(skillPlanFor(jinx, undefined, { ...stats, mode: "arena" }).note).toMatch(/55\.0% top 3 over 400 games/);
     expect(skillPlanFor(jinx, undefined, stats).note).toMatch(/55\.0% win rate/);
   });
 });

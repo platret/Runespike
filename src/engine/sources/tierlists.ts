@@ -6,7 +6,7 @@
 //   ARAM             → https://op.gg/lol/modes/aram
 //       RSC payload: `"champions":[{key, name, id, win_rate, pick_rate, tier: 1..5, rank}]`
 //       (rates are fractions, key = lowercase Data Dragon id, id = numeric champion key).
-//   Arena            → https://op.gg/lol/modes/arena   (same RSC shape as ARAM; "win" = top-4 finish)
+//   Arena            → https://op.gg/lol/modes/arena   (same RSC shape as ARAM; "win" = top-3 finish)
 //   Summoner's Rift  → https://op.gg/lol/champions            (every role in one page, ~260 rows)
 //                      https://op.gg/lol/champions?position=top|jungle|mid|adc|support (one role)
 //       RSC payload: `"data":[{key, name, positionName, positionWinRate, positionPickRate,

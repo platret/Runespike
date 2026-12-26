@@ -54,5 +54,6 @@ describe("item traits from Riot's descriptions", () => {
     expect(data.itemAliases!.get(3040)).toBe(3003);
     expect(data.itemAliases!.get(3867)).toBe(3865);
     expect(data.itemAliases!.get(323070)).toBe(3070);
+    expect(data.itemAliases!.get(2422)).toBe(1001);
   });
 });

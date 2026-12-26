@@ -1,4 +1,4 @@
-// Arena (2v2v2v2, Live Client / LCU gameMode "CHERRY") — OP.GG champion pages + the
+// Arena (six teams of three, Live Client / LCU gameMode "CHERRY") — OP.GG champion pages + the
 // CommunityDragon augment catalogue. No fetching here except through the injected `fetchText` /
 // `fetchJson` of `arenaStatsProvider`.
 //
@@ -21,7 +21,7 @@
 //     "Starter items", "Final items") has rows "<items…> <avg place> <1st %|-> <pick %> <n> Games <win %>".
 //     The build page's first "Core builds" table actually lists boots (single-item rows).
 //   - Header: "Avg. place 3.39 1st place 19.21% Ban rate 2.65% Win rate 52.85% Pick rate 15.02%",
-//     tier "2 Tier". In Arena, OP.GG's "win" is a top-4 finish (of 8 teams).
+//     tier "2 Tier". In Arena, OP.GG's "win" is a top-3 finish (of 6 teams).
 //   - Arena items use their own ids: regular items + 220000 (Infinity Edge 3031 → 223031) and
 //     Prismatic items 44xxxx (Reaper's Toll 443090). Copies are mapped back to the regular id.
 //   - CommunityDragon `cdragon/arena/en_us.json`: {"augments":[{id, apiName, name, desc, tooltip,
@@ -44,7 +44,7 @@ export function arenaChampionUrl(championId: string, page: ArenaPage = "augments
 
 export interface ArenaRate {
   games: number;
-  /** Top-4 rate, 0..1. */
+  /** Top-3 rate, 0..1. */
   winRate: number;
   pickRate?: number;
   avgPlace?: number;
@@ -317,7 +317,7 @@ export function mergeArenaChampion(...parts: Array<ArenaChampion | undefined>): 
 
 /**
  * Tier 0 (best) .. 5 for an augment. Uses the page's own tier when published; otherwise derives
- * one from the augment's top-4 rate vs the champion's (smoothed toward the average, 200 games).
+ * one from the augment's top-3 rate vs the champion's (smoothed toward the average, 200 games).
  */
 export function deriveAugmentTier(a: ArenaAugmentStat, championWinRate = 0.5): number | undefined {
   if (a.tier !== undefined) return Math.max(0, Math.min(5, Math.round(a.tier)));

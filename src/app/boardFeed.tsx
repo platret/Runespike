@@ -2,8 +2,9 @@ import { useEffect, useMemo } from "react";
 import * as bridge from "../bridge";
 import { BOARD_VIEW_EVENT, BOARD_VIEW_REQUEST, type BoardView } from "../views/boardView";
 import { boardBuilds } from "./boardBuilds";
+import { boardBuy } from "./boardBuy";
 import { buildBoard, matchChampions } from "./boardModel";
-import { actions, rolePosition, useApp, useDerived, useSpellBook } from "./store";
+import { actions, goalNow, rolePosition, useApp, useDerived, useSpellBook } from "./store";
 
 let latest: BoardView | null = null;
 let sent = "";
@@ -25,21 +26,25 @@ export function BoardFeed() {
   const playing = useApp((s) => !!s.live || s.demo);
   const profiles = useApp((s) => s.scout.profiles);
   const matchups = useApp((s) => s.matchups);
+  const pairs = useApp((s) => s.pairs);
   const timeline = useApp((s) => s.timeline);
+  const history = useApp((s) => s.history);
+  const goal = useMemo(() => goalNow({ history, settings }), [history, settings]);
   const position = useApp(rolePosition);
   const mode = derived.gameMode;
   const tierList = useApp((s) => s.tierLists[mode]);
   const game = playing ? derived.game : null;
-  const { power, picks: advice } = derived;
+  const { power, picks, shop } = derived;
   const book = useSpellBook(matchChampions(champSelect, game).map((c) => c.id));
   const { champion, championStats, plan, choice, skillPlan, builds: options, buildIndex, laner, matchup } = derived;
   const builds = useMemo(
     () => (data ? boardBuilds({ gameMode: mode, champion, championStats, plan, choice, skillPlan, builds: options, buildIndex, laner, matchup }, data, settings) : undefined),
     [data, settings, mode, champion, championStats, plan, choice, skillPlan, options, buildIndex, laner, matchup],
   );
+  const advice = useMemo(() => (mode === "sr" ? picks : data ? boardBuy(shop, plan, data, mode) : undefined), [mode, picks, shop, plan, data]);
   const built = useMemo(
-    () => (data ? buildBoard({ data, settings, mode, champSelect, game, power, profiles, tierList, matchups, timeline, position, builds, book, advice }) : null),
-    [data, settings, mode, champSelect, game, power, profiles, tierList, matchups, timeline, position, builds, book, advice],
+    () => (data ? buildBoard({ data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice }) : null),
+    [data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice],
   );
   const view = built?.view;
   const wanted = (built?.needs ?? []).map((n) => `${n.champion}|${n.position}`).join();
@@ -50,6 +55,10 @@ export function BoardFeed() {
   useEffect(() => {
     for (const need of built?.needs ?? []) void actions.loadMatchups(need.champion, need.position);
   }, [wanted, champSelect]); // eslint-disable-line react-hooks/exhaustive-deps
+  const duos = (built?.pairs ?? []).join();
+  useEffect(() => {
+    for (const adc of duos ? duos.split(",") : []) void actions.loadPairs(adc);
+  }, [duos]);
   useEffect(() => {
     if (view && view.stage !== "idle") void actions.loadTierList(mode);
   }, [view?.stage, mode]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -3,26 +3,32 @@ import { initBoard, showPage, useBoard, useBoardPage } from "../app/boardStore";
 import { broadcast, isTauri, setMatchWindow, startDrag, startResize, type ResizeDirection } from "../bridge";
 import type { PickReason } from "../engine/counterPicks";
 import type { DownInhibitor } from "../engine/objectives";
+import { signedPct } from "../engine/pickOptions";
 import { t, tf, useLanguage } from "../i18n";
 import { BuildCards } from "../ui/BuildCards";
 import { BuyNext } from "../ui/BuyNext";
 import { AbilityChip, CounterCard } from "../ui/CounterCard";
 import { Kbd } from "../ui/controls";
 import { clock, gold } from "../ui/format";
+import { goalText, goalValue } from "../ui/goalText";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { LogoMark } from "../ui/LogoMark";
 import { ObjectiveIcon } from "../ui/ObjectiveIcon";
 import { RoleTag } from "../ui/RoleIcon";
+import { SwapAdvice } from "../ui/SwapAdvice";
 import { Tip } from "../ui/Tip";
+import { BoardBotLane } from "./BoardBotLane";
 import { BoardCompare } from "./BoardCompare";
 import { Face, OBJECTIVE, games, pct1, roleName, signed, tone } from "./boardParts";
 import { Team } from "./BoardTeam";
-import { PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardView } from "./boardView";
+import { PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardGoal, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardSwap, type BoardView } from "./boardView";
 import "./board.css";
 
 export { initBoard };
 
+const LIVE_STATS_OFF = "Live stats are off, so there are no win rates to compare.";
+const NO_RATES = "The stats site didn't answer, so there are no win rates right now.";
 const LANE: Record<NonNullable<DownInhibitor["lane"]>, string> = { top: "Top", mid: "Mid", bot: "Bot" };
 
 function reasonText(r: PickReason): string {
@@ -72,6 +78,32 @@ function PickRow({ p, n, laner }: { p: BoardPick; n?: number; laner?: BoardChamp
   );
 }
 
+function SwapRow({ s }: { s: BoardSwap }) {
+  const from = s.source === "bench" ? "On the bench" : s.source === "team" ? "On your team" : "";
+  return (
+    <li className={`bd-pick bd-swap ${s.source === "you" ? "is-mine" : ""}`}>
+      <Face c={s.champion} size={36} />
+      <span className="bd-who">
+        <span className="bd-name">
+          <strong>{s.champion.name}</strong>
+          {s.source === "you" && <span className="badge badge-gold">{t(s.verdict)}</span>}
+        </span>
+        {s.source !== "you" && (
+          <span className="bd-reasons">
+            {from && <span className="bd-dim">{t(from)}</span>}
+            {(s.source === "card" || s.tone === "up" || s.tone === "even") && <span className={s.tone === "up" ? "is-good" : "bd-dim"}>{t(s.verdict)}</span>}
+          </span>
+        )}
+      </span>
+      <span className="bd-stat tnum">{s.delta !== undefined && <b className={s.tone === "up" ? "is-good" : s.tone === "down" ? "is-bad" : ""}>{signedPct(s.delta)}</b>}</span>
+      <span className="bd-stat tnum">
+        {s.winRate !== undefined && <b className={tone(s.winRate)}>{pct1(s.winRate)}</b>}
+        {s.grade && <span className="bd-dim">{tf("{grade} tier", { grade: s.grade })}</span>}
+      </span>
+    </li>
+  );
+}
+
 function KitRow({ title, items, children }: { title: string; items?: BoardItem[]; children?: ReactNode }) {
   if (!items?.length && !children) return null;
   return (
@@ -101,7 +133,7 @@ function Builds({ builds }: { builds?: BoardBuilds }) {
           <KitRow title="Spells" items={k.spells} />
           <KitRow title="Start with" items={k.starter} />
           <KitRow title="Boots" items={k.boots && [k.boots]} />
-          <KitRow title="After the core" items={k.later} />
+          <KitRow title={builds.list.length ? "After the core" : "Items"} items={k.later} />
           <KitRow title="Max first">{k.skills.length > 0 && <b>{k.skills.join(" › ")}</b>}</KitRow>
         </dl>
       )}
@@ -109,7 +141,7 @@ function Builds({ builds }: { builds?: BoardBuilds }) {
   );
 }
 
-function Counters({ v: { counters, laner } }: { v: BoardView }) {
+function Counters({ v: { counters, laner, mode } }: { v: BoardView }) {
   const [picked, setPicked] = useState("");
   const faces = useRef<HTMLDivElement>(null);
   const card = counters.find((c) => c.enemy.id === picked) ?? counters[0];
@@ -142,7 +174,7 @@ function Counters({ v: { counters, laner } }: { v: BoardView }) {
       <CounterCard card={card} />
       {rest.length > 0 && (
         <>
-          <h3>{t("What to avoid from the rest of their team")}</h3>
+          <h3>{t(mode === "arena" ? "What to avoid from the other teams" : "What to avoid from the rest of their team")}</h3>
           <ul className="bd-rest">
             {rest.map(({ enemy, dodge: [first] }) => (
               <li key={enemy.id}>
@@ -161,27 +193,66 @@ function Counters({ v: { counters, laner } }: { v: BoardView }) {
   );
 }
 
+function Swaps({ v: { swaps, picks, mode } }: { v: BoardView }) {
+  if (!swaps) return null;
+  const { list, me, upgrade } = swaps;
+  const title = t(list.some((s) => s.source === "card") ? "Pick a card" : "Keep or swap");
+  return (
+    <section className="bd-center" aria-label={title}>
+      <header className="bd-head">
+        <div>
+          <h2>{title}</h2>
+          <p className="bd-dim">{t("What you can get, best win rate first")}</p>
+        </div>
+      </header>
+      {picks.status !== "ready" ? (
+        <p className="bd-note">{t(picks.status === "loading" ? "Loading win rates…" : picks.status === "off" ? LIVE_STATS_OFF : NO_RATES)}</p>
+      ) : !list.length ? (
+        <p className="bd-note">{t("Rerolls and bench picks show up here.")}</p>
+      ) : (
+        <>
+          {me && (upgrade || list.length > 1) && <SwapAdvice mode={mode} me={me} upgrade={upgrade} />}
+          <div className="bd-cols">
+            <span />
+            <span>{me && tf("vs {laner}", { laner: me })}</span>
+            <span>{t("Win rate")}</span>
+          </div>
+          <ol>
+            {list.map((s) => (
+              <SwapRow key={s.champion.id} s={s} />
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Picks({ v }: { v: BoardView }) {
   const { picks, laner, role, lane, enemies } = v;
-  if (picks.status === "off" || !role) {
+  if (v.swaps) return <Swaps v={v} />;
+  const arena = v.mode === "arena";
+  if (picks.status === "off" || !(role || arena)) {
     return (
       <section className="bd-center">
-        <p className="bd-note">{t(v.mode === "sr" ? "Pick suggestions show once League gives you a role and live stats are on." : "Pick suggestions are for Summoner's Rift.")}</p>
+        <p className="bd-note">{t(arena ? LIVE_STATS_OFF : "Pick suggestions show once League gives you a role and live stats are on.")}</p>
       </section>
     );
   }
-  const name = roleName(role);
+  const name = role ? roleName(role) : "";
+  const title = role ? tf("Best {role} picks", { role: name }) : t("Best picks");
   const known = enemies.some((e) => e.champion);
-  const sub = laner
+  const against = laner
     ? tf("Against {laner} and the rest of their team", { laner: laner.name })
     : known
       ? tf("Their {role} isn't picked yet, so this looks at the rest of their team", { role: name })
       : t("Nobody on their team is picked yet, so this is by overall win rate");
+  const sub = arena ? tf("The strongest champions in {mode} this patch.", { mode: "Arena" }) : against;
   return (
-    <section className="bd-center" aria-label={tf("Best {role} picks", { role: name })}>
+    <section className="bd-center" aria-label={title}>
       <header className="bd-head">
         <div>
-          <h2>{tf("Best {role} picks", { role: name })}</h2>
+          <h2>{title}</h2>
           <p className="bd-dim">{sub}</p>
         </div>
       </header>
@@ -215,7 +286,7 @@ function Picks({ v }: { v: BoardView }) {
                 {picks.laneStatus === "loading" ? t("Loading…") : picks.laneStatus === "error" ? t("No matchup data") : tf("vs {laner}", { laner: laner.name })}
               </span>
             )}
-            <span>{t("Overall")}</span>
+            <span>{t(arena ? "Top 3" : "Overall")}</span>
           </div>
           <ol>
             {picks.best.map((p, i) => (
@@ -367,8 +438,19 @@ function Timers({ v: { objectives: o, gameTime } }: { v: BoardView }) {
   );
 }
 
+function GoalNow({ goal }: { goal: BoardGoal }) {
+  return (
+    <p className="bd-goal">
+      <span className="bd-dim">{t("Your goal")}</span>
+      <span>{goalText(goal)}</span>
+      {goal.value !== undefined && <b className={`tnum ${goal.met ? "is-good" : "is-warn"}`}>{tf("now {n}", { n: goalValue(goal.kind, goal.value) })}</b>}
+    </p>
+  );
+}
+
 function Status({ v }: { v: BoardView }) {
   const o = v.objectives;
+  if (!v.gold && !o) return null;
   return (
     <div className="bd-status">
       {v.gold && v.kills && (
@@ -392,6 +474,7 @@ function Status({ v }: { v: BoardView }) {
         </div>
       )}
       <Timers v={v} />
+      {v.goal && <GoalNow goal={v.goal} />}
     </div>
   );
 }
@@ -403,13 +486,16 @@ function Match({ v }: { v: BoardView }) {
       {v.stage === "game" && (
         <div className="bd-now">
           {v.buy && <BuyNext advice={v.buy} title={t("Buy next")} />}
-          <div className="bd-stack">
-            {v.compare && <BoardCompare data={v.compare} laner={v.laner} />}
-            <Lanes lanes={v.lanes} />
-          </div>
+          {(v.compare || v.lanes.length > 0) && (
+            <div className="bd-stack">
+              {v.compare && <BoardCompare data={v.compare} laner={v.laner} />}
+              <Lanes lanes={v.lanes} />
+            </div>
+          )}
         </div>
       )}
       {v.stage === "game" && v.gold && <GoldGraph history={v.goldHistory} />}
+      {v.botLane && <BoardBotLane lane={v.botLane} />}
       <Counters key={v.laner?.id} v={v} />
       <Builds builds={v.builds} />
     </div>
@@ -420,7 +506,7 @@ function Players({ v }: { v: BoardView }) {
   return (
     <div className="bd-teams">
       <Team title={t("Your team")} players={v.allies} damage={v.damage?.ally} />
-      <Team title={t("Enemy team")} players={v.enemies} damage={v.damage?.enemy} enemy />
+      <Team title={enemyTitle(v)} players={v.enemies} damage={v.damage?.enemy} enemy />
     </div>
   );
 }
@@ -459,6 +545,8 @@ function drag(e: MouseEvent<HTMLElement>) {
   if (e.button === 0 && !(e.target as HTMLElement).closest("button")) void startDrag();
 }
 
+const enemyTitle = (v: BoardView) => t(v.mode === "arena" ? "Enemies" : "Enemy team");
+
 export default function Board() {
   const v = useBoard();
   useLanguage(v?.language ?? "en");
@@ -489,11 +577,12 @@ export default function Board() {
         ) : stage === "champselect" ? (
           <div className="bd-teams">
             <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} note={hidden ? t("League hides names in this queue. Their stats show on the loading screen.") : undefined} />
-            <Team title={t("Enemy team")} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
+            <Team title={enemyTitle(v)} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
             <div className="bd-now">
               <Picks key="picks" v={v} />
               <div className="bd-stack">
                 <Builds builds={v.builds} />
+                {v.botLane && <BoardBotLane lane={v.botLane} />}
                 <Counters key={v.laner?.id ?? "none"} v={v} />
               </div>
             </div>

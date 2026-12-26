@@ -253,7 +253,7 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
   const inventory = (game?.me.items ?? []).map((i) => i.id);
   const owned = inventory.map((id) => data.items.get(id));
   const completedOwned = owned.filter(isCompleted).length;
-  const fullBuild = completedOwned >= 6 || (!!plan && !plan.next && plan.order.length > 0 && plan.order.every((r) => r.owned));
+  const fullBuild = completedOwned >= 6 || (!!plan && !plan.next && plan.order.length > 0 && plan.order.every((r) => r.owned || r.waits));
 
   const phase = gamePhase({
     mode,
@@ -286,7 +286,7 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
 
   // ---- 1. the planned item: finish it, else its best affordable components
   // Never a second copy of a completed item, never a second pair of upgraded boots.
-  const buyable = (r: ItemRec) => !r.owned && !ownsCompleted(r.item.id) && !(isBoots(r.item) && ownsUpgradedBoots);
+  const buyable = (r: ItemRec) => !r.owned && !r.waits && !ownsCompleted(r.item.id) && !(isBoots(r.item) && ownsUpgradedBoots);
   const target = plan && !fullBuild ? plan.order.find(buyable) : undefined;
   let saveTarget: Item | undefined;
   let saveInv = inventory;
@@ -354,6 +354,8 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
     early &&
     !ownsBoots &&
     plan?.boots &&
+    !plan.boots.waits &&
+    !plan.boots.owned &&
     !isBoots(target?.item) &&
     ![...pickedIds].some((id) => isBoots(data.items.get(id))) &&
     ok(boots) &&
@@ -394,7 +396,7 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
     gold,
     buyNow: buys.slice(0, MAX_BUYS),
     ...(saveFor ? { saveFor } : {}),
-    tips: inGameTips({ ctx, phase, fullBuild, ownsBoots, owned, wantAntiheal, antihealComp, healSources, completedOwned }),
+    tips: inGameTips({ ctx, phase, fullBuild, ownsBoots: ownsBoots || !!plan?.boots?.waits || !!plan?.boots?.owned, owned, wantAntiheal, antihealComp, healSources, completedOwned }),
   };
 }
 

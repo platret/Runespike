@@ -64,7 +64,7 @@ function Facts({ d, row }: { d: Derived; row?: ChampionTierRow }) {
           </span>
         )}
       </p>
-      {mode === "arena" && <ArenaPlacement stats={d.championStats} className="ch-arena" showTop4={false} />}
+      {mode === "arena" && <ArenaPlacement stats={d.championStats} className="ch-arena" showTop3={false} />}
       <p className="ch-source">
         {[
           row ? src.name : stats ? provider : tx(NO_STATS[state === "ready" && list?.status !== "ok" ? (list?.status ?? "loading") : state]),

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DerivedModeProvider, MODE_LABEL, actions, hasAugments, useApp, useDerived, type Derived } from "../app/store";
+import { DerivedModeProvider, MODE_LABEL, actions, hasAugments, useApp, useDerived, useLookup, type Derived } from "../app/store";
 import type { AugmentScore } from "../engine/augments";
 import { statRuns } from "../engine/statWords";
 import type { AugmentRarity, Champion } from "../engine/types";
@@ -26,9 +26,10 @@ const GuideSection = lazy(() => import("./Guide"));
 export function ChampionPage({ d }: { d: Derived }) {
   const appMode = d.gameMode;
   const mode = useApp((s) => (s.champView && s.champView.base === appMode ? s.champView.mode : appMode));
-  if (mode === appMode) return <ChampionPageBody />;
+  const lookup = useLookup();
+  if (mode === appMode && !lookup) return <ChampionPageBody />;
   return (
-    <DerivedModeProvider mode={mode}>
+    <DerivedModeProvider mode={mode} lookup={lookup}>
       <ChampionPageBody />
     </DerivedModeProvider>
   );
@@ -124,7 +125,7 @@ function AugmentCard({ s }: { s: AugmentScore }) {
       )}
       {w && (
         <div className="tt-foot">
-          {pct(w.rate, 1)} {rateWord(w.metric === "top4")}
+          {pct(w.rate, 1)} {rateWord(w.metric === "top3")}
           {w.pickRate !== undefined && ` · ${pct(w.pickRate, 1)} ${tx("picked")}`} · {gamesText(w.games)} {tx("games")} · {tx(WR_SOURCE[w.source])}
         </div>
       )}
@@ -175,7 +176,7 @@ function AugmentsSection({ d }: { d: Derived }) {
                       <AugmentIcon name={s.augment.name} rarity={s.augment.rarity} size={40} />
                       <span className="row-main">
                         <span className="ch-aug-name">{s.augment.name}</span>
-                        <span className="row-note tnum">{s.winRate ? `${pct(s.winRate.rate, 1)} ${rateWord(s.winRate.metric === "top4")}` : tx("No data yet")}</span>
+                        <span className="row-note tnum">{s.winRate ? `${pct(s.winRate.rate, 1)} ${rateWord(s.winRate.metric === "top3")}` : tx("No data yet")}</span>
                       </span>
                       <TierBadge tier={s.grade} />
                     </div>

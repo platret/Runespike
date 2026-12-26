@@ -60,7 +60,7 @@ test("Contents and Behavior change what the panel shows and how it acts", async 
 test("More overlays: one switch each, bound to its setting, with warnings that fix themselves", async ({ start }) => {
   const page = await start();
   await nav(page, "Overlay").click();
-  await expect(page.locator(".ov-item")).toHaveCount(12);
+  await expect(page.locator(".ov-item")).toHaveCount(13);
   const sw = (id: string) => row(page, id).locator(".row").first().getByRole("switch");
 
   await act(page, "updateSettings", { hudEnabled: false });

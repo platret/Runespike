@@ -3,8 +3,8 @@ import { tf, t as tx } from "../i18n";
 import "./build-options.css";
 
 /** Compact "?" explaining how the option lists are ranked (Recommended vs Most played). */
-export function OptionsHelp({ top4, note }: { top4?: boolean; note?: string }) {
-  const rate = tx(top4 ? "top-4 rate" : "win rate");
+export function OptionsHelp({ top3, note }: { top3?: boolean; note?: string }) {
+  const rate = tx(top3 ? "top-3 rate" : "win rate");
   return (
     <Tip
       content={

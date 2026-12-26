@@ -1360,6 +1360,7 @@ pub fn run() {
             reset_window,
             league_window_mode,
             get_fullscreen_exclusive,
+            live::get_league_state,
             set_tray_labels,
             diagnostics,
             open_data_dir,

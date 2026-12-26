@@ -7,7 +7,7 @@
 
 use crate::lcu_events::{ChampChange, Feed, InfoChange};
 use crate::{lcu, lcu_ws, recorder, startup, store, AppState};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -51,6 +51,12 @@ pub fn subset_update(app: &AppHandle, ids: Option<Value>) {
     if let Some(change) = with_feed(|f| f.subset(ids)) {
         emit_champ_select(app, change);
     }
+}
+
+/// What League is doing right now, for a window that opens after the last change was announced.
+#[tauri::command]
+pub fn get_league_state() -> Value {
+    with_feed(|f| json!({ "client": f.info(), "champSelect": f.payload() }))
 }
 
 /// Apply a client-info update to the shared feed and emit `client-info` if it changed.

@@ -152,6 +152,11 @@ export interface LcuStatus {
   connected: boolean;
 }
 
+export interface LeagueState {
+  client: unknown;
+  champSelect: unknown;
+}
+
 /** Browser-only stand-in for the League client (dev / UI tests): `window.__NEXIS_LCU__`. */
 interface LcuMock {
   status?: () => LcuStatus | Promise<LcuStatus>;
@@ -163,6 +168,7 @@ interface LcuMock {
   puuid?: (args: { riotId: string }) => string | Promise<string>;
   playerHistory?: (args: { puuid: string; count: number }) => unknown;
   player?: (args: { puuid: string }) => unknown;
+  state?: () => LeagueState;
 }
 const lcuMock = (): LcuMock | undefined => (typeof window !== "undefined" ? (window as { __NEXIS_LCU__?: LcuMock }).__NEXIS_LCU__ : undefined);
 const NEEDS_DESKTOP = "Importing to League needs the desktop app.";
@@ -170,6 +176,11 @@ const NEEDS_DESKTOP = "Importing to League needs the desktop app.";
 export async function lcuStatus(): Promise<LcuStatus> {
   if (isTauri) return tauriInvoke<LcuStatus>("lcu_status");
   return (await lcuMock()?.status?.()) ?? { connected: false };
+}
+
+export async function leagueState(): Promise<LeagueState | null> {
+  if (isTauri) return tauriInvoke<LeagueState>("get_league_state");
+  return lcuMock()?.state?.() ?? null;
 }
 
 export async function lcuMe(): Promise<unknown> {

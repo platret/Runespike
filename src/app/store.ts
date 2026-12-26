@@ -2399,8 +2399,8 @@ async function scoutPlayers(snap: GameSnapshot, gameKey: string) {
 /** Fetch OP.GG profiles for these Riot IDs (game or champ select), 3 at a time, cached ~1 h. */
 async function scoutRiotIds(ids: string[], gameKey: string) {
   if (!state.settings.webStats || state.scout.gameKey === gameKey) return;
-  const region = opggRegionFromPlatform(state.clientInfo?.platformId || state.clientInfo?.region || "");
-  if (!region) return; // need the League client's region first; retried on the next snapshot
+  const region = opggRegionFromPlatform(state.clientInfo?.platformId || state.clientInfo?.region || "") ?? state.settings.myRegion;
+  if (!region && !state.clientInfo) return;
   const players = ids.filter((id) => /#/.test(id)); // skip hidden / streamer-mode names
   set({ scout: { region, gameKey, profiles: Object.fromEntries(players.map((id) => [id, "loading" as const])) } });
   const get = (url: string) => bridge.fetchText(url, `opgg-profile-${region}-${hashString(url)}`, 1);
@@ -2410,7 +2410,7 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
       let found: PlayerProfile | undefined;
       const client = clientPlayer(id);
       try {
-        found = await loadProfile(id, region, get);
+        if (region) found = await loadProfile(id, region, get);
       } catch {
         /* unknown / private account */
       }
@@ -2481,6 +2481,19 @@ async function loadStats() {
  * A champ select update from the League client (`demo`: a demo stage's sample session, which shows
  * the same way but saves nothing, scouts no one and never ends the demo).
  */
+function onClientInfo(info: ClientInfo) {
+  set({ clientInfo: info });
+  rememberMode(modeFromGameMode(info?.gameMode));
+  rememberMe();
+}
+
+async function catchUpWithLeague() {
+  const now = await bridge.leagueState().catch(() => null);
+  if (!now) return;
+  if (now.client && !state.clientInfo) onClientInfo(now.client as ClientInfo);
+  if (now.champSelect && !state.champSelect) onChampSelect(now.champSelect as ChampSelectRaw);
+}
+
 function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
   if (!demo && state.demoStage) {
     // Nothing real going on: keep the demo. A real champ select ends it (its sample state first).
@@ -2683,12 +2696,9 @@ export async function init() {
     set({ live: null, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
     void refreshGameData();
   });
-  await bridge.on<ClientInfo>("client-info", (info) => {
-    set({ clientInfo: info });
-    rememberMode(modeFromGameMode(info?.gameMode));
-    rememberMe();
-  });
+  await bridge.on<ClientInfo>("client-info", onClientInfo);
   await bridge.on<ChampSelectRaw | null>("champ-select", (raw) => onChampSelect(raw));
+  void catchUpWithLeague();
   await bridge.on("augment-scan", onScan);
   await bridge.on<boolean>("shop-open", (open) => set({ shopOpen: !!open }));
   // A scan's result shows on the Live game page (and Augments): it doesn't switch tabs.

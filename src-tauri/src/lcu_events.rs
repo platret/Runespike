@@ -191,7 +191,7 @@ impl Feed {
     }
 
     /// The session as sent to the frontend: with the card offers added when there are any.
-    fn payload(&self) -> Value {
+    pub fn payload(&self) -> Value {
         let mut p = self.session.clone().unwrap_or(Value::Null);
         if let (Some(obj), Some(ids)) = (p.as_object_mut(), &self.subset) {
             obj.insert("subsetChampionIds".into(), ids.clone());

@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { act, emit, expect, liveGame, sampleStage, test } from "./support";
+import { act, emit, expect, liveGame, riftGame, sampleStage, test } from "./support";
 
 async function openBoard(context: BrowserContext): Promise<Page> {
   const board = await context.newPage();
@@ -83,6 +83,9 @@ test("Match window has a page for your match and one for the players", async ({ 
   await expect(enemies.locator(".pc")).toHaveCount(5);
   await expect(enemies.locator(".pc-mastery").nth(3)).toHaveText("28590k");
   await expect(enemies.locator(".pc-live")).toHaveCount(5);
+  await expect(enemies.locator(".pc > header .bd-dim").first()).toHaveText("Level 198");
+  await expect(enemies.locator(".pc-face > i")).toHaveText(["13", "12", "14", "11", "10"]);
+  await expect(enemies.locator(".pc-mains")).toHaveCount(5);
   await expect(enemies.locator(".pf-party")).toHaveText([/Duo · Nautilus/, /Duo · Jinx/]);
   await expect(enemies.locator(".pc").first().locator(".pc-tag").first()).toHaveText("Dies a lot");
   await expect(enemies.locator(".pc-cell").first()).toContainText("20%");
@@ -94,6 +97,33 @@ test("Match window has a page for your match and one for the players", async ({ 
   expect(await noSideScroll(board)).toBe(true);
   await tab(/Players/).click();
   expect(await noSideScroll(board)).toBe(true);
+});
+
+test("Players are looked up when the app starts in the middle of a game, even without a known region", async ({ start, context }) => {
+  await context.addInitScript(() => {
+    const game = (i: number) => ({
+      gameId: 100 + i,
+      gameCreation: Date.now() - (i + 1) * 3_600_000,
+      gameDuration: 1500,
+      gameMode: "CLASSIC",
+      queueId: 420,
+      participants: [{ participantId: 1, championId: 222, stats: { win: i % 2 === 0, kills: 6, deaths: 5, assists: 9 }, timeline: { lane: "BOTTOM", role: "CARRY" } }],
+    });
+    (window as unknown as { __NEXIS_LCU__: unknown }).__NEXIS_LCU__ = {
+      state: () => ({ client: { phase: "InProgress", gameMode: "CLASSIC", queueId: 420, region: null, platformId: null }, champSelect: null }),
+      puuid: () => "00000000-0000-0000-0000-000000000001",
+      playerHistory: () => ({ games: { games: Array.from({ length: 10 }, (_, i) => game(i)) } }),
+      player: () => ({ level: 321, icon: 29, queues: [{ queueType: "RANKED_SOLO_5x5", tier: "GOLD", division: "II", leaguePoints: 40 }], mastery: [{ championId: 222, championLevel: 12, championPoints: 150_000 }, { championId: 99, championLevel: 5, championPoints: 30_000 }] }),
+    };
+  });
+  const page = await start();
+  const board = await openBoard(context);
+  await emit(page, "live-game", riftGame());
+  await board.getByRole("tab", { name: /Players/ }).click();
+  const enemies = team(board, "Enemy team");
+  await expect(enemies.locator(".pc > header .bd-dim")).toHaveText(Array(5).fill("Level 321"));
+  await expect(enemies.locator(".pc-mains .pf-main")).toHaveCount(10);
+  await expect(enemies.locator(".pc-rank b").first()).toHaveText("Gold II");
 });
 
 test("Match window goes back to waiting when the match ends, and hides names for streamers", async ({ start, context }) => {

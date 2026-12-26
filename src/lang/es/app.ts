@@ -1776,6 +1776,7 @@ const words: Words = {
   "Runespike shows the right thing at the right moment.": "Runespike muestra lo adecuado en el momento adecuado.",
   "It tells you each small buy, and changes with your gold and the enemy's items.": "Te dice cada pequeña compra y cambia con tu oro y los objetos del enemigo.",
   "Opens by itself": "Se abre solo",
+  "Mains": "Mains",
 };
 
 export default words;

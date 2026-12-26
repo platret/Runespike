@@ -159,8 +159,7 @@
 }
 .pc-ring small {
   color: var(--muted);
-  font-size: 8.5px;
-  letter-spacing: -0.01em;
+  font-size: 9px;
 }
 .pc-ring.is-bad b {
   color: var(--bad);
@@ -276,9 +275,41 @@
   border-top: 1px solid var(--line);
 }
 .pc .pf-main {
+  grid-auto-flow: column;
+  gap: 3px;
+  align-items: center;
   font-size: 11px;
 }
-@media (max-height: 960px) {
+.pc-mains .pf-mains {
+  gap: 6px;
+}
+.pc > .pc-mains {
+  padding-inline: 8px;
+  font-size: var(--fs-caption);
+}
+.pc-mains + .pc-live {
+  margin-top: 0;
+}
+.pc-face {
+  position: relative;
+  display: flex;
+}
+.pc-face > i {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 18px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: var(--fw-strong);
+  line-height: 16px;
+  text-align: center;
+}
+@media (max-height: 1040px) {
   .pc > header {
     min-height: 44px;
     padding-block: 4px;

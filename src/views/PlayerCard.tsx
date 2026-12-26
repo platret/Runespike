@@ -68,7 +68,14 @@ function ChampionCell({ p, profile }: { p: BoardPlayer; profile?: BoardProfile }
             ))}
           </span>
         )}
-        <Face c={p.champion} size={44} />
+        <span className="pc-face">
+          <Face c={p.champion} size={44} />
+          {p.live && (
+            <i className="tnum" title={tf("Level {n}", { n: p.live.level })}>
+              {p.live.level}
+            </i>
+          )}
+        </span>
         {profile?.mastery && p.champion && (
           <span className="pc-mastery">
             <MasteryLevel {...profile.mastery} champion={p.champion.name} />
@@ -197,7 +204,7 @@ function Body({ p, enemy }: { p: BoardPlayer; enemy: boolean }) {
       </div>
     );
   }
-  if (p.profile === "none") return enemy ? null : <ChampionCell p={p} />;
+  if (p.profile === "none") return enemy && !p.live ? null : <ChampionCell p={p} />;
   return (
     <>
       <div className="pc-top">
@@ -230,10 +237,10 @@ export function PlayerCard({ p, mates, enemy }: { p: BoardPlayer; mates: string[
       </header>
       <Body p={p} enemy={enemy} />
       <Tags p={p} mates={mates} />
-      {!p.live && profile && profile.mains.length > 0 && (
+      {profile && profile.mains.length > 0 && (
         <footer className="pc-mains">
-          <span className="bd-dim">{t("Plays most")}</span>
-          <Mains list={profile.mains} current={p.champion?.id} size={26} />
+          <span className="bd-dim">{t("Mains")}</span>
+          <Mains list={profile.mains} current={p.champion?.id} size={22} />
         </footer>
       )}
       {p.live && <Live live={p.live} />}

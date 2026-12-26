@@ -10,6 +10,7 @@ import { ProfileIcon, useMe } from "./Me";
 import { SectionTabs } from "./SectionTabs";
 import { fadeOver } from "./motion";
 import { Logo, dragWindow } from "./TopBar";
+import { UpdateButton } from "./Update";
 
 const ENTRIES: Array<{ section: Section; tab: Tab; label: string; icon: IconName }> = [
   { section: "play", tab: "home", label: "Play", icon: "play" },
@@ -135,6 +136,7 @@ export function Nav() {
               );
             })}
           </nav>
+          <UpdateButton />
           <MyAccount />
           <Status />
         </>

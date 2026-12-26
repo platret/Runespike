@@ -191,6 +191,7 @@ export function CommandPalette() {
     const act = (id: string, label: string, icon: IconName, keywords: string, run: () => void) =>
       out.push({ id, group: "Actions", label: tx(label), icon, keywords: `${keywords} ${label}`, run: close(run) });
     act("act:refresh", "Refresh stats now", "history", "update data reload", () => void actions.refreshData());
+    act("act:update", "Check for updates", "refresh", "new version install", () => void actions.checkForUpdate());
     act("act:demo", demo ? "Stop the sample game" : "Try a sample game", "play", "demo example preview", () => actions.setDemo(!demo));
     act("act:scan", "Scan screen for augments", "augments", "ocr detect", () => void actions.scan());
     act("act:lastgame", "Last game stats", "history", "post-game summary", actions.openLastGame);

@@ -1777,6 +1777,13 @@ const words: Words = {
   "It tells you each small buy, and changes with your gold and the enemy's items.": "Te dice cada pequeña compra y cambia con tu oro y los objetos del enemigo.",
   "Opens by itself": "Se abre solo",
   "Mains": "Mains",
+  "Up to date · {version}": "Actualizado · {version}",
+  "That didn't work, try again": "No funcionó, reinténtalo",
+  "Checking…": "Buscando…",
+  "Installing…": "Instalando…",
+  "Download": "Descargar",
+  "{version} is ready": "{version} está lista",
+  "{version} is out": "Ya salió la {version}",
 };
 
 export default words;

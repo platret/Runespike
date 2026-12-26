@@ -1483,6 +1483,9 @@ export const actions = {
     set({ history: [] });
     await Promise.all([settings, bridge.saveHistory([])]);
   },
+  async checkForUpdate() {
+    onUpdate(await bridge.checkUpdate());
+  },
   syncAccount(): Promise<boolean> {
     if (!accountSync) {
       set({ syncing: true });

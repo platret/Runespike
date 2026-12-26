@@ -12,7 +12,7 @@ import {
   type ThemePreset,
   type ThemeSettings,
 } from "../app/store";
-import { WINDOW_PRESETS, checkUpdate, getAppInfo, getAutostart, isTauri, openDataDir, openUrl, resetWindow, restartApp, setAutostart, setWindowPreset, type AppInfo, type UpdateStatus, type WindowPreset } from "../bridge";
+import { WINDOW_PRESETS, getAppInfo, getAutostart, isTauri, openDataDir, openUrl, resetWindow, setAutostart, setWindowPreset, type AppInfo, type UpdateStatus, type WindowPreset } from "../bridge";
 import type { Playstyle } from "../engine/types";
 import { LANGUAGES, t, tf, type Lang } from "../i18n";
 import { DemoStages } from "../ui/DemoStages";
@@ -25,6 +25,7 @@ import { useLeagueWindowMode, useWindowPreset } from "../ui/WindowControls";
 import { Empty, Kbd, Segmented, friendlyError } from "../ui/controls";
 import { PLAYSTYLES, displayPatch, gold } from "../ui/format";
 import { Icon } from "../ui/icons";
+import { useUpdate } from "../ui/Update";
 import LICENSE_TEXT from "../../LICENSE?raw";
 import { DetectionTest, DiagnosticsSection, GamePreviewToggle } from "./Diagnostics";
 import { hudOf } from "./hudSettings";
@@ -89,17 +90,8 @@ const UPDATE_TEXT: Record<UpdateStatus["stage"], string> = {
 
 function UpdatesGroup() {
   const autoUpdate = useApp((st) => st.settings.autoUpdate);
-  const known = useApp((st) => st.update);
-  const [checked, setChecked] = useState<UpdateStatus | null>(null);
   const version = useAppInfo()?.version ?? BUILD.version;
-  const status = known?.stage === "idle" ? (checked ?? known) : known;
-  const stage = status?.stage ?? "idle";
-  const button =
-    stage === "ready"
-      ? { label: "Restart now", run: () => void restartApp() }
-      : stage === "manual"
-        ? { label: "Download", run: () => void openUrl(`${REPO_URL}/releases/latest`) }
-        : { label: "Check for updates", run: () => void checkUpdate().then(setChecked) };
+  const next = useUpdate();
   return (
     <Group title="Updates">
       <ToggleRow
@@ -110,10 +102,10 @@ function UpdatesGroup() {
       />
       <ActionRow
         title={tf("Version {version}", { version })}
-        hint={tf(UPDATE_TEXT[stage], { version: status?.version ?? "" })}
-        label={button.label}
-        onClick={button.run}
-        disabled={stage === "checking" || stage === "downloading"}
+        hint={tf(UPDATE_TEXT[next.stage], { version: next.version })}
+        label={next.label}
+        onClick={next.run}
+        disabled={next.busy}
       />
     </Group>
   );

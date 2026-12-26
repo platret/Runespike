@@ -81,7 +81,8 @@ export function laneAnswers(o: { matchups: OpggMatchup[]; data: StaticData; take
       return champion && !gone.has(champion.id) && m.games >= MIN_LANE_GAMES && m.winRate < 0.5 ? [{ champion, winRate: 1 - m.winRate, games: m.games }] : [];
     })
     .sort((a, b) => trusted(b) - trusted(a))
-    .slice(0, o.count);
+    .slice(0, o.count)
+    .sort((a, b) => b.winRate - a.winRate);
 }
 
 export interface CounterPicksInput {

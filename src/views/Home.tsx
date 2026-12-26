@@ -18,6 +18,7 @@ import { CheckRow, QuickToggles, useWindowCheck, type Check } from "../ui/QuickS
 import { toast } from "../ui/Toasts";
 import { clock, displayPatch, pct, relativeDate } from "../ui/format";
 import { Icon } from "../ui/icons";
+import { RowsSkeleton } from "../ui/PageSkeleton";
 import { keyLabel } from "../ui/keyLabel";
 import { HomeProfile } from "./HomeProfile";
 import { ItemSlots, champName, gamesWord, modeLabel, ratioText } from "./profileParts";
@@ -283,6 +284,7 @@ function MatchRow({ m, data }: { m: MatchRecord; data: StaticData }) {
 }
 
 function Matches({ data, history }: { data: StaticData; history: MatchRecord[] }) {
+  const syncing = useApp((s) => s.syncing);
   return (
     <section className="section" aria-labelledby="play-matches">
       <header className="section-head">
@@ -301,6 +303,8 @@ function Matches({ data, history }: { data: StaticData; history: MatchRecord[] }
             <MatchRow key={m.id} m={m} data={data} />
           ))}
         </ul>
+      ) : syncing ? (
+        <RowsSkeleton rows={6} />
       ) : (
         <p className="panel home-empty">{t("Open the League client and your recent games load by themselves.")}</p>
       )}

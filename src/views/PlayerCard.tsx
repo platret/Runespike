@@ -198,9 +198,23 @@ function Body({ p, enemy }: { p: BoardPlayer; enemy: boolean }) {
   if (p.answers && p.champion) return <Answers answers={p.answers} foe={p.champion.name} />;
   if (p.profile === "loading") {
     return (
-      <div className="pc-wait" role="img" aria-label={t("Looking up player…")}>
-        <Skeleton w="60%" h={12} />
-        <Skeleton w="80%" h={12} />
+      <div role="img" aria-label={t("Looking up player…")}>
+        <div className="pc-top">
+          <ChampionCell p={p} />
+          <div className="pc-rank pc-wait">
+            <Skeleton w={36} h={32} />
+            <Skeleton w={54} h={11} />
+            <Skeleton w={72} h={10} />
+          </div>
+        </div>
+        <div className="pc-rings">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="pc-cell pc-wait">
+              <Skeleton w={48} h={48} round />
+              <Skeleton w={44} h={10} />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

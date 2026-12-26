@@ -6,8 +6,8 @@ import { actions, effectiveMode, getState, hasAugments, liveTabAvailable, tabIsR
 import * as bridge from "./bridge";
 import { CommandPalette } from "./ui/CommandPalette";
 import { OfflineNote } from "./ui/OfflineNote";
+import { PageSkeleton } from "./ui/PageSkeleton";
 import { Shortcuts } from "./ui/Shortcuts";
-import { Spinner } from "./ui/controls";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Icon } from "./ui/icons";
 import { ChampionsTabs, Nav } from "./ui/Nav";
@@ -72,13 +72,7 @@ function usePreloadViews(ready: boolean) {
 function GuideView() {
   if (!Guide) return <div className="view dim">{t("The guide isn't available in this build.")}</div>;
   return (
-    <Suspense
-      fallback={
-        <div className="view">
-          <Spinner />
-        </div>
-      }
-    >
+    <Suspense fallback={<PageSkeleton />}>
       <Guide />
     </Suspense>
   );
@@ -114,9 +108,8 @@ function View({ tab, d }: { tab: Tab; d: Derived }) {
 function Loading() {
   const msg = useApp((s) => s.loadingMsg);
   return (
-    <div className="center-state">
-      <Spinner size={28} />
-      <p className="center-msg">{te(msg)}</p>
+    <div className="content">
+      <PageSkeleton label={te(msg)} />
     </div>
   );
 }
@@ -295,7 +288,7 @@ export default function App() {
             <ChampionsTabs augments={hasAugments(champMode)} />
             <main className="content" key={tab} ref={main} tabIndex={-1}>
               <ErrorBoundary label={tab} retryOn={derived.game}>
-                <Suspense fallback={null}>
+                <Suspense fallback={<PageSkeleton />}>
                   <View tab={tab} d={derived} />
                 </Suspense>
               </ErrorBoundary>

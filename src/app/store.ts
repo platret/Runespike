@@ -578,6 +578,7 @@ export interface State {
   timeline: TimelineSample[];
   history: MatchRecord[];
   account: Account | null;
+  syncing: boolean;
   stats: StatsDataset | null;
   statsStatus: "none" | "loading" | "ok" | "error";
   web: WebStatsState;
@@ -676,6 +677,7 @@ let state: State = {
   web: { champions: {}, global: null, globalAvgWr: 0.5, status: "idle", version: 0 },
   clientInfo: null,
   account: null,
+  syncing: false,
   scout: { profiles: {} },
   fullscreenExclusive: false,
   update: null,
@@ -1482,7 +1484,13 @@ export const actions = {
     await Promise.all([settings, bridge.saveHistory([])]);
   },
   syncAccount(): Promise<boolean> {
-    accountSync ??= runAccountSync().finally(() => (accountSync = undefined));
+    if (!accountSync) {
+      set({ syncing: true });
+      accountSync = runAccountSync().finally(() => {
+        accountSync = undefined;
+        set({ syncing: false });
+      });
+    }
     return accountSync;
   },
   /**

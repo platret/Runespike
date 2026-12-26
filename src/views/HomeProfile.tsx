@@ -9,6 +9,7 @@ import { ProfileIcon, RankCrest, useMe } from "../ui/Me";
 import { toast } from "../ui/Toasts";
 import { pct, relativeDate } from "../ui/format";
 import { Icon } from "../ui/icons";
+import { Skeleton } from "../ui/controls";
 import { copyOpggLink } from "../ui/opggLink";
 import { ratioText, resultWord, wl } from "./profileParts";
 
@@ -69,6 +70,7 @@ function Refresh() {
 export function HomeProfile({ champion, games }: { champion: string; games: MatchRecord[] }) {
   const me = useMe();
   const opgg = useApp((s) => myOpggLink(s.settings));
+  const syncing = useApp((s) => s.syncing);
   const account = me?.account;
   const rank = (queue: string) => account?.ranks.find((r) => r.queue === queue);
   const recent = games.slice(0, RECENT);
@@ -90,6 +92,11 @@ export function HomeProfile({ champion, games }: { champion: string; games: Matc
                 </h1>
                 <p>{[me.region, account ? tf("Updated {t}", { t: relativeDate(new Date(account.at).toISOString()) }) : t("Open the League client to load your rank")].filter(Boolean).join(" · ")}</p>
               </>
+            ) : syncing ? (
+              <span className="skel-lines" role="status" aria-label={t("Loading")}>
+                <Skeleton w={240} h={28} />
+                <Skeleton w={160} h={12} />
+              </span>
             ) : (
               <>
                 <h1>{t("Ready when you are")}</h1>

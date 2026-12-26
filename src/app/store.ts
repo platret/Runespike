@@ -4,7 +4,8 @@
 import { LANGUAGES, type Lang } from "../i18n";
 import { createContext, createElement, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { leadWithPick } from "../engine/leadWithPick";
-import { settlePicks, type SettledPicks } from "../engine/picks";
+import { withSteps } from "../engine/buySteps";
+import { settlePicks, type PickInput, type SettledPicks } from "../engine/picks";
 import type { PickAdvice } from "../engine/pickTypes";
 import * as bridge from "../bridge";
 import { AUGMENTS, findAugment, rankAugments, registerArenaAugments, registerAugments, setAugmentPool, type AugmentScore, type GlobalAugmentStat } from "../engine/augments";
@@ -1040,9 +1041,9 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
   const useHexGlobal = settings.webStats && gameMode !== "arena" && (pickedSource === "auto" || source?.active === "hexmayhem");
 
   const settledPicks = useRef<SettledPicks | undefined>(undefined);
-  const picks = useMemo(() => {
+  const settled = useMemo(() => {
     if (!data || !game || gameMode !== "sr" || game.loading || game.ended) return undefined;
-    settledPicks.current = settlePicks(settledPicks.current, {
+    const input: PickInput = {
       data,
       me: game.me,
       champion,
@@ -1054,8 +1055,9 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
       style: variantIsDefault ? undefined : variant,
       choice: followed,
       meUnknown: game.meUnknown,
-    });
-    return settledPicks.current.advice;
+    };
+    settledPicks.current = settlePicks(settledPicks.current, input);
+    return { input, picks: settledPicks.current };
   }, [data, champion, game, gameMode, lastPosition, championStats, variant, variantIsDefault, followed]);
 
   const basePlan = useMemo(() => {
@@ -1084,6 +1086,8 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
     // a poll where only the clock moved doesn't rebuild the plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, champion, game?.me, game?.gold, game?.source, threat, settings.playstyle, settings.startGold, championStats, statsSource, sourceHistory, variant, variantIsDefault, gameMode, followed, myAugments]);
+  const starter = basePlan?.starterSource === "stats" ? basePlan.starter : undefined;
+  const picks = useMemo(() => settled && withSteps(settled.input, settled.picks, starter), [settled, starter]);
   const plan = useMemo(() => (basePlan && data && (live || demo) ? leadWithPick(basePlan, picks, data, game?.gold ?? 0) : basePlan), [basePlan, picks, data, live, demo, game?.gold]);
 
   // Build-change intel: announce when the enemy team's items change your situational recommendations.

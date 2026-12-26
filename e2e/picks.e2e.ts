@@ -25,6 +25,36 @@ test("a Rift game shows three items to buy with score, price and reason, and mor
   await expect(picks.first()).toContainText("Buy it now");
 });
 
+test("the steps go from the starting items to the first part, the finished item and on, and follow your gold", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = riftGame();
+  const me = game.allPlayers.find((p) => p.riotId === game.activePlayer.riotId)!;
+  const steps = buyNext(page).getByRole("list", { name: "Step by step" }).getByRole("listitem");
+  const shop = async (gold: number, time: number, items: typeof me.items) => {
+    game.activePlayer.currentGold = gold;
+    game.gameData.gameTime = time;
+    me.items = items;
+    await emit(page, "live-game", game);
+    await expect(buyNext(page)).toContainText(`You have ${gold.toLocaleString("en-US")} gold`);
+  };
+  await shop(500, 5, []);
+  await expect(steps.first()).toContainText(/Doran's|Boots|Tear|Potion/);
+  await expect(steps.first()).toContainText("Buy now");
+  await expect(hud.locator(".nl-hud .nl-steps li")).toHaveCount(4);
+
+  await shop(0, 300, []);
+  await expect(steps.first()).toContainText("more gold");
+  await expect(buyNext(page).getByText("Buy now")).toHaveCount(0);
+  const part = await steps.first().locator("strong").innerText();
+  await expect(hud.locator(".nl-hud .nl-pick").first()).toContainText(`more for ${part}`);
+
+  await shop(1300, 320, []);
+  await expect(steps.first()).toContainText("Buy now");
+  await shop(5000, 340, []);
+  await expect(steps.first().locator("strong")).toHaveText(await names(page).first().innerText());
+});
+
 test("the overlay shows the same three items, and the full view only while the key is held", async ({ start, context }) => {
   const page = await start();
   const hud = await openHud(context);

@@ -252,11 +252,18 @@ function samplePicks(get: (name: string, cost?: number) => SampleItem, champ: (n
       health,
     };
   };
+  const step = (name: string, price: number, kind: "part" | "item", now = false, missing?: number) => ({ ...item(name, price), price, kind, now, ...(missing ? { missing } : {}) });
   const apReason = "77% AP, Syndra is 7/1";
   const fedReason = "Helps against Syndra, 7/1";
   return {
     status: "ok",
     baseline: "bundled",
+    steps: [
+      step("Guinsoo's Rageblade", 1425, "item", true),
+      step("Hearthbound Axe", 1200, "part", false, 975),
+      step("Terminus", 1800, "item"),
+      step("Wit's End", 2800, "item"),
+    ],
     top: [
       pick("Guinsoo's Rageblade", 3000, 78, "core", ["Core item 2 on Vayne"], { remaining: 1425, affordable: true }),
       pick("Terminus", 3000, 69, "core", ["Core item 3 on Vayne"], { remaining: 2300, affordable: false, now: ["Hearthbound Axe", 1200] }),

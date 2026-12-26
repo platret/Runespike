@@ -239,7 +239,7 @@ const LANE: Record<string, string> = {
 };
 
 export function riftGame() {
-  const game = liveGame() as ReturnType<typeof liveGame> & { activePlayer: { currentGold: number }; allPlayers: Array<{ championName: string; position?: string }> };
+  const game = liveGame() as ReturnType<typeof liveGame> & { activePlayer: { currentGold: number; riotId: string }; allPlayers: Array<{ championName: string; riotId: string; position?: string; items: unknown[] }> };
   game.gameData.gameMode = "CLASSIC";
   for (const p of game.allPlayers) p.position = LANE[p.championName];
   return game;

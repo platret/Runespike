@@ -36,6 +36,8 @@ const words: Words = {
   "items seen": "itens vistos",
   "none yet": "nenhum ainda",
   "Buy {item}": "Compre {item}",
+  "{gold} more for {item}": "Faltam {gold} para {item}",
+  "Step by step": "Passo a passo",
   "est. {armor} armor / {mr} MR": "est. {armor} armadura / {mr} RM",
   "Put it back": "Devolver",
   "Drag to move. Pull the corner to resize.": "Arraste para mover. Puxe o canto para mudar o tamanho.",

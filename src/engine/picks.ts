@@ -4,6 +4,7 @@ import type { ItemStat, ItemTraits } from "./itemTraits";
 import type { ItemPick, PickAdvice, PickKind, Role } from "./pickTypes";
 import { baselineFor, roleOf, type Baseline, type ChosenBuild } from "./riftBaseline";
 import { itemRates } from "./itemRates";
+import { bestPart } from "./parts";
 import { clamp } from "./text";
 import type { Archetype, Champion, ChampionStats, Item, PlayerState, StaticData } from "./types";
 
@@ -127,21 +128,6 @@ function contains(data: StaticData, it: Item, part: number): boolean {
   return it.from.some((id) => id === part || (data.items.has(id) && contains(data, data.items.get(id)!, part)));
 }
 
-function nextPart(data: StaticData, it: Item, inventory: number[], gold: number): Item | undefined {
-  const pool = [...inventory];
-  const missing: Array<{ part: Item; left: number }> = [];
-  const walk = (id: number) => {
-    const held = pool.indexOf(id);
-    if (held >= 0) return void pool.splice(held, 1);
-    const part = data.items.get(id);
-    if (!part) return;
-    missing.push({ part, left: part.cost - investedGold(data, part, pool) });
-    part.from.forEach(walk);
-  };
-  it.from.forEach(walk);
-  return missing.filter((m) => m.left <= gold).sort((a, b) => b.left - a.left || a.part.id - b.part.id)[0]?.part;
-}
-
 interface Scored {
   item: Item;
   need: number;
@@ -244,7 +230,7 @@ function score(ctx: Context, item: Item, kind: PickKind, worth: number): Scored 
   const leading = counters[0] && points(counters[0].value) >= (coreIndex === 0 ? 14 : 8);
   const counterText = counters.flatMap((c) => [read.needs[c.need].why, read.needs[c.need].seen ?? ""]);
   const reasons = [...new Set(leading ? [...counterText, usual, critNote] : [usual, ...counterText, critNote])].filter(Boolean).slice(0, 3);
-  const part = remaining > input.gold ? nextPart(input.data, item, ctx.inventory, input.gold) : undefined;
+  const part = remaining > input.gold ? bestPart(input.data, item, ctx.inventory, input.gold) : undefined;
   return {
     item,
     need,
@@ -358,6 +344,8 @@ export interface SettledPicks {
   game: string;
   time: number;
   owned: string;
+  wounds: number;
+  start: Item[];
   bootsSeen: boolean;
   order: number[];
   advice: PickAdvice;
@@ -375,7 +363,7 @@ export function settlePicks(previous: SettledPicks | undefined, input: PickInput
   const champion = input.champion ?? input.me.champion;
   const time = input.gameTime ?? 0;
   const game = [champion?.id, ...input.enemies.map((e) => e.champion?.id ?? e.championName).sort()].join("|");
-  if (!champion || input.meUnknown) return { game, time, owned: "", bootsSeen: false, order: [], advice: UNKNOWN };
+  if (!champion || input.meUnknown) return { game, time, owned: "", wounds: 0, start: [], bootsSeen: false, order: [], advice: UNKNOWN };
   const ctx = contextFor(input, champion);
   const owned = ctx.finished
     .map((it) => it.id)
@@ -387,6 +375,8 @@ export function settlePicks(previous: SettledPicks | undefined, input: PickInput
     game,
     time,
     owned,
+    wounds: ctx.read.needs.wounds.value,
+    start: ctx.baseline.start,
     bootsSeen,
     order: top.map((s) => s.item.id),
     advice: { status, top: top.map((s) => s.pick), more: more.map((s) => s.pick), team: ctx.read.team, baseline: ctx.baseline.source },

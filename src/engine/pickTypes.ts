@@ -24,6 +24,13 @@ export interface ItemPick extends PickItem {
   games?: number;
 }
 
+export interface BuyStep extends PickItem {
+  price: number;
+  kind: "start" | "part" | "item";
+  now: boolean;
+  missing?: number;
+}
+
 export type FedLevel = "behind" | "even" | "ahead" | "fed";
 
 export interface EnemyLine {
@@ -59,4 +66,5 @@ export interface PickAdvice {
   more: ItemPick[];
   team: TeamRead;
   baseline: BaselineSource;
+  steps?: BuyStep[];
 }

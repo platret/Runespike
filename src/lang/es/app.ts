@@ -857,6 +857,7 @@ const words: Words = {
   "Kills, deaths, assists": "Asesinatos, muertes, asistencias",
   "Buy it now": "Cómpralo ya",
   "Save {gold} more gold": "Ahorra {gold} de oro más",
+  "{gold} more gold": "faltan {gold}",
   "Fits this game {n} out of 100": "Va con esta partida: {n} de 100",
   "Score {n}": "Nota {n}",
   "{gold} to finish": "Faltan {gold}",

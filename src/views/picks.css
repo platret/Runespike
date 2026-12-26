@@ -428,3 +428,44 @@
     height: 1.3em;
   }
 }
+.nl-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0.35em;
+  height: calc(1.7em + 4px);
+  margin: 0;
+  padding: 2px;
+  overflow: hidden;
+  font-size: max(11px, 0.87em);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+.nl-steps li {
+  display: inline-flex;
+  align-items: center;
+  height: 1.7em;
+  gap: 0.3em;
+}
+.nl-steps li + li::before {
+  content: "";
+  width: 0.32em;
+  height: 0.32em;
+  margin-right: 0.15em;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  transform: rotate(45deg);
+}
+.nl-steps .nl-icon {
+  width: 1.7em;
+  height: 1.7em;
+  border-radius: 0.2em;
+}
+.nl-steps .is-now {
+  color: var(--gold);
+  font-weight: 600;
+}
+.nl-steps .is-now .nl-icon {
+  box-shadow: 0 0 0 1.5px var(--gold);
+}

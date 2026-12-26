@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import type { EnemyLine, FedLevel, ItemPick, PickAdvice, PickItem } from "../engine/pickTypes";
+import { Fragment, type CSSProperties } from "react";
+import type { BuyStep, EnemyLine, FedLevel, ItemPick, PickAdvice, PickItem } from "../engine/pickTypes";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
 import type { BigFit } from "./layoutMath";
@@ -11,6 +11,7 @@ const FED_WORD: Record<FedLevel, string | null> = { fed: "Fed", ahead: "Ahead", 
 const MAX_REASONS = 3;
 const MAX_MORE = 3;
 const MAX_ITEMS = 6;
+const SMALL_STEPS = 4;
 
 const gold = (n: number) => Math.round(n).toLocaleString("en-US");
 const share = (n: number) => `${Math.round(n * 100)}%`;
@@ -58,18 +59,21 @@ export function PicksPanel({ picks, build, compact = false }: { picks: PickAdvic
     <div className="nl-picks nl-picks-small">
       {build && <BuildLine build={build} />}
       {picks.top.map((p, i) => (
-        <div key={p.id} className="nl-pick">
-          <Icon src={p.icon} name={p.name} />
-          <div className="nl-pick-body">
-            <div className="nl-pick-title">
-              <span className="nl-pick-name">{p.name}</span>
-              <Better pick={p} />
-              <Rate pick={p} />
-              <Price pick={p} />
+        <Fragment key={p.id}>
+          <div className="nl-pick">
+            <Icon src={p.icon} name={p.name} />
+            <div className="nl-pick-body">
+              <div className="nl-pick-title">
+                <span className="nl-pick-name">{p.name}</span>
+                <Better pick={p} />
+                <Rate pick={p} />
+                <Price pick={p} />
+              </div>
+              {i === 0 && <Now pick={p} step={picks.steps?.[0]} />}
             </div>
-            {i === 0 && (!p.affordable && p.buyNow ? <div className="nl-pick-line"><Component item={p.buyNow} /></div> : <div className="nl-pick-why">{te(p.reason)}</div>)}
           </div>
-        </div>
+          {i === 0 && picks.steps && <Steps list={picks.steps.slice(0, SMALL_STEPS)} />}
+        </Fragment>
       ))}
       {picks.more.length > 0 && (
         <div className="nl-alts">
@@ -86,6 +90,23 @@ export function PicksPanel({ picks, build, compact = false }: { picks: PickAdvic
   );
 }
 
+function Now({ pick, step }: { pick: ItemPick; step?: BuyStep }) {
+  if (!pick.affordable && pick.buyNow) return <div className="nl-pick-line"><Component item={pick.buyNow} /></div>;
+  if (step?.missing) return <div className="nl-pick-line">{tf("{gold} more for {item}", { gold: gold(step.missing), item: step.name })}</div>;
+  return <div className="nl-pick-why">{te(pick.reason)}</div>;
+}
+
+const Steps = ({ list }: { list: BuyStep[] }) => (
+  <ol className="nl-steps" aria-label={t("Step by step")}>
+    {list.map((s, i) => (
+      <li key={i} className={s.now ? "is-now" : ""}>
+        <Icon src={s.icon} name={s.name} />
+        {gold(s.price)}
+      </li>
+    ))}
+  </ol>
+);
+
 export function BigPicks({ picks, build, fit, opacity }: { picks: PickAdvice; build?: HudBuild; fit: BigFit; opacity: number }) {
   const { apShare, enemies } = picks.team;
   const style = { [fit.side]: fit.sideGap, [fit.edge]: fit.edgeGap, width: fit.width, fontSize: fit.font, "--hud-a": String(opacity) } as CSSProperties;
@@ -94,6 +115,7 @@ export function BigPicks({ picks, build, fit, opacity }: { picks: PickAdvice; bu
       {build && <BuildLine build={build} rate />}
       {picks.status === "full" ? <Complete /> : (
         <div className="nl-picks">
+          {picks.steps && <Steps list={picks.steps} />}
           {picks.top.map((p) => (
             <BigPick key={p.id} pick={p} />
           ))}

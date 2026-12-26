@@ -11,6 +11,7 @@ export interface Baseline {
   core: Item[];
   flex: Item[];
   boots: Item[];
+  start: Item[];
   complete?: boolean;
   popular?: Map<number, number>;
 }
@@ -104,7 +105,7 @@ const unique = (items: Item[]) => items.filter((it, i) => items.findIndex((x) =>
 export function baselineFor(data: StaticData, champion: Champion, role: Role, ownedIds: number[], stats?: ChampionStats, { style, choice }: ChosenBuild = {}): Baseline {
   const owned = new Set(ownedIds.map((id) => data.items.get(id)?.name ?? ""));
   const { build, source } = bundled(champion, role, owned, style);
-  const own: Baseline = { source, label: build.label, core: resolve(data, build.core), flex: resolve(data, build.flex), boots: resolve(data, build.boots) };
+  const own: Baseline = { source, label: build.label, core: resolve(data, build.core), flex: resolve(data, build.flex), boots: resolve(data, build.boots), start: resolve(data, build.start) };
   const finished = stats?.source === "opgg" && !style ? playedCores(data, stats) : [];
   if (!stats || !finished.length) return own;
   const matches = (items: Item[]) => items.filter((it) => owned.has(it.name)).length;
@@ -132,6 +133,7 @@ export function baselineFor(data: StaticData, champion: Champion, role: Role, ow
     core,
     flex: complete ? listed : unique(source === "template" ? [...played, ...known] : [...known, ...played]).filter((it) => !coreIds.has(it.id)).slice(0, 12),
     boots: unique([...boots, ...own.boots]).slice(0, 3),
+    start: own.start,
     complete,
     popular: popularity(stats, done, ownedIds),
   };

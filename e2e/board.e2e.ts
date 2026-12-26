@@ -40,7 +40,8 @@ test("Match window waits, then shows both teams and the best picks in champ sele
 
   await act(page, "demoHover", "Vayne");
   await act(page, "demoLockIn");
-  await expect(picks.locator(".bd-lane")).toContainText("Vayne wins 49.7% against Jinx");
+  await expect(board.locator(".bd-lane")).toContainText("Vayne wins 49.7% against Jinx");
+  await expect(picks).toHaveCount(0);
   expect(await noSideScroll(board)).toBe(true);
 });
 
@@ -275,10 +276,13 @@ test("Arena: your two teammates, no empty bar, items to buy without win rates", 
   const page = await start();
   const board = await openBoard(context);
   await emit(page, "client-info", client("CHERRY", 30));
-  await emit(page, "champ-select", { ...champSelect, myTeam: [{ cellId: 0, championId: 103 }, { cellId: 1, championId: 222 }, { cellId: 2, championId: 89 }], benchChampions: [], benchEnabled: false });
+  const picking = (mine: number) => emit(page, "champ-select", { ...champSelect, myTeam: [{ cellId: 0, championId: mine }, { cellId: 1, championId: 222 }, { cellId: 2, championId: 89 }], benchChampions: [], benchEnabled: false });
+  await picking(0);
   const best = board.getByRole("region", { name: "Best picks" });
   await expect(best).toContainText("The strongest champions in Arena this patch.");
   await expect(best.locator("ol").first().locator(".bd-pick")).toHaveCount(8);
+  await picking(103);
+  await expect(best).toHaveCount(0);
   await emit(page, "champ-select", null);
 
   await emit(page, "live-game", arenaGame());

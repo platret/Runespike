@@ -26,13 +26,39 @@ test("with two monitors a game leaves the main window alone", async ({ start, co
   await expect(page.locator(".live-game")).toHaveCount(0);
 });
 
-test("the main window goes back to Home when champ select turns into a game", async ({ start, context }) => {
+test("champ select leaves the main window alone too, and is one click away", async ({ start, context }) => {
   await secondScreen(context);
   const page = await start();
+  const tab = () => storeValue<string>(page, "(s) => s.tab");
   await emit(page, "champ-select", champSelect);
-  await expect.poll(() => storeValue<string>(page, "(s) => s.tab")).toBe("live");
+  const picking = page.getByRole("button", { name: /Champ select/ });
+  await expect(picking).toBeVisible();
+  expect(await tab()).toBe("home");
+  await act(page, "setExploreChampion", "Jinx");
+  await nav(page, "Champions").click();
+  await expect(heading(page)).toHaveText("Jinx");
+  await picking.click();
+  await expect(page.getByRole("heading", { name: "Champ select" })).toBeVisible();
   await emit(page, "live-game", riftGame());
-  await expect.poll(() => storeValue<string>(page, "(s) => s.tab")).toBe("home");
+  await nav(page, "Play").click();
+  await expect.poll(tab).toBe("home");
+});
+
+test("after locking in, the game window shows what to buy right under your team", async ({ start, context }) => {
+  await secondScreen(context);
+  const page = await start({ settings: { leagueImport: { runes: true, itemSets: true, auto: false } } });
+  const board = await context.newPage();
+  await board.goto("/?view=board");
+  await emit(page, "champ-select", champSelect);
+  const build = board.locator(".bd-builds");
+  await expect(build).toContainText("Boots");
+  await expect(build.getByRole("button", { name: "Import runes and items" })).toBeVisible();
+  const order = await board.locator(".bd-teams > *").evaluateAll((all) => all.map((el) => el.className));
+  expect(order.findIndex((c) => c.includes("bd-builds"))).toBe(1);
+  await expect(board.getByRole("heading", { name: /^Best .* picks$/ })).toHaveCount(0);
+  await build.getByRole("button", { name: "Import runes and items" }).click();
+  await expect(build.getByRole("button", { name: "Couldn't import to League" })).toBeVisible();
+  await expect(build.getByRole("button", { name: "Import runes and items" })).toBeVisible();
 });
 
 test("another champion can be looked up during a game without touching the game", async ({ start, context }) => {

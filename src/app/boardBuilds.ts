@@ -27,7 +27,7 @@ function kitOf(d: Source, data: StaticData, list: Source["builds"]): BoardKit | 
   };
 }
 
-export function boardBuilds(d: Source, data: StaticData, settings: Pick<Settings, "hotkeyBuildPrev" | "hotkeyBuildNext">): BoardBuilds | undefined {
+export function boardBuilds(d: Source, data: StaticData, settings: Pick<Settings, "hotkeyBuildPrev" | "hotkeyBuildNext" | "leagueImport">): BoardBuilds | undefined {
   const list = d.gameMode === "arena" ? [] : d.builds;
   if (!d.champion || (!list.length && !(d.plan && d.championStats))) return undefined;
   const { id, name, icon } = d.champion;
@@ -42,6 +42,7 @@ export function boardBuilds(d: Source, data: StaticData, settings: Pick<Settings
     ...(d.laner ? { laner: d.laner.name } : {}),
     matchup: d.matchup,
     keys: [settings.hotkeyBuildPrev, settings.hotkeyBuildNext],
+    canImport: settings.leagueImport.itemSets || (settings.leagueImport.runes && d.gameMode !== "arena"),
     ...(kit ? { kit } : {}),
   };
 }

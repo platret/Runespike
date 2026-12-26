@@ -112,7 +112,7 @@ fn turn_on_controls(path: &PathBuf) -> bool {
     let Some(next) = with_controls(&cfg) else { return false };
     let done = store::write_atomic(path, next.as_bytes(), || {}).is_ok();
     if done {
-        crate::diag::info("league", "replay controls turned on in game.cfg".to_string());
+        crate::diag::info("league", "replay controls turned on in game.cfg");
     }
     done
 }

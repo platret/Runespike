@@ -60,7 +60,7 @@
         "minHeight": 480,
         "decorations": false,
         "shadow": false,
-        "skipTaskbar": true,
+        "skipTaskbar": false,
         "resizable": true,
         "maximizable": false,
         "focus": false,

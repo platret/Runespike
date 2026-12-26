@@ -342,8 +342,9 @@ export function AbilityBarRows() {
 
 export function ChampSelectRow() {
   const full = useApp((s) => s.settings.champSelectFull);
+  const elsewhere = useApp((s) => s.secondScreen && s.settings.matchWindow);
   return (
-    <Row title="Opens as" hint={full ? "This window, with the full pick helper." : "A slim bar over the client with your best picks."}>
+    <Row title="Opens as" hint={elsewhere ? "Your match window opens on the second monitor instead." : full ? "This window, with the full pick helper." : "A slim bar over the client with your best picks."}>
       <Segmented<"compact" | "full">
         label={t("Opens as")}
         value={full ? "full" : "compact"}

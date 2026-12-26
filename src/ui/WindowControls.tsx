@@ -4,7 +4,7 @@
 
 import { t as tx } from "../i18n";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { actions, useApp } from "../app/store";
+import { actions, gameHasOwnWindow, useApp } from "../app/store";
 import {
   WINDOW_PRESETS,
   currentPreset,
@@ -81,7 +81,7 @@ function PresetButtons({ active }: { active: WindowPreset | null }) {
 export function WindowMenu() {
   const [open, setOpen] = useState(false);
   const locked = useApp((s) => s.settings.windowLocked);
-  const pickBar = useApp((s) => !!s.champSelect && s.settings.autoShowChampSelect && !s.settings.champSelectFull);
+  const pickBar = useApp((s) => !!s.champSelect && s.settings.autoShowChampSelect && !s.settings.champSelectFull && !gameHasOwnWindow(s));
   const active = useWindowPreset();
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);

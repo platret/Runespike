@@ -22,7 +22,7 @@ import { appendIntel, buildChanges, diffSnapshots, type IntelEvent } from "../en
 import { scoreboardPower, type TeamPower } from "../engine/power";
 import { dismissToast, toast } from "../ui/Toasts";
 import { t, tf } from "../i18n";
-import { PICK_BUILD_EVENT } from "../views/boardView";
+import { IMPORT_BUILD_EVENT, IMPORTED_EVENT, PICK_BUILD_EVENT } from "../views/boardView";
 import { HUD_DEFAULTS, LAYOUT_DEFAULTS, SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings } from "../views/hudSettings";
 import { parseTierList, tierListPatch, tierListUrl, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
 import { recordTierSnapshot } from "./tierHistory";
@@ -1520,8 +1520,14 @@ export const actions = {
     setDemoPick({});
   },
   setExploreChampion(id: string) {
+    if (looksUp(state)) {
+      if (id) rememberPick(id);
+      return set({ lookup: { champion: id, role: "" } });
+    }
+    actions.previewPick(id);
+  },
+  previewPick(id: string) {
     if (id) rememberPick(id);
-    if (state.live) return set({ lookup: { champion: id, role: "" } });
     set((s) => ({ explore: { ...s.explore, champion: id, source: "manual" }, myAugments: [], offered: [] }));
   },
   setLookup(champion: string, role: string) {
@@ -1753,6 +1759,7 @@ async function runLeagueImport(input: LeagueImportInput | undefined, auto: boole
   const parts = [result.runes, result.itemSet].filter((p) => p.status !== "skipped");
   const failed = parts.filter((p) => p.status === "error");
   result.ok = parts.length > 0 && failed.length === 0;
+  void bridge.broadcast(IMPORTED_EVENT, result.ok);
   const done = parts.filter((p) => p.status === "ok").map((p) => p.message);
   if (!parts.length) {
     if (!auto) toast("Nothing to import", "warn", { id: "league-import", detail: [result.runes, result.itemSet].map((p) => p.message).join(" · ") });
@@ -2615,14 +2622,14 @@ function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
   }
   // Champ select opens the Live game page (not from Settings or Overlays, mid-change). When nothing is on any
   // more (a dodge), App leaves that page for Home; a game starting keeps it.
-  if (fresh && !keepsTab(state.tab)) set({ tab: "live" });
+  if (fresh && !keepsTab(state.tab) && !gameHasOwnWindow(state)) set({ tab: "live" });
   // A champion browsed by hand before queueing isn't a pick preview: until you hover or lock one,
   // champ select shows suggested picks.
   if (fresh && state.explore.source === "manual") set((s) => ({ explore: { ...s.explore, source: "detected" } }));
   // A new game is starting: augments marked in an earlier game don't belong to it.
   if (fresh && !state.live) {
     if (!demo) parkedAugments = null; // a new champ select is a new game
-    set({ myAugments: [], offered: [] });
+    set({ myAugments: [], offered: [], lookup: null });
   }
   if (demo) {
     // The sample session saves nothing (Riot ID, role, last champion) and scouts no one.
@@ -2782,6 +2789,7 @@ export async function init() {
   await loadSession();
   await bridge.on<number>("cycle-build", (step) => void actions.cycleBuild(step));
   await bridge.on<number>(PICK_BUILD_EVENT, (index) => void actions.pickBuild(index));
+  await bridge.on(IMPORT_BUILD_EVENT, () => void actions.importToLeague());
   await bridge.on<AllGameDataRaw>("live-game", onLiveGame);
   await bridge.on("live-game-ended", () => {
     // No real game to end: leave a demo stage's sample offers alone.
@@ -2843,12 +2851,15 @@ export function liveTabAvailable(s: State): boolean {
 
 export function gameHasOwnWindow(s: State): boolean {
   const { matchWindow, matchWindowInGame } = s.settings;
-  return s.secondScreen && matchWindow && matchWindowInGame && !s.demo && !s.demoStage && !s.champSelect && (!!s.live || gameStarting(s.clientInfo));
+  if (!s.secondScreen || !matchWindow || s.demo || s.demoStage) return false;
+  return !!s.champSelect || (matchWindowInGame && (!!s.live || gameStarting(s.clientInfo)));
 }
 
+export const looksUp = (s: State): boolean => !s.demo && (!!s.live || gameHasOwnWindow(s));
+
 function lookedUp(s: State): string | undefined {
-  if (!s.live || s.demo) return undefined;
-  const mine = s.live.me.champion?.id ?? "";
+  if (!looksUp(s)) return undefined;
+  const mine = (s.live ? s.live.me.champion : (s.champSelect?.me ?? s.champSelect?.hover))?.id ?? "";
   const picked = s.lookup?.champion;
   if (gameHasOwnWindow(s)) return picked ?? mine;
   return picked === mine ? undefined : picked;

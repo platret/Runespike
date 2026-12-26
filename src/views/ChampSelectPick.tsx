@@ -185,7 +185,7 @@ export function ChampSelectPick({ d, champ, state, draft, back, children }: { d:
         </div>
         <div className="draft-pick-actions">
           {back && (
-            <button type="button" className="btn" onClick={() => actions.setExploreChampion(back.id)}>
+            <button type="button" className="btn" onClick={() => actions.previewPick(back.id)}>
               {tf("Back to {name}", { name: back.name })}
             </button>
           )}

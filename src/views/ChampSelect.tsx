@@ -146,7 +146,7 @@ export function ChampSelectLive({ d, cs }: { d: Derived; cs: ChampSelectState })
   const swaps = d.gameMode === "aram" || d.gameMode === "mayhem";
 
   const open = (id: string) => {
-    if (!sample || !actions.demoHover(id)) actions.setExploreChampion(id);
+    if (!sample || !actions.demoHover(id)) actions.previewPick(id);
     setCandidate(undefined);
     setPanel("pick");
   };

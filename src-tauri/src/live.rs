@@ -70,7 +70,7 @@ fn emit_champ_select(app: &AppHandle, change: ChampChange) {
     let state = app.state::<AppState>();
     state.in_champ_select.store(!change.payload.is_null(), Ordering::Relaxed);
     // Champ select just started: bring the overlay up (pick helper, builds).
-    if change.started && state.flag("autoShowChampSelect", true) {
+    if change.started && state.flag("autoShowChampSelect", true) && !crate::board::opens_by_itself(app) {
         // Default: a small view at the side that doesn't cover champ select (Expand
         // for the full overlay). "Full overlay" setting = the old behaviour.
         if state.flag("champSelectFull", false) {

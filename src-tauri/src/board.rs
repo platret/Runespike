@@ -128,7 +128,13 @@ async fn show(app: &AppHandle, by_itself: bool) -> tauri::Result<()> {
         Some(w) => w,
         None => build(app)?,
     };
-    if w.is_visible().unwrap_or(false) {
+    if visible(app) {
+        return Ok(());
+    }
+    if w.is_minimized().unwrap_or(false) {
+        if !by_itself {
+            let _ = w.unminimize();
+        }
         return Ok(());
     }
     let saved = store::read_json(app, FILE).and_then(|v| serde_json::from_value(v).ok());
@@ -146,6 +152,7 @@ async fn show(app: &AppHandle, by_itself: bool) -> tauri::Result<()> {
     }
     tokio::time::sleep(Duration::from_millis(400)).await;
     let _ = w.set_focusable(true);
+    let _ = w.set_skip_taskbar(false);
     Ok(())
 }
 
@@ -186,7 +193,7 @@ pub fn hide(app: &AppHandle) {
 }
 
 fn visible(app: &AppHandle) -> bool {
-    window(app).is_some_and(|w| w.is_visible().unwrap_or(false))
+    window(app).is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
 pub fn has_focus(app: &AppHandle) -> bool {
@@ -221,6 +228,10 @@ pub fn on_phase(app: &AppHandle, now: &str) {
         Want::Close => hide(app),
         _ => {}
     }
+}
+
+pub fn opens_by_itself(app: &AppHandle) -> bool {
+    app.state::<AppState>().flag("matchWindow", true) && second_screen(app.clone())
 }
 
 #[tauri::command]

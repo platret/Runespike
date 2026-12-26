@@ -24,7 +24,7 @@ interface Chip extends PickOption {
 }
 
 function open(id: string) {
-  actions.setExploreChampion(id);
+  actions.previewPick(id);
   actions.setTab("live");
   void bridge.setMiniMode(false);
 }

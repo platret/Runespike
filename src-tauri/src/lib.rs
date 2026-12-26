@@ -190,7 +190,8 @@ fn back_to_pick_bar(app: &AppHandle, w: &WebviewWindow) -> bool {
     let state = app.state::<AppState>();
     let pick_bar = state.in_champ_select.load(Ordering::Relaxed)
         && state.flag("autoShowChampSelect", true)
-        && !state.flag("champSelectFull", false);
+        && !state.flag("champSelectFull", false)
+        && !board::opens_by_itself(app);
     if !pick_bar || window::is_mini() || !w.is_visible().unwrap_or(false) {
         return false;
     }

@@ -124,7 +124,7 @@ How your duo does against theirs, from OP.GG's win rates, and who is stronger ea
 <td valign="top">
 
 **A window for the game**<br>
-With a second monitor, everything about the match opens there. The main window stays free for looking things up.
+With a second monitor, champ select and everything about the match open there. Once you lock in, your build shows right under your team. The main window stays free for looking things up.
 
 </td>
 </tr>

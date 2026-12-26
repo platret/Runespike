@@ -84,7 +84,11 @@
   animation-delay: 100ms;
 }
 .bd-builds {
+  position: relative;
   padding: 14px;
+}
+.bd-import {
+  margin-top: 14px;
 }
 .bd-kit {
   display: flex;

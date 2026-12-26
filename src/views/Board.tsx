@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { initBoard, showPage, useBoard, useBoardPage } from "../app/boardStore";
-import { broadcast, isTauri, setMatchWindow, startDrag, startResize, type ResizeDirection } from "../bridge";
+import { broadcast, isTauri, on, setMatchWindow, startDrag, startResize, type ResizeDirection } from "../bridge";
 import type { PickReason } from "../engine/counterPicks";
 import type { DownInhibitor } from "../engine/objectives";
 import { signedPct } from "../engine/pickOptions";
@@ -22,7 +22,7 @@ import { BoardBotLane } from "./BoardBotLane";
 import { BoardCompare } from "./BoardCompare";
 import { Face, OBJECTIVE, games, pct1, roleName, signed, tone } from "./boardParts";
 import { Team } from "./BoardTeam";
-import { PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardGoal, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardSwap, type BoardView } from "./boardView";
+import { IMPORT_BUILD_EVENT, IMPORTED_EVENT, PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardGoal, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardSwap, type BoardView } from "./boardView";
 import "./board.css";
 
 export { initBoard };
@@ -121,12 +121,38 @@ function KitRow({ title, items, children }: { title: string; items?: BoardItem[]
   );
 }
 
-function Builds({ builds }: { builds?: BoardBuilds }) {
+type Import = "" | "busy" | "ok" | "bad";
+const IMPORT_LABEL: Record<Import, string> = { "": "Import runes and items", busy: "Importing…", ok: "Imported to League", bad: "Couldn't import to League" };
+
+function ImportButton() {
+  const [state, setState] = useState<Import>("");
+  useEffect(() => {
+    const off = on<boolean>(IMPORTED_EVENT, (ok) => setState(ok ? "ok" : "bad"));
+    return () => void off.then((stop) => stop());
+  }, []);
+  useEffect(() => {
+    if (!state) return;
+    const timer = setTimeout(() => setState(""), 4000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const start = () => {
+    setState("busy");
+    void broadcast(IMPORT_BUILD_EVENT, null);
+  };
+  return (
+    <button type="button" className="btn btn-primary btn-sm bd-import" disabled={state === "busy"} aria-live="polite" onClick={start}>
+      {t(IMPORT_LABEL[state])}
+    </button>
+  );
+}
+
+function Builds({ builds, picking = false }: { builds?: BoardBuilds; picking?: boolean }) {
   if (!builds) return null;
   const k = builds.kit;
   return (
     <section className="bd-builds" aria-label={tf("{champion} builds", { champion: builds.champion.name })}>
       <BuildCards builds={builds} onPick={(i) => void broadcast(PICK_BUILD_EVENT, i)} />
+      {picking && builds.canImport && <ImportButton />}
       {k && (
         <dl className="bd-kit">
           <KitRow title="Runes" items={k.runes} />
@@ -479,6 +505,28 @@ function Status({ v }: { v: BoardView }) {
   );
 }
 
+function ChampSelect({ v }: { v: BoardView }) {
+  const hidden = v.allies.some((p) => !p.isMe && !p.named);
+  const locked = v.allies.some((p) => p.isMe && p.locked);
+  const build = <Builds builds={v.builds} picking />;
+  return (
+    <div className="bd-teams">
+      <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} note={hidden ? t("League hides names in this queue. Their stats show on the loading screen.") : undefined} />
+      {locked && build}
+      <Team title={enemyTitle(v)} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
+      <div className="bd-now">
+        {(!locked || v.swaps) && <Picks key="picks" v={v} />}
+        <div className="bd-stack">
+          {!locked && build}
+          {locked && <LaneRate v={v} />}
+          {v.botLane && <BoardBotLane lane={v.botLane} />}
+          <Counters key={v.laner?.id ?? "none"} v={v} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Match({ v }: { v: BoardView }) {
   return (
     <div className="bd-game">
@@ -552,7 +600,6 @@ export default function Board() {
   useLanguage(v?.language ?? "en");
   const page = useBoardPage();
   const stage = v?.stage ?? "idle";
-  const hidden = stage === "champselect" && !!v?.allies.some((p) => !p.isMe && !p.named);
   return (
     <div className="board" data-stage={stage}>
       <header className="bd-bar" onMouseDown={drag}>
@@ -575,18 +622,7 @@ export default function Board() {
         {!v || stage === "idle" ? (
           <p className="bd-note is-idle">{t("Both teams show here when champ select starts.")}</p>
         ) : stage === "champselect" ? (
-          <div className="bd-teams">
-            <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} note={hidden ? t("League hides names in this queue. Their stats show on the loading screen.") : undefined} />
-            <Team title={enemyTitle(v)} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
-            <div className="bd-now">
-              <Picks key="picks" v={v} />
-              <div className="bd-stack">
-                <Builds builds={v.builds} />
-                {v.botLane && <BoardBotLane lane={v.botLane} />}
-                <Counters key={v.laner?.id ?? "none"} v={v} />
-              </div>
-            </div>
-          </div>
+          <ChampSelect v={v} />
         ) : (
           <div role="tabpanel" aria-label={t(page === "match" ? "Your match" : "Players")}>{page === "match" ? <Match v={v} /> : <Players v={v} />}</div>
         )}

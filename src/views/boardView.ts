@@ -15,6 +15,8 @@ import type { SwapUpgrade } from "../ui/SwapAdvice";
 export const BOARD_VIEW_EVENT = "board-view";
 export const BOARD_VIEW_REQUEST = "request-board-view";
 export const PICK_BUILD_EVENT = "pick-build";
+export const IMPORT_BUILD_EVENT = "import-build";
+export const IMPORTED_EVENT = "build-imported";
 export const BOARD_PAGE_EVENT = "board-page";
 
 export type BoardPage = "match" | "players";
@@ -116,6 +118,7 @@ export interface BoardBuilds {
   laner?: string;
   matchup: "none" | "loading" | "ok" | "few" | "error";
   keys: [prev: string, next: string];
+  canImport: boolean;
   kit?: BoardKit;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from "react";
-import { MODE_LABEL, actions, getState, useApp, webKey, type Derived, type GameModeKind } from "../app/store";
+import { MODE_LABEL, actions, getState, looksUp, useApp, webKey, type Derived, type GameModeKind } from "../app/store";
 import { opggPosition } from "../engine/sources/opgg";
 import { POSITION_LABEL, TIER_POSITIONS, type TierPosition } from "../engine/sources/tierlists";
 import { t as tx } from "../i18n";
@@ -48,10 +48,10 @@ export function setRoleFor(champion: string, role: TierPosition | "") {
 }
 
 export function openWithRole(champion: string, mode: GameModeKind, role?: TierPosition) {
-  const { live, lastPosition } = getState();
-  if (mode === "sr" && role && !live && role !== opggPosition(lastPosition)) setRoleFor(champion, role);
+  const looking = looksUp(getState());
+  if (mode === "sr" && role && !looking && role !== opggPosition(getState().lastPosition)) setRoleFor(champion, role);
   actions.setExploreChampion(champion);
-  if (mode === "sr" && role && live) actions.setLookup(champion, role);
+  if (mode === "sr" && role && looking) actions.setLookup(champion, role);
 }
 
 export function RoleFilter<T extends TierPosition | "all">({ value, onChange, all = false }: { value: T; onChange: (r: T) => void; all?: boolean }) {

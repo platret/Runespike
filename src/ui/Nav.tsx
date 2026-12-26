@@ -92,7 +92,7 @@ function Status() {
     </>
   );
   return details ? (
-    <button type="button" className="side-status" data-state="game" title={t("Open the game page")} onClick={() => openTab("live")}>
+    <button type="button" className="side-status" data-state={state} title={t("Show it in this window")} onClick={() => openTab("live")}>
       {body}
     </button>
   ) : (

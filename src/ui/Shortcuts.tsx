@@ -58,6 +58,7 @@ function ShortcutsDialog({ onClose: close }: { onClose: () => void }) {
     ...(s.hudBig ? [{ combo: s.hotkeyBig, label: "Hold for the full view" }] : []),
     { combo: s.hotkeyToggle, label: "Show or hide this window" },
     { combo: s.hotkeyBoard, label: "Show or hide the match window" },
+    { combo: s.hotkeyPlayers, label: "Show or hide the players" },
     { combo: s.hotkeyScan, label: "Read augment cards" },
     { combo: s.hotkeyHud, label: "Close or open the overlay" },
     { combo: s.hotkeyHudEdit, label: "Move the overlay" },

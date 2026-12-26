@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::window::{self, Geometry, Placement, Screen};
 use crate::{capture_privacy, diag, hud, store, AppState};
@@ -12,10 +13,15 @@ const FILE: &str = "window-match.json";
 const SIZE: (f64, f64) = (1240.0, 860.0);
 const TOP_GAP: f64 = 16.0;
 
+pub const MATCH: &str = "match";
+pub const PLAYERS: &str = "players";
+const PAGE_EVENT: &str = "board-page";
+
 static OPENING: AtomicBool = AtomicBool::new(false);
 static MOVES: AtomicU64 = AtomicU64::new(0);
 static PLACED: Mutex<Option<Placement>> = Mutex::new(None);
 static PHASE: Mutex<String> = Mutex::new(String::new());
+static WANTED_PAGE: Mutex<Option<&str>> = Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Want {
@@ -135,12 +141,31 @@ async fn show(app: &AppHandle, by_itself: bool) -> tauri::Result<()> {
     let _ = w.set_always_on_top(true);
     let _ = w.set_always_on_top(false);
     diag::info("app", if by_itself { "match window opened by itself" } else { "match window opened" });
+    if let Some(page) = board_page() {
+        let _ = app.emit_to(LABEL, PAGE_EVENT, json!({ "page": page }));
+    }
     tokio::time::sleep(Duration::from_millis(400)).await;
     let _ = w.set_focusable(true);
     Ok(())
 }
 
 pub fn open(app: &AppHandle, by_itself: bool) {
+    want_page(None);
+    open_window(app, by_itself);
+}
+
+fn want_page(page: Option<&'static str>) {
+    if let Ok(mut wanted) = WANTED_PAGE.lock() {
+        *wanted = page;
+    }
+}
+
+#[tauri::command]
+pub fn board_page() -> Option<&'static str> {
+    WANTED_PAGE.lock().ok().and_then(|p| *p)
+}
+
+fn open_window(app: &AppHandle, by_itself: bool) {
     if OPENING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -160,8 +185,25 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
+fn visible(app: &AppHandle) -> bool {
+    window(app).is_some_and(|w| w.is_visible().unwrap_or(false))
+}
+
+pub fn has_focus(app: &AppHandle) -> bool {
+    window(app).is_some_and(|w| w.is_focused().unwrap_or(false))
+}
+
+pub fn press(app: &AppHandle, page: &'static str) {
+    if visible(app) {
+        let _ = app.emit_to(LABEL, PAGE_EVENT, json!({ "page": page, "pressed": true }));
+    } else {
+        want_page(Some(page));
+        open_window(app, false);
+    }
+}
+
 pub fn toggle(app: &AppHandle) {
-    if window(app).is_some_and(|w| w.is_visible().unwrap_or(false)) {
+    if visible(app) {
         hide(app);
     } else {
         open(app, false);

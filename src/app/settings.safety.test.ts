@@ -203,7 +203,7 @@ describe("Rift role keys (mid / middle)", () => {
 describe("overlay defaults", () => {
   it("only the item panel shows, top right, small and see-through, and Tab opens the full view", () => {
     const s = normalizeSettings({});
-    expect(s).toMatchObject({ hudEnabled: true, hudBig: true, hotkeyBig: "Tab", hotkeyToggle: "Ctrl+Alt+N", hotkeyHud: "Alt+Shift+X", hotkeyHudEdit: "Alt+Shift+M", hotkeyBuildPrev: "Alt+Shift+Left", hotkeyBuildNext: "Alt+Shift+Right", hotkeyScan: "Ctrl+Alt+S", hotkeyBoard: "Alt+X" });
+    expect(s).toMatchObject({ hudEnabled: true, hudBig: true, hotkeyBig: "Tab", hotkeyToggle: "Ctrl+Alt+N", hotkeyHud: "Alt+Shift+X", hotkeyHudEdit: "Alt+Shift+M", hotkeyBuildPrev: "Alt+Shift+Left", hotkeyBuildNext: "Alt+Shift+Right", hotkeyScan: "Ctrl+Alt+S", hotkeyBoard: "Alt+X", hotkeyPlayers: "Ctrl+X" });
     expect(s).toMatchObject({ autoDetectAugments: true, detectPicks: true, loadingTags: true, shopDetect: true });
     expect(s.hud).toMatchObject({ position: "items", showNextItem: true, showStats: false, levelArrows: false, pickReminder: false, showSkillOrder: false, showBuildPath: false, showThreats: false, idleDim: false, hoverMode: "fade", scale: 0.85, opacity: 0.45 });
   });

@@ -1,0 +1,57 @@
+.bv-card {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+}
+.bv-lead {
+  font-weight: var(--fw-strong);
+}
+.bv-card table {
+  width: 100%;
+  border-spacing: 0;
+}
+.bv-card :is(td, th) {
+  height: 38px;
+  padding: 0 14px;
+  text-align: right;
+  white-space: nowrap;
+}
+.bv-card thead th {
+  height: 30px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+}
+.bv-card tbody :is(td, th) {
+  border-top: 1px solid var(--line);
+}
+.bv-card tbody th {
+  color: var(--text-2);
+  font-weight: var(--fw-body);
+  text-align: left;
+}
+.bv-card td > b {
+  display: inline-block;
+  min-width: 48px;
+  margin-left: 8px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+}
+.bv-card td > span {
+  color: var(--text-2);
+}
+.bv-card .bv-you {
+  background: var(--gold-soft);
+  color: var(--text);
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-title);
+}
+.bv-even {
+  color: var(--muted);
+}
+.bv-foe {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

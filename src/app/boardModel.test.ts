@@ -162,6 +162,34 @@ describe("match window in a game", () => {
     expect(needs).toEqual({ position: "adc", champions: ["Ezreal"] });
   });
 
+  it("tells who plays together, on which champions and with how much mastery", () => {
+    const recent = [1, 2, 3].map((hour) => ({ result: "WIN", champion: "Garen", championKey: "Garen", kills: 2, deaths: 1, assists: 4, queue: "SOLORANKED", playedAt: new Date(Date.UTC(2026, 11, 1, hour)).toISOString() }));
+    const known = { ...(profile as object), recent };
+    const garen = { ...known, topChampions: [{ name: "Garen", key: "garen", wins: 6, losses: 4, winRate: 60 }], mastery: [{ key: "Garen", level: 12, points: 150_000 }] };
+    const { view } = play(game(), { profiles: { "Jinx#EUW": known, "Garen#EUW": garen, "Ezreal#EUW": known } as never });
+    expect(view.allies.map((p) => [p.champion?.id, p.premade])).toEqual([
+      ["Garen", { group: 0, games: 3, with: [view.allies[1]!.key] }],
+      ["Jinx", { group: 0, games: 3, with: [view.allies[0]!.key] }],
+    ]);
+    expect(view.enemies.every((p) => !p.premade)).toBe(true);
+    expect(view.allies[0]!.profile).toMatchObject({ mastery: { level: 12, points: 150_000 }, mains: [{ champion: { id: "Garen" }, games: 10, winRate: 60 }] });
+  });
+
+  it("falls back to mastery for what someone plays most", () => {
+    const newcomer = { ...(profile as object), mastery: [{ key: "Lux", level: 7, points: 90_000 }, { key: "NotAChampion", level: 1, points: 1 }] };
+    const { view } = play(game(), { profiles: { "Ezreal#EUW": newcomer } as never });
+    expect(view.enemies.find((p) => p.champion?.id === "Ezreal")!.profile).toMatchObject({ mains: [{ champion: { id: "Lux" }, points: 90_000 }] });
+  });
+
+  it("compares you with your lane opponent and the match, in a Rift game only", () => {
+    const row = (view: ReturnType<typeof play>["view"], key: string) => view.compare?.rows.find((r) => r.key === key);
+    const { view } = play(game());
+    expect(row(view, "level")).toEqual({ key: "level", you: 8, laner: 6, match: 6 });
+    expect(view.compare?.rankGames).toBe(0);
+    expect(play(game({ loading: true })).view.compare).toBeUndefined();
+    expect(play(game(), { mode: "aram" }).view.compare).toBeUndefined();
+  });
+
   it("shows ability names, icons and cooldowns once they have loaded", () => {
     const spell = { key: "R" as const, name: "Unstoppable Force", icon: "malphite-r.png", description: "", cooldown: "130/105/80" };
     const { view } = play(game({ loading: true }), { book: { Malphite: [spell] } });

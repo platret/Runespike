@@ -21,6 +21,12 @@
   align-items: baseline;
   justify-content: space-between;
 }
+.bn .bs {
+  padding: 4px 0;
+  border-bottom: 0;
+  border-radius: var(--r-control);
+  background: var(--gold-soft);
+}
 .bn-top {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

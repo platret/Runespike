@@ -79,6 +79,7 @@ function Ready() {
     { combo: s.hudBig ? s.hotkeyBig : "", label: "Hold for the full view" },
     { combo: s.hotkeyHud, label: "Close or open the overlay" },
     { combo: s.hotkeyBoard, label: "Show or hide the match window" },
+    { combo: s.hotkeyPlayers, label: "Show or hide the players" },
     { combo: s.hotkeyToggle, label: "Show or hide this window" },
   ].filter((k) => k.combo);
   return (

@@ -67,11 +67,6 @@
   color: var(--text-2);
   font-weight: var(--fw-strong);
 }
-.np-price {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .np-rest,
 .np-why,
 .np-held {
@@ -122,56 +117,4 @@
   align-items: center;
   gap: 8px;
   color: var(--text-2);
-}
-.np-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  margin: 0;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--line);
-  list-style: none;
-}
-.np-steps li {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 8px 14px 8px 8px;
-}
-.np-steps li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border: solid var(--muted);
-  border-width: 1px 1px 0 0;
-  transform: translateY(-50%) rotate(45deg);
-}
-.np-steps .is-now img {
-  outline: 2px solid var(--gold);
-  outline-offset: 1px;
-}
-.np-step {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  color: var(--muted);
-  font-size: var(--fs-small);
-}
-.np-step strong {
-  overflow: hidden;
-  color: var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.np-step > span {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
-}
-.np-now {
-  color: var(--gold-text);
 }

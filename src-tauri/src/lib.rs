@@ -52,17 +52,18 @@ struct Hotkeys {
     hud: Option<Shortcut>,
     hud_edit: Option<Shortcut>,
     board: Option<Shortcut>,
+    players: Option<Shortcut>,
     build_prev: Option<Shortcut>,
     build_next: Option<Shortcut>,
     big: Option<Shortcut>,
 }
 
-const PRESS_KEYS: usize = 7;
-const POLLED_ONLY: [&str; 4] = ["hotkeyHud", "hotkeyHudEdit", "hotkeyBuildPrev", "hotkeyBuildNext"];
+const PRESS_KEYS: usize = 8;
+const POLLED_ONLY: [&str; 5] = ["hotkeyPlayers", "hotkeyHud", "hotkeyHudEdit", "hotkeyBuildPrev", "hotkeyBuildNext"];
 
 impl Hotkeys {
     fn presses(&self) -> [Option<Shortcut>; PRESS_KEYS] {
-        [self.toggle, self.scan, self.hud, self.hud_edit, self.board, self.build_prev, self.build_next]
+        [self.toggle, self.scan, self.hud, self.hud_edit, self.board, self.players, self.build_prev, self.build_next]
     }
 }
 
@@ -499,6 +500,7 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<String> {
     let hud = parse("Toggle HUD", "hotkeyHud", "Alt+Shift+X");
     let hud_edit = parse("Edit HUD layout", "hotkeyHudEdit", "Alt+Shift+M");
     let board = parse("Show / hide match window", "hotkeyBoard", "Alt+X");
+    let players = parse("Show / hide the players", "hotkeyPlayers", "Ctrl+X");
     let build_prev = parse("Previous build", "hotkeyBuildPrev", "Alt+Shift+Left");
     let build_next = parse("Next build", "hotkeyBuildNext", "Alt+Shift+Right");
     let big_combo = state.setting_str("hotkeyBig", "Tab");
@@ -516,7 +518,7 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<String> {
             error: big_error,
         });
     }
-    *state.hotkeys.lock().unwrap() = Hotkeys { toggle, scan, hud, hud_edit, board, build_prev, build_next, big };
+    *state.hotkeys.lock().unwrap() = Hotkeys { toggle, scan, hud, hud_edit, board, players, build_prev, build_next, big };
     if !suspended {
         diag::set_hotkeys(status);
     }
@@ -551,9 +553,11 @@ fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
         1 => run_scan(app.clone()),
         2 => toggle_hud(app),
         3 => hud::toggle_edit(app),
-        4 => board::toggle(app),
+        4 => board::press(app, board::MATCH),
+        5 if gamewin::in_front(app) || board::has_focus(app) => board::press(app, board::PLAYERS),
+        5 => {}
         _ => {
-            let _ = app.emit_to("main", "cycle-build", if action == 5 { -1 } else { 1 });
+            let _ = app.emit_to("main", "cycle-build", if action == 6 { -1 } else { 1 });
         }
     }
 }
@@ -1349,6 +1353,7 @@ pub fn run() {
             set_window_preset,
             set_mini_mode,
             board::set_match_window,
+            board::board_page,
             camp_timers::get_camp_timers,
             camp_timers::set_camp_timers,
             get_mini_mode,

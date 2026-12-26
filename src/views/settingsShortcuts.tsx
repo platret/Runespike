@@ -8,7 +8,7 @@ import { Icon } from "../ui/icons";
 import { keyLabel } from "../ui/keyLabel";
 import { ActionRow, Advanced, Block, Group, Row, SectionHead } from "./settingsUi";
 
-type HotkeyField = "hotkeyBig" | "hotkeyHud" | "hotkeyHudEdit" | "hotkeyToggle" | "hotkeyBoard" | "hotkeyBuildPrev" | "hotkeyBuildNext" | "hotkeyScan";
+type HotkeyField = "hotkeyBig" | "hotkeyHud" | "hotkeyHudEdit" | "hotkeyToggle" | "hotkeyBoard" | "hotkeyPlayers" | "hotkeyBuildPrev" | "hotkeyBuildNext" | "hotkeyScan";
 
 interface Shortcut {
   field: HotkeyField;
@@ -24,7 +24,8 @@ const SHORTCUTS: Shortcut[] = [
   { field: "hotkeyBuildPrev", label: "Previous build", hint: "Switches between OP.GG builds, in champ select and in game." },
   { field: "hotkeyBuildNext", label: "Next build", hint: "Includes the build against your lane opponent." },
   { field: "hotkeyToggle", label: "Show or hide this window", hint: "Opens Runespike over the game or the League client." },
-  { field: "hotkeyBoard", label: "Show or hide the match window", hint: "Both teams and the best picks, on your second monitor." },
+  { field: "hotkeyBoard", label: "Show or hide the match window", hint: "What to buy, your lane and the gold, on your second monitor." },
+  { field: "hotkeyPlayers", label: "Show or hide the players", hint: "Rank, mastery and habits of all ten players. Only works while you play." },
   { field: "hotkeyScan", label: "Read augment cards", hint: "Reads the cards on screen once. ARAM: Mayhem and Arena only." },
 ];
 

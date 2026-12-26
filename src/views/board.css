@@ -102,12 +102,14 @@
 .bd-counter,
 .bd-center,
 .bd-status,
-.bd-charts > * {
+.bd-stack > *,
+.board .bd-graph {
   min-width: 0;
   border-radius: var(--r-panel);
   background: var(--panel);
 }
 .bd-team {
+  container-type: inline-size;
   border-top: 2px solid var(--us);
 }
 .bd-team.is-enemy {
@@ -184,30 +186,6 @@
 .bd-rest strong {
   font-weight: var(--fw-strong);
 }
-.bd-damage {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.bd-damage-text {
-  color: var(--muted);
-  font-size: var(--fs-caption);
-  white-space: nowrap;
-}
-.bd-damage-bar {
-  display: flex;
-  gap: 2px;
-  width: 56px;
-  height: 6px;
-}
-.bd-damage-bar i {
-  flex-basis: 0;
-  border-radius: 3px;
-  background: var(--ad);
-}
-.bd-damage-bar .is-ap {
-  background: var(--ap);
-}
 .bd-player,
 .bd-pick {
   display: grid;
@@ -223,31 +201,10 @@
 .bd-player.is-me {
   background: var(--gold-soft);
 }
-.bd-player.is-open .bd-face {
-  opacity: 0.55;
-}
-.bd-face {
-  position: relative;
-  display: block;
-  line-height: 0;
-}
 .bd-empty {
   display: block;
   border: 1px dashed var(--line-strong);
   border-radius: var(--r-icon);
-}
-.bd-level {
-  position: absolute;
-  right: -5px;
-  bottom: -5px;
-  min-width: 20px;
-  padding: 0 4px;
-  border-radius: 6px;
-  background: var(--bg);
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-strong);
-  line-height: 18px;
-  text-align: center;
 }
 .bd-who {
   display: flex;
@@ -272,11 +229,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bd-you {
-  color: var(--gold-text);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-strong);
-}
 .bd-star {
   flex: none;
   align-self: center;
@@ -293,71 +245,6 @@
 .bd-sub b {
   color: var(--text-2);
   font-weight: var(--fw-strong);
-}
-.bd-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
-}
-.bd-chip {
-  height: 20px;
-  padding: 0 6px;
-}
-.bd-chip.is-good {
-  background: var(--good-soft);
-}
-.bd-chip.is-bad {
-  background: var(--bad-soft);
-}
-.bd-chip.is-warn {
-  background: var(--gold-soft);
-  color: var(--gold-text);
-}
-.bd-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-}
-.bd-side b {
-  font-weight: var(--fw-strong);
-}
-.bd-kda {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.bd-items {
-  display: flex;
-  gap: 2px;
-}
-.bd-form {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 14px;
-}
-.bd-form i {
-  width: 6px;
-  height: 5px;
-  border-radius: 2px;
-  background: var(--bad);
-}
-.bd-form .is-win {
-  height: 13px;
-  background: var(--good);
-}
-.bd-bans {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--line);
-}
-.bd-ban {
-  filter: grayscale(0.9);
-  opacity: 0.7;
 }
 .bd-note {
   padding: 20px 14px;
@@ -436,8 +323,7 @@
   display: grid;
   gap: 14px;
 }
-.bd-teams,
-.bd-charts {
+.bd-teams {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
@@ -499,11 +385,17 @@
 }
 .bd-timers li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  white-space: nowrap;
   gap: 8px;
   padding: 5px 10px;
   border-radius: var(--r-control);
   background: var(--raised);
+}
+.bd-timers .obj-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 .bd-timers b {
   font-weight: var(--fw-title);
@@ -515,8 +407,9 @@
 .bd-timers .is-soon b {
   color: var(--gold-text);
 }
-.bd-graph {
-  padding: 12px 14px 14px !important;
+.board .bd-graph {
+  margin: 0;
+  padding: 12px 14px 14px;
 }
 .bd-graph figcaption {
   display: flex;
@@ -530,7 +423,7 @@
 }
 .bd-plot {
   position: relative;
-  height: 150px;
+  height: 120px;
 }
 .bd-plot svg {
   display: block;
@@ -638,7 +531,45 @@
     grid-row: 1;
     grid-column: 1 / -1;
   }
-  .bd-charts {
-    grid-template-columns: minmax(0, 1fr);
-  }
+}
+.bd-stack {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.bd-tabs {
+  display: flex;
+  gap: 4px;
+  margin-inline: auto;
+}
+.bd-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+.bd-tabs button:hover {
+  color: var(--text);
+}
+.bd-tabs [aria-selected="true"] {
+  border-bottom-color: var(--gold);
+  color: var(--gold-text);
+}
+.bd-timers .is-ally b {
+  color: var(--good);
+}
+.bd-timers .is-enemy b {
+  color: var(--bad);
+}
+[data-stage="game"] .bd-graph {
+  order: -1;
 }

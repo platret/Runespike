@@ -46,6 +46,7 @@ test("Match window follows the game: ranks on the loading screen, then live numb
   await sampleStage(page, "Loading screen");
   await expect(team(board, "Enemy team")).toContainText("Level 277");
   await expect(team(board, "Enemy team")).toContainText("Platinum II");
+  await expect(board.getByRole("tab", { name: /Players/ })).toHaveAttribute("aria-selected", "true");
   await expect(board.locator(".bd-status")).toHaveCount(0);
 
   await sampleStage(page, "In game");
@@ -59,10 +60,41 @@ test("Match window follows the game: ranks on the loading screen, then live numb
   expect(await noSideScroll(board)).toBe(true);
 });
 
+test("Match window has a page for your match and one for the players", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  const tab = (name: RegExp) => board.getByRole("tab", { name });
+  await sampleStage(page, "In game");
+  await expect(tab(/Your match/)).toHaveAttribute("aria-selected", "true");
+
+  const doing = board.getByRole("region", { name: "How you're doing" });
+  await expect(doing).toContainText("3,200 gold ahead of Jinx");
+  await expect(doing.locator("tbody tr")).toHaveCount(6);
+  await expect(doing.locator('[data-stat="kp"]')).toContainText("60%");
+  await expect(doing.locator('[data-stat="csm"] td')).toHaveCount(4);
+
+  await tab(/Players/).click();
+  await expect(doing).toHaveCount(0);
+  const enemies = team(board, "Enemy team");
+  await expect(enemies.locator(".bd-player")).toHaveCount(5);
+  await expect(enemies).toContainText("Mastery 590k");
+  await expect(enemies.locator(".bt-group")).toHaveText([/Duo · Nautilus/, /Duo · Jinx/]);
+  await expect(enemies.locator(".bd-player").first().locator(".bt-main")).toHaveCount(2);
+  expect(await noSideScroll(board)).toBe(true);
+
+  await emit(board, "board-page", { page: "match", pressed: true });
+  await expect(tab(/Your match/)).toHaveAttribute("aria-selected", "true");
+  await board.setViewportSize({ width: 820, height: 560 });
+  expect(await noSideScroll(board)).toBe(true);
+  await tab(/Players/).click();
+  expect(await noSideScroll(board)).toBe(true);
+});
+
 test("Match window goes back to waiting when the match ends, and hides names for streamers", async ({ start, context }) => {
   const page = await start({ settings: { streamerMode: true } });
   const board = await openBoard(context);
   await emit(page, "live-game", liveGame());
+  await board.getByRole("tab", { name: /Players/ }).click();
   await expect(board.locator(".bd-player")).not.toHaveCount(0);
   await expect(board.locator(".bd-name .bd-dim")).toHaveCount(0);
   await emit(page, "live-game-ended", null);
@@ -108,7 +140,7 @@ test("Match window tells how to counter each enemy, starting with the lane oppon
   await expect(counter("Jinx")).toBeVisible();
 
   await sampleStage(page, "In game");
-  await expect(board.locator(".bd-now .bd-counter")).toHaveAttribute("aria-label", "How to counter Jinx");
+  await expect(board.locator(".bd-counter")).toHaveAttribute("aria-label", "How to counter Jinx");
   await expect(board.locator(".bd-rest li")).toHaveCount(4);
   await fits();
 });

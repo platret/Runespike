@@ -294,6 +294,10 @@ export interface ScoreboardSpot {
 
 export const SCOREBOARD_EVENT = "scoreboard";
 
+export async function boardPage(): Promise<string | null> {
+  return isTauri ? tauriInvoke<string | null>("board_page") : null;
+}
+
 export async function getCampTimers(): Promise<boolean | null> {
   return isTauri ? tauriInvoke<boolean | null>("get_camp_timers") : null;
 }

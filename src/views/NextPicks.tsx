@@ -1,27 +1,18 @@
 import type { ReactNode } from "react";
 import { actions, useApp, type Derived } from "../app/store";
-import type { BuyStep, ItemPick, PickItem } from "../engine/pickTypes";
+import type { ItemPick, PickItem } from "../engine/pickTypes";
 import type { StaticData } from "../engine/types";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
+import { BuySteps, Price } from "../ui/BuySteps";
 import { Empty } from "../ui/controls";
 import { gold, pct } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
-import { Icon } from "../ui/icons";
 import { ItemIcon } from "../ui/ItemIcon";
 import { gamesText } from "../ui/OptionRow";
 import "./next-picks.css";
 
 const MAX_REASONS = 3;
-
-export function Price({ value, className = "" }: { value: number; className?: string }) {
-  return (
-    <span className={`np-price tnum ${className}`}>
-      <Icon name="coin" size={14} aria-hidden="true" />
-      {gold(value)}
-    </span>
-  );
-}
 
 function Order({ label, item, price }: { label: string; item?: PickItem; price?: number }) {
   return (
@@ -86,31 +77,6 @@ function Pick({ pick, data, held, lead = false }: { pick: ItemPick; data: Static
   );
 }
 
-function StepLine({ step }: { step: BuyStep }) {
-  if (step.now) return <b className="np-now">{t("Buy now")}</b>;
-  if (step.missing) return <>{tf("{gold} more gold", { gold: gold(step.missing) })}</>;
-  return null;
-}
-
-function Steps({ list, data }: { list: BuyStep[]; data: StaticData }) {
-  return (
-    <ol className="np-steps" aria-label={t("Step by step")}>
-      {list.map((s, i) => (
-        <li key={i} className={s.now ? "is-now" : undefined}>
-          <ItemIcon item={data.items.get(s.id)} name={s.name} size={36} />
-          <span className="np-step">
-            <strong>{s.name}</strong>
-            <span className="tnum">
-              <Price value={s.price} />
-              <StepLine step={s} />
-            </span>
-          </span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function Shell({ title, held, children }: { title: string; held?: number; children: ReactNode }) {
   return (
     <section className="section" aria-labelledby="np-title">
@@ -168,7 +134,7 @@ export function NextPicks({ d }: { d: Derived }) {
   return (
     <Shell title="Buy next" held={held}>
       <div className="panel card-flush np">
-        {!!picks.steps?.length && <Steps list={picks.steps} data={data} />}
+        {!!picks.steps?.length && <BuySteps list={picks.steps} icon={(st, size) => <ItemIcon item={data.items.get(st.id)} name={st.name} size={size} />} />}
         <ol className="np-picks" data-count={picks.top.length}>
           {picks.top.map((p, i) => (
             <Pick key={p.id} pick={p} data={data} held={held} lead={i === 0} />

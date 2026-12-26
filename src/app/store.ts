@@ -215,6 +215,7 @@ export interface Settings {
   hotkeyHudEdit: string;
   hotkeyBig: string;
   hotkeyBoard: string;
+  hotkeyPlayers: string;
   hotkeyBuildPrev: string;
   hotkeyBuildNext: string;
   hudLook: number;
@@ -327,6 +328,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hotkeyHudEdit: "Alt+Shift+M",
   hotkeyBig: "Tab",
   hotkeyBoard: "Alt+X",
+  hotkeyPlayers: "Ctrl+X",
   hotkeyBuildPrev: "Alt+Shift+Left",
   hotkeyBuildNext: "Alt+Shift+Right",
   hudLook: HUD_LOOK,

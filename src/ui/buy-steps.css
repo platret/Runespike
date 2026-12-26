@@ -1,0 +1,57 @@
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  margin: 0;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+.bs li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 14px 8px 8px;
+}
+.bs li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 1px 1px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+.bs .is-now img {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+.bs-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.bs-step strong {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bs-step > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.bs-now {
+  color: var(--gold-text);
+}

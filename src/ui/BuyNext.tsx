@@ -1,12 +1,13 @@
 import type { ItemPick, PickAdvice } from "../engine/pickTypes";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
+import { BuySteps } from "./BuySteps";
 import { gold, pct } from "./format";
 import { GameIcon } from "./GameIcon";
 import { gamesText } from "./OptionRow";
 import "./buy-next.css";
 
-export type BuyAdvice = Pick<PickAdvice, "top" | "more">;
+export type BuyAdvice = Pick<PickAdvice, "top" | "more" | "steps">;
 
 const REASONS = 2;
 
@@ -25,7 +26,7 @@ function Price({ p }: { p: ItemPick }) {
 }
 
 export function BuyNext({ advice, title }: { advice: BuyAdvice; title: string }) {
-  const { top, more } = advice;
+  const { top, more, steps } = advice;
   if (!top.length) return null;
   return (
     <section className="bn" aria-label={title}>
@@ -33,6 +34,7 @@ export function BuyNext({ advice, title }: { advice: BuyAdvice; title: string })
         <h2>{title}</h2>
         <span className="bn-dim">{t("Changes with what the enemies buy")}</span>
       </header>
+      {!!steps?.length && <BuySteps list={steps} />}
       <ol className="bn-top">
         {top.map((p) => (
           <li key={p.id} className={p.better ? "is-better" : ""}>

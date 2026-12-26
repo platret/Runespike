@@ -1,5 +1,6 @@
 import type { PickReason, EnemyNote, LaneResult } from "../engine/counterPicks";
 import type { CounterCard } from "../engine/counterplay";
+import type { Comparison } from "../engine/compare";
 import type { PickAdvice } from "../engine/pickTypes";
 import type { GameModeKind } from "../engine/mode";
 import type { Objectives } from "../engine/objectives";
@@ -10,11 +11,27 @@ import type { Lang } from "../i18n";
 export const BOARD_VIEW_EVENT = "board-view";
 export const BOARD_VIEW_REQUEST = "request-board-view";
 export const PICK_BUILD_EVENT = "pick-build";
+export const BOARD_PAGE_EVENT = "board-page";
+
+export type BoardPage = "match" | "players";
 
 export interface BoardChampion {
   id: string;
   name: string;
   icon: string;
+}
+
+export interface BoardMain {
+  champion: BoardChampion;
+  games?: number;
+  winRate?: number;
+  points?: number;
+}
+
+export interface BoardPremade {
+  group: number;
+  games: number;
+  with: string[];
 }
 
 export interface BoardProfile {
@@ -24,6 +41,10 @@ export interface BoardProfile {
   winRate?: number;
   games: number;
   champion?: { games: number; winRate: number };
+  mastery?: { level: number; points: number };
+  mains: BoardMain[];
+  role?: TierPosition;
+  avg?: { kills: number; deaths: number; assists: number };
   form: boolean[];
   tags: ScoutTag[];
 }
@@ -85,6 +106,7 @@ export interface BoardPlayer {
   grade?: string;
   notes: EnemyNote[];
   profile: BoardProfile | "loading" | "none";
+  premade?: BoardPremade;
   live?: BoardLive;
 }
 
@@ -127,7 +149,7 @@ export interface BoardView {
   language: Lang;
   theme: string;
   vars: Record<string, string>;
-  hotkey: string;
+  hotkeys: Record<BoardPage, string>;
   stage: "idle" | "champselect" | "loading" | "game";
   mode: GameModeKind;
   role?: TierPosition;
@@ -137,7 +159,8 @@ export interface BoardView {
   picks: BoardPicks;
   builds?: BoardBuilds;
   counters: CounterCard[];
-  buy?: Pick<PickAdvice, "top" | "more">;
+  buy?: Pick<PickAdvice, "top" | "more" | "steps">;
+  compare?: Comparison;
   laner?: BoardChampion;
   lane?: LaneResult & { me: BoardChampion };
   banFor?: BoardChampion;

@@ -1,31 +1,28 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { initBoard, useBoard } from "../app/boardStore";
+import { initBoard, showPage, useBoard, useBoardPage } from "../app/boardStore";
 import { broadcast, isTauri, setMatchWindow, startDrag, startResize, type ResizeDirection } from "../bridge";
 import type { PickReason } from "../engine/counterPicks";
-import type { ObjectiveId } from "../engine/objectives";
-import { POSITION_LABEL, type TierPosition } from "../engine/sources/tierlists";
+import type { DownInhibitor } from "../engine/objectives";
 import { t, tf, useLanguage } from "../i18n";
-import { te } from "../i18nText";
 import { BuildCards } from "../ui/BuildCards";
 import { BuyNext } from "../ui/BuyNext";
 import { AbilityChip, CounterCard } from "../ui/CounterCard";
+import { Kbd } from "../ui/controls";
 import { clock, gold } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { LogoMark } from "../ui/LogoMark";
+import { ObjectiveIcon } from "../ui/ObjectiveIcon";
 import { Tip } from "../ui/Tip";
-import { PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardDamage, type BoardItem, type BoardLane, type BoardPick, type BoardPlayer, type BoardProfile, type BoardView } from "./boardView";
+import { BoardCompare } from "./BoardCompare";
+import { Face, OBJECTIVE, games, pct1, roleName, signed, tone } from "./boardParts";
+import { Team } from "./BoardTeam";
+import { PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardView } from "./boardView";
 import "./board.css";
 
 export { initBoard };
 
-const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
-const games = (n: number) => n.toLocaleString("en-US");
-const tone = (x: number) => (x >= 0.51 ? "is-good" : x <= 0.49 ? "is-bad" : "");
-const signed = (n: number, text: string) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${text}`;
-const roleName = (r: TierPosition) => t(POSITION_LABEL[r]);
-
-const OBJECTIVE: Record<ObjectiveId, string> = { dragon: "Dragon", elder: "Elder Dragon", grubs: "Voidgrubs", herald: "Rift Herald", baron: "Baron" };
+const LANE: Record<NonNullable<DownInhibitor["lane"]>, string> = { top: "Top", mid: "Mid", bot: "Bot" };
 
 function reasonText(r: PickReason): string {
   if (r.k === "burst") return t("Bursts their squishy team");
@@ -34,165 +31,6 @@ function reasonText(r: PickReason): string {
   if (r.k === "safe") return tf("Can get away from {names}", { names });
   if (r.k === "exposed") return tf("Easy target for {names}", { names });
   return tf("Struggles into {names}", { names });
-}
-
-function Face({ c, size, className = "" }: { c?: BoardChampion; size: number; className?: string }) {
-  if (!c) return <span className={`bd-empty ${className}`} style={{ width: size, height: size }} />;
-  return <GameIcon src={c.icon} name={c.name} size={size} className={className} />;
-}
-
-function DamageBar({ d }: { d?: BoardDamage }) {
-  if (!d) return null;
-  const ad = Math.round((d.ad / (d.ad + d.ap || 1)) * 100);
-  return (
-    <span className="bd-damage" role="img" aria-label={tf("{ad}% physical, {ap}% magic damage", { ad, ap: 100 - ad })}>
-      <span className="bd-damage-text">AD {ad}%</span>
-      <span className="bd-damage-bar">
-        <i className="is-ad" style={{ flexGrow: ad }} />
-        <i className="is-ap" style={{ flexGrow: 100 - ad }} />
-      </span>
-      <span className="bd-damage-text">AP {100 - ad}%</span>
-    </span>
-  );
-}
-
-function Bans({ list }: { list: BoardChampion[] }) {
-  if (!list.length) return null;
-  return (
-    <span className="bd-bans">
-      <span className="bd-dim">{t("Bans")}</span>
-      {list.map((c) => (
-        <Tip key={c.id} content={c.name}>
-          <Face c={c} size={24} className="bd-ban" />
-        </Tip>
-      ))}
-    </span>
-  );
-}
-
-function RankLine({ p }: { p: BoardProfile }) {
-  const rank = p.tier ? p.rank.replace(p.tier, t(p.tier)) : p.rank && t(p.rank);
-  return (
-    <span className="bd-sub tnum">
-      {rank && <b>{rank}</b>}
-      {p.level !== undefined && <span>{tf("Level {n}", { n: p.level })}</span>}
-      {p.winRate !== undefined && (
-        <span>
-          <span className={tone(p.winRate / 100)}>{p.winRate}%</span> {tf("of {n} games", { n: p.games })}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function Tags({ p }: { p: BoardProfile }) {
-  if (!p.tags.length) return null;
-  return (
-    <span className="bd-chips">
-      {p.tags.map((x) => (
-        <Tip key={x.label} content={te(x.detail)}>
-          <span className={`badge bd-chip is-${x.tone}`}>{te(x.label)}</span>
-        </Tip>
-      ))}
-    </span>
-  );
-}
-
-function Form({ form }: { form: boolean[] }) {
-  if (!form.length) return null;
-  const wins = form.filter(Boolean).length;
-  return (
-    <span className="bd-form" role="img" aria-label={tf("{w} wins in the last {n} games", { w: wins, n: form.length })}>
-      {form.map((w, i) => (
-        <i key={i} className={w ? "is-win" : ""} />
-      ))}
-    </span>
-  );
-}
-
-function PlayerRow({ p, enemy }: { p: BoardPlayer; enemy: boolean }) {
-  const profile = typeof p.profile === "object" ? p.profile : undefined;
-  const title = p.champion?.name ?? t(enemy ? "Not picked yet" : "Picking");
-  return (
-    <li className={`bd-player ${p.isMe ? "is-me" : ""} ${p.locked ? "" : "is-open"}`}>
-      <span className="bd-face">
-        <Face c={p.champion} size={44} />
-        {p.live && <span className="bd-level tnum">{p.live.level}</span>}
-      </span>
-      <span className="bd-who">
-        <span className="bd-name">
-          <strong>{title}</strong>
-          {p.isMe ? <span className="bd-you">{t("You")}</span> : p.name && <span className="bd-dim">{p.name}</span>}
-        </span>
-        {profile ? (
-          <RankLine p={profile} />
-        ) : (
-          <span className="bd-sub">{p.profile === "loading" ? t("Looking up player…") : p.role ? roleName(p.role) : ""}</span>
-        )}
-        {profile?.champion && p.champion && (
-          <span className="bd-sub tnum">
-            {tf("{n} games on {champion}", { n: profile.champion.games, champion: p.champion.name })}
-            <span className={tone(profile.champion.winRate / 100)}>{profile.champion.winRate}%</span>
-          </span>
-        )}
-        {profile && <Tags p={profile} />}
-        {!profile && p.notes.length > 0 && (
-          <span className="bd-chips">
-            {p.notes.map((n) => (
-              <span key={n} className="badge bd-chip">
-                {t(n)}
-              </span>
-            ))}
-          </span>
-        )}
-      </span>
-      <span className="bd-side">
-        {p.live ? (
-          <>
-            <span className="bd-kda tnum">
-              {p.live.killShare !== undefined && <span className="bd-dim">{tf("in {n}% of kills", { n: Math.round(p.live.killShare * 100) })}</span>}
-              <b>
-                {p.live.kills} / {p.live.deaths} / {p.live.assists}
-              </b>
-            </span>
-            <span className="bd-dim tnum">
-              {[p.live.cs !== undefined && tf("{n} CS", { n: p.live.cs }), p.live.csPerMin !== undefined && tf("{n} a minute", { n: p.live.csPerMin }), tf("{n} gold", { n: gold(p.live.gold) })].filter(Boolean).join(" · ")}
-            </span>
-            <span className="bd-items">
-              {p.live.items.map((i, n) => (
-                <GameIcon key={`${i.id}-${n}`} src={i.icon} name={i.name} size={20} />
-              ))}
-            </span>
-          </>
-        ) : profile ? (
-          <Form form={profile.form} />
-        ) : (
-          p.grade && <span className="badge">{tf("{grade} tier", { grade: p.grade })}</span>
-        )}
-      </span>
-    </li>
-  );
-}
-
-function Team({ title, players, bans, damage, enemy = false }: { title: string; players: BoardPlayer[]; bans: BoardChampion[]; damage?: BoardDamage; enemy?: boolean }) {
-  return (
-    <section className={`bd-team ${enemy ? "is-enemy" : "is-ally"}`} aria-label={title}>
-      <header className="bd-head">
-        <h2>{title}</h2>
-        <DamageBar d={damage} />
-      </header>
-      {players.length ? (
-        <ul>
-          {players.map((p) => (
-            <PlayerRow key={p.key} p={p} enemy={enemy} />
-          ))}
-        </ul>
-      ) : (
-        <p className="bd-note">{t(enemy ? "League shows their picks later in this mode." : "Waiting for your team.")}</p>
-      )}
-      <Bans list={bans} />
-    </section>
-  );
 }
 
 function PickRow({ p, n, laner }: { p: BoardPick; n?: number; laner?: BoardChampion }) {
@@ -496,6 +334,36 @@ function LaneRate({ v: { lane, laner } }: { v: BoardView }) {
   );
 }
 
+function Timers({ v: { objectives: o, gameTime } }: { v: BoardView }) {
+  if (!o) return null;
+  return (
+    <ul className="bd-timers">
+      {o.timers.map((x) => (
+        <li key={x.id} className={x.up ? "is-up" : x.at - gameTime <= 60 ? "is-soon" : ""}>
+          <ObjectiveIcon id={x.id} />
+          <span>{t(OBJECTIVE[x.id])}</span>
+          <b className="tnum">{x.up ? t("Up now") : clock(x.at - gameTime)}</b>
+          <span className="bd-dim tnum">{x.up ? (x.leaves ? tf("until {time}", { time: clock(x.leaves) }) : "") : tf("at {time}", { time: clock(x.at) })}</span>
+        </li>
+      ))}
+      {o.buffs.map((b) => (
+        <li key={`buff-${b.id}`} className={b.ally ? "is-ally" : "is-enemy"}>
+          <ObjectiveIcon id={b.id} />
+          <span>{tf(b.ally ? "Your {buff} buff" : "Their {buff} buff", { buff: t(OBJECTIVE[b.id]) })}</span>
+          <b className="tnum">{clock(b.ends - gameTime)}</b>
+        </li>
+      ))}
+      {o.inhibitors.map((i) => (
+        <li key={`${i.ally}-${i.lane}`} className={i.ally ? "is-ally" : "is-enemy"}>
+          <ObjectiveIcon id="inhibitor" />
+          <span>{tf(i.ally ? "Your inhibitor {lane}" : "Their inhibitor {lane}", { lane: i.lane ? t(LANE[i.lane]) : "" })}</span>
+          <b className="tnum">{clock(i.back - gameTime)}</b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Status({ v }: { v: BoardView }) {
   const o = v.objectives;
   return (
@@ -520,47 +388,58 @@ function Status({ v }: { v: BoardView }) {
           )}
         </div>
       )}
-      <LaneRate v={v} />
-      {o && (
-        <ul className="bd-timers">
-          {o.timers.map((x) => (
-            <li key={x.id} className={x.up ? "is-up" : x.at - v.gameTime <= 60 ? "is-soon" : ""}>
-              <span>{t(OBJECTIVE[x.id])}</span>
-              <b className="tnum">{x.up ? t("Up now") : clock(x.at - v.gameTime)}</b>
-              <span className="bd-dim tnum">{x.up ? (x.leaves ? tf("until {time}", { time: clock(x.leaves) }) : "") : tf("at {time}", { time: clock(x.at) })}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Timers v={v} />
     </div>
   );
 }
 
-function Game({ v }: { v: BoardView }) {
-  const live = v.stage === "game";
+function Match({ v }: { v: BoardView }) {
   return (
     <div className="bd-game">
-      {live && <Status v={v} />}
-      {!live && <LaneRate v={v} />}
-      <div className="bd-teams">
-        <Team title={t("Your team")} players={v.allies} bans={[]} damage={v.damage?.ally} />
-        <Team title={t("Enemy team")} players={v.enemies} bans={[]} damage={v.damage?.enemy} enemy />
-      </div>
-      <div className="bd-now">
-        {v.buy && <BuyNext advice={v.buy} title={t("Buy next")} />}
-        <Counters key={v.laner?.id} v={v} />
-      </div>
-      <Builds builds={v.builds} />
-      {live && v.gold && (
-        <div className="bd-charts">
-          <GoldGraph history={v.goldHistory} />
-          <Lanes lanes={v.lanes} />
+      {v.stage === "game" ? <Status v={v} /> : <LaneRate v={v} />}
+      {v.stage === "game" && (
+        <div className="bd-now">
+          {v.buy && <BuyNext advice={v.buy} title={t("Buy next")} />}
+          <div className="bd-stack">
+            {v.compare && <BoardCompare data={v.compare} laner={v.laner} />}
+            <Lanes lanes={v.lanes} />
+          </div>
         </div>
       )}
+      {v.stage === "game" && v.gold && <GoldGraph history={v.goldHistory} />}
+      <Counters key={v.laner?.id} v={v} />
+      <Builds builds={v.builds} />
     </div>
   );
 }
 
+function Players({ v }: { v: BoardView }) {
+  return (
+    <div className="bd-teams">
+      <Team title={t("Your team")} players={v.allies} damage={v.damage?.ally} />
+      <Team title={t("Enemy team")} players={v.enemies} damage={v.damage?.enemy} enemy />
+    </div>
+  );
+}
+
+function PageTabs({ hotkeys }: { hotkeys: BoardView["hotkeys"] }) {
+  const page = useBoardPage();
+  return (
+    <div className="bd-tabs" role="tablist" aria-label={t("Match window")}>
+      {PAGES.map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={page === id} onClick={() => showPage(id)}>
+          {t(label)}
+          {hotkeys[id] && <Kbd>{hotkeys[id]}</Kbd>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const PAGES: Array<[BoardPage, string]> = [
+  ["match", "Your match"],
+  ["players", "Players"],
+];
 const TITLE: Record<BoardView["stage"], string> = { idle: "Match window", champselect: "Champ select", loading: "Loading screen", game: "In game" };
 const EDGES: Array<[ResizeDirection, string]> = [
   ["North", "n"],
@@ -580,6 +459,7 @@ function drag(e: MouseEvent<HTMLElement>) {
 export default function Board() {
   const v = useBoard();
   useLanguage(v?.language ?? "en");
+  const page = useBoardPage();
   const stage = v?.stage ?? "idle";
   const locked = !!v?.allies.some((p) => p.isMe && p.locked);
   return (
@@ -589,7 +469,8 @@ export default function Board() {
         <h1>{t(TITLE[stage])}</h1>
         {stage === "game" && <span className="bd-clock tnum">{clock(v!.gameTime)}</span>}
         {v?.role && stage !== "idle" && <span className="badge badge-gold">{tf("You: {role}", { role: roleName(v.role) })}</span>}
-        <button type="button" className="icon-btn" onClick={() => void setMatchWindow(false)} aria-label={t("Hide window")} title={v?.hotkey ? `${t("Hide window")} (${v.hotkey})` : t("Hide window")}>
+        {v && (stage === "loading" || stage === "game") && <PageTabs hotkeys={v.hotkeys} />}
+        <button type="button" className="icon-btn" onClick={() => void setMatchWindow(false)} aria-label={t("Hide window")} title={t("Hide window")}>
           <Icon name="close" size={16} />
         </button>
       </header>
@@ -608,7 +489,7 @@ export default function Board() {
             <Team title={t("Enemy team")} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
           </div>
         ) : (
-          <Game v={v} />
+          <div role="tabpanel" aria-label={t(page === "match" ? "Your match" : "Players")}>{page === "match" ? <Match v={v} /> : <Players v={v} />}</div>
         )}
       </main>
       {isTauri && (

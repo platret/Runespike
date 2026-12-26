@@ -65,10 +65,10 @@ describe("match window in champ select", () => {
     ]);
     expect(view.enemies.map((p) => [p.role, p.champion?.id])).toEqual([
       ["top", "Malphite"],
-      ["adc", "Ezreal"],
       [undefined, undefined],
+      ["adc", "Ezreal"],
     ]);
-    expect(needs).toEqual({ position: "adc", champions: ["Ezreal"] });
+    expect(needs).toContainEqual({ champion: "Ezreal", position: "adc" });
   });
 
   it("ranks your role's champions without the ones that are gone", () => {
@@ -87,7 +87,7 @@ describe("match window in champ select", () => {
 
   it("suggests bans for the champion you want while nobody is picked", () => {
     const open = raw({ theirTeam: [] });
-    expect(draft(open).needs).toEqual({ position: "adc", champions: ["Jinx"] });
+    expect(draft(open).needs).toEqual([{ champion: "Jinx", position: "adc" }]);
     const { view } = draft(open, { matchups: { [matchupKey("Jinx", "adc")]: { status: "ok", at: 0, rows: [{ championKey: "Ezreal", winRate: 0.47, games: 4000 }] } } });
     expect(view.banFor?.id).toBe("Jinx");
     expect(view.banIdeas.map((b) => [b.champion.id, b.winRate])).toEqual([["Ezreal", 0.47]]);
@@ -104,7 +104,7 @@ describe("match window in champ select", () => {
     expect(draft(raw(), { settings: { ...DEFAULT_SETTINGS, streamerMode: true } }).view.allies.every((p) => !p.name)).toBe(true);
     const aram = draft(raw({ theirTeam: [] }), { mode: "aram" });
     expect(aram.view.picks.status).toBe("off");
-    expect(aram.needs).toBeUndefined();
+    expect(aram.needs).toEqual([]);
   });
 
   it("tells how to counter their team, lane opponent first, with your own abilities", () => {
@@ -129,6 +129,31 @@ describe("match window in champ select", () => {
     expect(draft(raw(), { settings: { ...DEFAULT_SETTINGS, webStats: false } }).view.picks.status).toBe("off");
     expect(draft(raw(), { tierList: { status: "error" } }).view.picks.status).toBe("error");
     expect(draft(raw(), { tierList: undefined }).view.picks.status).toBe("loading");
+  });
+});
+
+describe("counters for every lane", () => {
+  const table = (...rows: Array<[string, number, number]>) => ({ status: "ok" as const, at: 0, rows: rows.map(([championKey, winRate, games]) => ({ championKey, winRate, games })) });
+
+  it("shows the three best answers to each enemy and how your team's pick does", () => {
+    const matchups = {
+      [matchupKey("Ezreal", "adc")]: table(["Jinx", 0.52, 4000], ["MissFortune", 0.47, 3000], ["Vayne", 0.4, 5000], ["Lux", 0.3, 20], ["Ashe", 0.48, 2000], ["Garen", 0.2, 9000]),
+      [matchupKey("Malphite", "top")]: table(["Garen", 0.45, 2500]),
+    };
+    const { view, needs } = draft(raw({ bans: { myTeamBans: [key("Vayne")], theirTeamBans: [] } }), { matchups });
+    const answers = (id: string) => view.enemies.find((p) => p.champion?.id === id)?.answers;
+    expect(answers("Ezreal")).toMatchObject({ status: "ok", mine: true, ours: { champion: { id: "Jinx" }, games: 4000 } });
+    expect(answers("Ezreal")!.best.map((a) => a.champion.id)).toEqual(["MissFortune", "Ashe"]);
+    expect(answers("Malphite")).toMatchObject({ mine: false, best: [], ours: { champion: { id: "Garen" }, winRate: 0.55 } });
+    expect(needs).toEqual([
+      { champion: "Ezreal", position: "adc" },
+      { champion: "Malphite", position: "top" },
+    ]);
+  });
+
+  it("says it's loading until the numbers are there, and stays away outside the Rift", () => {
+    expect(draft(raw()).view.enemies.map((p) => p.answers?.status)).toEqual(["loading", undefined, "loading"]);
+    expect(draft(raw(), { mode: "aram" }).view.enemies.every((p) => !p.answers)).toBe(true);
   });
 });
 
@@ -159,7 +184,7 @@ describe("match window in a game", () => {
     expect(view.goldHistory).toEqual([{ t: 600, diff: 1000 }]);
     expect(view.objectives?.timers.length).toBeGreaterThan(0);
     expect(view.picks.status).toBe("off");
-    expect(needs).toEqual({ position: "adc", champions: ["Ezreal"] });
+    expect(needs).toContainEqual({ champion: "Ezreal", position: "adc" });
   });
 
   it("tells who plays together, on which champions and with how much mastery", () => {
@@ -208,6 +233,6 @@ describe("match window in a game", () => {
     const { view, needs } = buildBoard({ data, settings: DEFAULT_SETTINGS, mode: "sr", champSelect: null, game: null, profiles: {}, matchups: {}, timeline: [], position: "adc" });
     expect(view).toMatchObject({ stage: "idle", allies: [], enemies: [], counters: [] });
     expect(view.role).toBeUndefined();
-    expect(needs).toBeUndefined();
+    expect(needs).toEqual([]);
   });
 });

@@ -68,6 +68,22 @@ export function laneResult(matchups: OpggMatchup[] | undefined, championId: stri
   return m && m.games >= MIN_LANE_GAMES ? { winRate: 1 - m.winRate, games: m.games } : undefined;
 }
 
+export interface LaneAnswer extends LaneResult {
+  champion: Champion;
+}
+
+export function laneAnswers(o: { matchups: OpggMatchup[]; data: StaticData; taken: Champion[]; count: number }): LaneAnswer[] {
+  const gone = new Set(o.taken.map((c) => c.id));
+  const trusted = (r: LaneResult) => ((r.winRate - 0.5) * r.games) / (r.games + LANE_HALF);
+  return o.matchups
+    .flatMap((m) => {
+      const champion = o.data.championsById.get(resolveChampionId(m.championKey, o.data) ?? "");
+      return champion && !gone.has(champion.id) && m.games >= MIN_LANE_GAMES && m.winRate < 0.5 ? [{ champion, winRate: 1 - m.winRate, games: m.games }] : [];
+    })
+    .sort((a, b) => trusted(b) - trusted(a))
+    .slice(0, o.count);
+}
+
 export interface CounterPicksInput {
   data: StaticData;
   rows: ChampionTierRow[];

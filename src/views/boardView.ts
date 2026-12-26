@@ -34,18 +34,37 @@ export interface BoardPremade {
   with: string[];
 }
 
+export interface BoardSpan {
+  games: number;
+  wins: number;
+}
+
+export interface BoardAnswer extends LaneResult {
+  champion: BoardChampion;
+}
+
+export interface BoardAnswers {
+  status: "loading" | "ok" | "error";
+  best: BoardAnswer[];
+  ours?: BoardAnswer;
+  mine: boolean;
+}
+
 export interface BoardProfile {
   level?: number;
   rank: string;
   tier?: string;
   winRate?: number;
   games: number;
-  champion?: { games: number; winRate: number };
+  wins?: number;
+  iconUrl?: string;
+  ladder?: number;
+  champion?: { games: number; wins: number; winRate: number; kda?: [number, number, number] };
+  today: BoardSpan;
+  last: BoardSpan & { month: boolean };
   mastery?: { level: number; points: number };
   mains: BoardMain[];
   role?: TierPosition;
-  avg?: { kills: number; deaths: number; assists: number };
-  form: boolean[];
   tags: ScoutTag[];
 }
 
@@ -102,11 +121,14 @@ export interface BoardPlayer {
   role?: TierPosition;
   champion?: BoardChampion;
   locked: boolean;
+  named: boolean;
   name?: string;
   grade?: string;
   notes: EnemyNote[];
   profile: BoardProfile | "loading" | "none";
   premade?: BoardPremade;
+  spells: BoardItem[];
+  answers?: BoardAnswers;
   live?: BoardLive;
 }
 

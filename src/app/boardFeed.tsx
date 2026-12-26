@@ -42,14 +42,13 @@ export function BoardFeed() {
     [data, settings, mode, champSelect, game, power, profiles, tierList, matchups, timeline, position, builds, book, advice],
   );
   const view = built?.view;
-  const wanted = built?.needs ? `${built.needs.position}|${built.needs.champions.join()}` : "";
+  const wanted = (built?.needs ?? []).map((n) => `${n.champion}|${n.position}`).join();
 
   useEffect(() => {
     if (view) sendBoard(view);
   }, [view]);
   useEffect(() => {
-    const needs = built?.needs;
-    if (needs) for (const id of needs.champions) void actions.loadMatchups(id, needs.position);
+    for (const need of built?.needs ?? []) void actions.loadMatchups(need.champion, need.position);
   }, [wanted, champSelect]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (view && view.stage !== "idle") void actions.loadTierList(mode);

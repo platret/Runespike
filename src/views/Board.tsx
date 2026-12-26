@@ -461,7 +461,7 @@ export default function Board() {
   useLanguage(v?.language ?? "en");
   const page = useBoardPage();
   const stage = v?.stage ?? "idle";
-  const locked = !!v?.allies.some((p) => p.isMe && p.locked);
+  const hidden = stage === "champselect" && !!v?.allies.some((p) => !p.isMe && !p.named);
   return (
     <div className="board" data-stage={stage}>
       <header className="bd-bar" onMouseDown={drag}>
@@ -478,15 +478,16 @@ export default function Board() {
         {!v || stage === "idle" ? (
           <p className="bd-note is-idle">{t("Both teams show here when champ select starts.")}</p>
         ) : stage === "champselect" ? (
-          <div className="bd-draft">
-            <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} />
-            <div className="bd-middle">
-              <Builds builds={v.builds} />
-              {!locked && <Picks key="picks" v={v} />}
-              <Counters key={v.laner?.id ?? "none"} v={v} />
-              {locked && <Picks key="picks" v={v} />}
-            </div>
+          <div className="bd-teams">
+            <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} note={hidden ? t("League hides names in this queue. Their stats show on the loading screen.") : undefined} />
             <Team title={t("Enemy team")} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
+            <div className="bd-now">
+              <Picks key="picks" v={v} />
+              <div className="bd-stack">
+                <Builds builds={v.builds} />
+                <Counters key={v.laner?.id ?? "none"} v={v} />
+              </div>
+            </div>
           </div>
         ) : (
           <div role="tabpanel" aria-label={t(page === "match" ? "Your match" : "Players")}>{page === "match" ? <Match v={v} /> : <Players v={v} />}</div>

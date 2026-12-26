@@ -20,11 +20,15 @@ test("Match window waits, then shows both teams and the best picks in champ sele
   await sampleStage(page, "Champ select");
   await expect(board.getByRole("heading", { name: "Champ select" })).toBeVisible();
   await expect(board.getByText("You: ADC")).toBeVisible();
-  await expect(team(board, "Your team").locator(".bd-player")).toHaveCount(5);
-  await expect(team(board, "Enemy team").locator(".bd-player")).toHaveCount(5);
+  await expect(team(board, "Your team").locator(".pc")).toHaveCount(5);
+  await expect(team(board, "Enemy team").locator(".pc")).toHaveCount(5);
   await expect(team(board, "Enemy team")).toContainText("Nautilus");
   await expect(team(board, "Enemy team")).toContainText("Not picked yet");
   await expect(team(board, "Enemy team").locator(".bd-ban")).toHaveCount(5);
+  await expect(team(board, "Your team").locator(".pc-rings")).toHaveCount(5);
+  await expect(team(board, "Enemy team").locator(".pc.is-lane")).toContainText("Your best counters");
+  await expect(team(board, "Enemy team").locator(".pc.is-lane li")).toHaveCount(3);
+  await expect(team(board, "Enemy team").locator(".pc").nth(1)).toContainText("Best against Vi");
 
   const picks = board.getByRole("region", { name: "Best ADC picks" });
   await expect(picks).toContainText("Against Jinx and the rest of their team");
@@ -76,10 +80,12 @@ test("Match window has a page for your match and one for the players", async ({ 
   await tab(/Players/).click();
   await expect(doing).toHaveCount(0);
   const enemies = team(board, "Enemy team");
-  await expect(enemies.locator(".bd-player")).toHaveCount(5);
-  await expect(enemies).toContainText("Mastery 590k");
-  await expect(enemies.locator(".bt-group")).toHaveText([/Duo · Nautilus/, /Duo · Jinx/]);
-  await expect(enemies.locator(".bd-player").first().locator(".bt-main")).toHaveCount(2);
+  await expect(enemies.locator(".pc")).toHaveCount(5);
+  await expect(enemies.locator(".pc-mastery").nth(3)).toHaveText("28590k");
+  await expect(enemies.locator(".pc-live")).toHaveCount(5);
+  await expect(enemies.locator(".pf-party")).toHaveText([/Duo · Nautilus/, /Duo · Jinx/]);
+  await expect(enemies.locator(".pc").first().locator(".pc-tag").first()).toHaveText("Dies a lot");
+  await expect(enemies.locator(".pc-cell").first()).toContainText("20%");
   expect(await noSideScroll(board)).toBe(true);
 
   await emit(board, "board-page", { page: "match", pressed: true });
@@ -95,7 +101,7 @@ test("Match window goes back to waiting when the match ends, and hides names for
   const board = await openBoard(context);
   await emit(page, "live-game", liveGame());
   await board.getByRole("tab", { name: /Players/ }).click();
-  await expect(board.locator(".bd-player")).not.toHaveCount(0);
+  await expect(board.locator(".pc")).not.toHaveCount(0);
   await expect(board.locator(".bd-name .bd-dim")).toHaveCount(0);
   await emit(page, "live-game-ended", null);
   await expect(board.locator(".bd-note.is-idle")).toBeVisible();
@@ -105,7 +111,7 @@ test("Match window opened late gets the whole picture, and fits a narrow window"
   const page = await start();
   await sampleStage(page, "Champ select");
   const board = await openBoard(context);
-  await expect(board.locator(".bd-player")).toHaveCount(10);
+  await expect(board.locator(".pc")).toHaveCount(10);
   await board.setViewportSize({ width: 820, height: 560 });
   expect(await noSideScroll(board)).toBe(true);
 });

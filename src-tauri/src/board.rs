@@ -10,7 +10,7 @@ use crate::{capture_privacy, diag, hud, store, AppState};
 
 const LABEL: &str = "board";
 const FILE: &str = "window-match.json";
-const SIZE: (f64, f64) = (1240.0, 860.0);
+const SIZE: (f64, f64) = (1240.0, 970.0);
 const TOP_GAP: f64 = 16.0;
 
 pub const MATCH: &str = "match";
@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn opens_at_the_top_of_the_monitor_league_is_not_on() {
         let p = spot(None, &[MAIN, SECOND], Some(0)).unwrap();
-        assert_eq!(p, Placement { x: -1580, y: 232, w: 1240, h: 860 });
+        assert_eq!(p, Placement { x: -1580, y: 232, w: 1240, h: 970 });
         let other = spot(None, &[MAIN, SECOND], Some(1)).unwrap();
         assert!(other.x >= 0 && other.y == 16);
         assert_eq!(spot(None, &[MAIN, SECOND], None), Some(p));

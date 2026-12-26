@@ -1,5 +1,5 @@
 import { analyzeComp } from "../engine/comp";
-import { banIdeas, counterPicks, enemyNotes, laneResult, type CounterPick } from "../engine/counterPicks";
+import { banIdeas, counterPicks, enemyNotes, laneAnswers, laneResult, type CounterPick } from "../engine/counterPicks";
 import { counterCards, type SpellBook } from "../engine/counterplay";
 import { comparison } from "../engine/compare";
 import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
@@ -13,8 +13,8 @@ import { inventoryValue } from "../engine/intel";
 import type { TimelineSample } from "../engine/timeline";
 import type { PickAdvice } from "../engine/pickTypes";
 import type { Champion, GameSnapshot, PlayerState, StaticData } from "../engine/types";
-import { mainsOf, partiesOf } from "./playerFacts";
-import type { BoardBuilds, BoardChampion, BoardPick, BoardPlayer, BoardProfile, BoardView } from "../views/boardView";
+import { averageOn, latelyOf, mainsOf, partiesOf } from "./playerFacts";
+import type { BoardAnswers, BoardBuilds, BoardChampion, BoardItem, BoardPick, BoardPlayer, BoardProfile, BoardView } from "../views/boardView";
 import { matchupKey, themeVars, type ChampSelectState, type MatchupTable, type Settings, type TierListState } from "./store";
 
 export interface BoardInput {
@@ -32,46 +32,78 @@ export interface BoardInput {
   builds?: BoardBuilds;
   advice?: PickAdvice;
   book?: SpellBook;
+  now?: number;
 }
 
-export interface BoardNeeds {
+export interface BoardNeed {
+  champion: string;
   position: TierPosition;
-  champions: string[];
 }
 
 const BEST = 8;
 const YOURS = 4;
 const TEAM = 5;
-const TAGS = 3;
-const FORM = 10;
+const TAGS = 5;
+const ANSWERS = 3;
+const DDRAGON = "https://ddragon.leagueoflegends.com/cdn";
 
 const face = (c: Champion): BoardChampion => ({ id: c.id, name: c.name, icon: c.icon });
 const order = (r?: TierPosition) => (r ? TIER_POSITIONS.indexOf(r) : TIER_POSITIONS.length);
 const byRole = (list: BoardPlayer[]) => (list.some((p) => p.role) ? [...list].sort((a, b) => order(a.role) - order(b.role)) : list);
+
+const known = (list: Array<Champion | undefined>) => list.filter((c): c is Champion => !!c);
+
+function byLane(list: BoardPlayer[]): BoardPlayer[] {
+  const open = list.filter((p) => !p.role);
+  const seated = TIER_POSITIONS.flatMap((role) => list.find((p) => p.role === role) ?? open.shift() ?? []);
+  return list.some((p) => p.role) ? [...seated, ...list.filter((p) => !seated.includes(p))] : list;
+}
 
 function profileOf(o: BoardInput, id: string | undefined, champion?: Champion, queue?: string, position?: string): BoardPlayer["profile"] {
   const p = id ? o.profiles[id] : undefined;
   if (p === "loading") return "loading";
   if (!p || typeof p !== "object") return "none";
   const s = summarizeProfile(p, champion);
-  const known = p.source !== "lcu";
+  const ranked = p.source !== "lcu";
   const mastery = champion && p.mastery?.find((m) => m.key === champion.id);
   const role = opggPosition(s.mainRole);
+  const kda = champion && averageOn(p.recent, champion);
   const out: BoardProfile = {
     ...(p.level !== undefined ? { level: p.level } : {}),
-    rank: known ? rankLabel(p.rank) : "",
-    ...(known && p.rank ? { tier: p.rank.tier } : {}),
-    ...(s.seasonWinRate !== undefined ? { winRate: s.seasonWinRate } : {}),
+    ...(p.iconId ? { iconUrl: `${DDRAGON}/${o.data.version}/img/profileicon/${p.iconId}.png` } : {}),
+    rank: ranked ? rankLabel(p.rank) : "",
+    ...(ranked && p.rank ? { tier: p.rank.tier } : {}),
+    ...(p.ladderRank ? { ladder: p.ladderRank } : {}),
+    ...(s.seasonWinRate !== undefined ? { winRate: s.seasonWinRate, wins: p.rank!.wins } : {}),
     games: s.seasonGames,
-    ...(s.champion?.games ? { champion: { games: s.champion.games, winRate: s.champion.winRate } } : {}),
+    ...(s.champion?.games ? { champion: { games: s.champion.games, wins: s.champion.wins, winRate: s.champion.winRate, ...(kda ? { kda } : {}) } } : {}),
     ...(mastery ? { mastery: { level: mastery.level, points: mastery.points } } : {}),
     mains: mainsOf(p, o.data).map((m) => ({ ...m, champion: face(m.champion) })),
     ...(role ? { role } : {}),
-    ...(s.avg ? { avg: { kills: s.avg.kills, deaths: s.avg.deaths, assists: s.avg.assists } } : {}),
-    form: s.form.slice(0, FORM).map((r) => r === "WIN"),
+    ...latelyOf(p.recent, o.now ?? Date.now()),
     tags: scoutTags(p, champion, queue, { position }).slice(0, TAGS),
   };
   return out;
+}
+
+const spellsOf = (ids: number[] | undefined, data: StaticData): BoardItem[] =>
+  (ids ?? []).flatMap((id) => {
+    const spell = data.spells.get(id);
+    return spell ? [{ id, name: spell.name, icon: spell.icon }] : [];
+  });
+
+function answersTo(o: BoardInput, foe: Seat, allies: BoardPlayer[], taken: Champion[], mine: boolean): BoardAnswers | undefined {
+  if (!foe.champion || !foe.role || !o.settings.webStats) return undefined;
+  const table = o.matchups[matchupKey(foe.champion.id, foe.role)];
+  const matchups = table?.rows ?? [];
+  const pick = allies.find((p) => p.role === foe.role)?.champion;
+  const result = pick && laneResult(matchups, pick.id, o.data);
+  return {
+    status: matchups.length ? "ok" : (table?.status ?? "loading"),
+    best: laneAnswers({ matchups, data: o.data, taken, count: ANSWERS }).map((a) => ({ ...a, champion: face(a.champion) })),
+    ...(result ? { ours: { ...result, champion: pick } } : {}),
+    mine,
+  };
 }
 
 function withPremades(players: BoardPlayer[], ids: Array<string | undefined>, profiles: BoardInput["profiles"]): BoardPlayer[] {
@@ -94,26 +126,34 @@ function draftTeams(o: BoardInput, cs: ChampSelectState, rows: ChampionTierRow[]
       role,
       ...(champion ? { champion: face(champion), grade: grade(champion, role) } : {}),
       locked: !!m.champion && m.locked !== false,
+      named: !!m.riotId,
       ...(m.riotId && names ? { name: m.riotId.split("#")[0] } : {}),
       notes: [],
+      spells: spellsOf(m.spells, o.data),
       profile: profileOf(o, m.riotId, champion, o.mode === "sr" ? "SOLORANKED" : "ARAM", m.position),
     };
   });
   const seats = (cs.foes ?? []).map((f) => ({ champion: f.champion, role: opggPosition(f.position), cell: f.cell }));
   const foes = o.mode === "sr" ? seatRoles(seats, rows) : seats;
-  const enemies = foes.map(
-    (f): BoardPlayer => ({
+  const myRole = opggPosition(cs.position);
+  const taken = [...known([...(cs.mates ?? []).filter((m) => !m.isMe).map((m) => m.champion), ...foes.map((f) => f.champion)]), ...(cs.bans?.ally ?? []), ...(cs.bans?.enemy ?? [])];
+  const enemies = foes.map((f): BoardPlayer => {
+    const answers = o.mode === "sr" ? answersTo(o, f as Seat, allies, taken, !!myRole && f.role === myRole) : undefined;
+    return {
       key: `e${f.cell}`,
       isMe: false,
       role: f.role,
       ...(f.champion ? { champion: face(f.champion), grade: grade(f.champion, f.role) } : {}),
       locked: !!f.champion,
+      named: false,
       notes: f.champion ? enemyNotes(f.champion) : [],
+      spells: [],
       profile: "none",
-    }),
-  );
+      ...(answers ? { answers } : {}),
+    };
+  });
   const ids = (cs.mates ?? []).map((m) => m.riotId);
-  return { allies: byRole(withPremades(allies, ids, o.profiles)), enemies: byRole(enemies), foes: foes as Seat[] };
+  return { allies: byRole(withPremades(allies, ids, o.profiles)), enemies: byLane(enemies), foes: foes as Seat[] };
 }
 
 function gameTeams(o: BoardInput, game: GameSnapshot, rows: ChampionTierRow[]) {
@@ -131,8 +171,10 @@ function gameTeams(o: BoardInput, game: GameSnapshot, rows: ChampionTierRow[]) {
       role,
       ...(p.champion ? { champion: face(p.champion), grade: findTierRow(rows, p.champion.id, role)?.tier } : {}),
       locked: true,
+      named: true,
       ...(names && p.riotId.includes("#") ? { name: p.riotId.split("#")[0] } : {}),
       notes: enemy && p.champion ? enemyNotes(p.champion) : [],
+      spells: spellsOf(p.spells, o.data),
       profile: profileOf(o, p.riotId, p.champion, queue, p.position),
       ...(game.loading
         ? {}
@@ -182,12 +224,10 @@ function compare(o: BoardInput, game: GameSnapshot, laner?: Champion, role?: Tie
   return comparison({ game, data: o.data, laner: game.enemies.find((p) => p.champion?.id === laner?.id), peers, position: role?.toUpperCase() });
 }
 
-const known = (list: Array<Champion | undefined>) => list.filter((c): c is Champion => !!c);
-
 export const matchChampions = (cs: ChampSelectState | null, game: GameSnapshot | null): Champion[] =>
   known(cs ? [cs.me ?? cs.hover, ...(cs.foes ?? []).map((f) => f.champion)] : game ? [game.me.champion, ...game.enemies.map((p) => p.champion)] : []);
 
-export function buildBoard(o: BoardInput): { view: BoardView; needs?: BoardNeeds } {
+export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[] } {
   const { data, settings, mode, champSelect: cs, game } = o;
   const rows = o.tierList?.rows ?? [];
   const sr = mode === "sr";
@@ -252,6 +292,6 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs?: BoardNeeds
     gameTime: live ? Math.floor(live.gameTime) : 0,
     ...(live && objectives(live) ? { objectives: objectives(live) } : {}),
   };
-  const champions = [...(laner ? [laner.id] : []), ...(wantsBans ? [hopeful.id] : [])];
-  return { view, ...(role && champions.length ? { needs: { position: role, champions } } : {}) };
+  const lanes = cs && sr ? foes.flatMap((f) => (f.champion && f.role ? [{ champion: f.champion.id, position: f.role as TierPosition }] : [])) : laner && role ? [{ champion: laner.id, position: role }] : [];
+  return { view, needs: wantsBans ? [...lanes, { champion: hopeful.id, position: role }] : lanes };
 }

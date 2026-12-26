@@ -218,6 +218,15 @@ describe("overlay defaults", () => {
     expect(again.hotkeyHud).toBe("Ctrl+Alt+O");
   });
 
+  it("moves the objective timers clear of League's own once, and keeps a spot you chose", () => {
+    const at = (hudLook: number, x: number) => normalizeSettings({ hudLook, hud: { layout: { timers: { x, y: 0.005 } } } } as never).hud.layout.timers.x;
+    expect(at(4, 0.39)).toBe(DEFAULT_SETTINGS.hud.layout.timers.x);
+    expect(at(4, 0.2)).toBeCloseTo(0.238);
+    expect(at(DEFAULT_SETTINGS.hudLook, 0.39)).toBe(0.39);
+    const perMode = normalizeSettings({ hudLook: 4, hudByMode: { sr: { layout: { timers: { x: 0.39, y: 0.005 } } } } } as never).hudByMode.sr;
+    expect(perMode?.layout?.timers.x).toBe(DEFAULT_SETTINGS.hud.layout.timers.x);
+  });
+
   it("moves an overlay that was never moved next to the items, once, and leaves the rest of its look alone", () => {
     const old = { hudLook: 2, hotkeyBoard: "Ctrl+Alt+B", hud: { position: "top-right", x: null, y: null, scale: 1, opacity: 0.86 } };
     const s = normalizeSettings(old);

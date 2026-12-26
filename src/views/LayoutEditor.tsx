@@ -17,6 +17,7 @@ import { HudCard, hudHasContent, sampleModel } from "./MiniHud";
 import { HUD_DEFAULTS, HUD_ELEMENTS, HUD_OPACITY, abilitySlotCss, hudOf, sameLayout, withLayoutOf, withReset, type HudElementId, type HudSettings } from "./hudSettings";
 import { dragRect, moveElement, nudgeStep, resizable, resizeElement, unionRect, type Guide, type Rect } from "./layoutMath";
 import { AbilityArrow, Badge, SAMPLE_CARDS, badgeStyle, topRowStyle, type SampleBadge } from "./layerParts";
+import { CoachCard, SAMPLE_COACH } from "./LaneCoach";
 import { SAMPLE_TIMERS, TimerBar } from "./ObjectiveTimers";
 import "./layoutEditor.css";
 
@@ -26,6 +27,7 @@ const LABEL: Record<HudElementId, string> = {
   levelup: "Level-up arrow",
   notices: "Notices",
   timers: "Objective timers",
+  coach: "Lane coach",
 };
 
 /** What to measure inside each piece's container (null: the container itself). */
@@ -35,6 +37,7 @@ const BOX: Record<HudElementId, string | null> = {
   levelup: ".nl-lvl-arrow",
   notices: ".nl-pick-reminder",
   timers: null,
+  coach: null,
 };
 
 const SAMPLE_BADGES: SampleBadge[] = [
@@ -324,6 +327,7 @@ export function LayoutEditor() {
           </div>
         )}
         {settings.objectiveTimers && settings.hudEnabled && !augments && <TimerBar timers={SAMPLE_TIMERS} now={0} style={topRowStyle(cur.layout.timers)} barRef={(el) => void (nodes.current.timers = el)} />}
+        {settings.laneCoach && settings.hudEnabled && !augments && <CoachCard coach={SAMPLE_COACH} now={0} style={topRowStyle(cur.layout.coach)} cardRef={(el) => void (nodes.current.coach = el)} />}
         <HudCard hud={cur} model={model} hotkey={settings.hotkeyToggle} editing panelRef={(el) => void (nodes.current.hud = el)} />
       </div>
 

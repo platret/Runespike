@@ -1570,11 +1570,6 @@ const words: Words = {
   "You: {role}": "Você: {role}",
   "Both teams show here when champ select starts.": "Os dois times aparecem aqui quando a seleção de campeões começa.",
   "Match window": "Janela da partida",
-  "Dragon": "Dragão",
-  "Elder Dragon": "Dragão Ancião",
-  "Voidgrubs": "Vastilarvas",
-  "Rift Herald": "Arauto do Vale",
-  "Baron": "Barão",
   "Dives you": "Mergulha em você",
   "Hard engage": "Iniciação forte",
   "Heals": "Cura",
@@ -1784,6 +1779,7 @@ const words: Words = {
   "Download": "Baixar",
   "{version} is ready": "{version} está pronta",
   "{version} is out": "Saiu a {version}",
+  "Weighs pushing against freezing from deaths, levels, items and objectives. It can't see the wave itself.": "Compara empurrar e congelar com base em mortes, níveis, itens e objetivos. Não consegue ver a onda.",
 };
 
 export default words;

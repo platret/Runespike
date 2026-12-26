@@ -8,7 +8,7 @@
   background: rgba(var(--nl-plate), 0.72);
   box-shadow: inset 0 0 0 1px rgba(226, 183, 94, 0.2);
   font-size: calc(var(--u-base) * 1.12);
-  transform: translateX(-50%);
+  transform: translateX(-100%);
   white-space: nowrap;
 }
 .nl-timer {

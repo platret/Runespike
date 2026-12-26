@@ -148,7 +148,7 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
       position: str(p.position) || undefined,
       ...(spells.length ? { spells } : {}),
       ...(typeof p.scores?.creepScore === "number" ? { creepScore: p.scores.creepScore } : {}),
-      ...(isMe && p.isDead ? { dead: true } : {}),
+      ...(p.isDead ? { dead: true, respawnIn: Math.max(0, num(p.respawnTimer)) } : {}),
     };
   });
   const seen: Record<string, number> = {};
@@ -179,6 +179,7 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   const tower = events.find((e) => e?.EventName === "TurretKilled" && typeof e.EventTime === "number");
   const objectives = objectiveEvents(events, players, mapped);
   const gameTime = num(raw.gameData?.gameTime);
+  const maxHealth = num(active.championStats?.maxHealth);
   const ab = active.abilities;
   const rank = (k: string) => {
     const v = ab?.[k]?.abilityLevel;
@@ -200,6 +201,7 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
     ...(tower ? { firstTowerAt: tower.EventTime } : {}),
     ...(objectives.length ? { events: objectives } : {}),
     ...(me.dead && myRespawn !== undefined ? { respawnIn: Math.max(0, Math.ceil(myRespawn)) } : {}),
+    ...(maxHealth > 0 ? { health: Math.min(1, Math.max(0, num(active.championStats?.currentHealth) / maxHealth)) } : {}),
     ...(Object.values(ranks).every((v) => v !== undefined) ? { skills: ranks as Record<"Q" | "W" | "E" | "R", number> } : {}),
     ...(apheliosMain(ab?.Q) ? { apheliosMain: apheliosMain(ab?.Q) } : {}),
   };

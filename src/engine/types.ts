@@ -157,8 +157,9 @@ export interface PlayerState {
   /** Their items show they're building this damage type, not their champion's usual one (`champion`
    *  is then that build: AD Katarina, AP Shaco…). */
   builtAs?: "ad" | "ap";
-  /** You only: dead right now (Live Client API). */
+  /** Dead right now, as on the scoreboard (Live Client API). */
   dead?: boolean;
+  respawnIn?: number;
   /** Scoreboard minions + monsters killed, when the live game reports it. */
   creepScore?: number;
   /** You only: your vision score (Live Client API `wardScore`), when the game reports it. */
@@ -190,6 +191,7 @@ export interface GameSnapshot {
   skills?: Record<"Q" | "W" | "E" | "R", number>;
   /** Seconds until you respawn, while dead. */
   respawnIn?: number;
+  health?: number;
   /** Game time (s) of the first turret kill (Live Client events), if any. */
   firstTowerAt?: number;
   events?: ObjectiveEvent[];

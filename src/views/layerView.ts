@@ -9,6 +9,7 @@ import { LANGUAGES, type Lang } from "../i18n";
 import type { HudModel } from "./MiniHud";
 import { SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings, type ScanRegion } from "./hudSettings";
 import type { LoadingPlayerTags } from "./loadingTagSpot";
+import type { LaneCoach } from "../engine/laneCoach";
 import type { Objectives } from "../engine/objectives";
 
 /** Main → HUD: the view changed (only the changed top-level keys, unless `full`). */
@@ -33,6 +34,7 @@ export interface LayerSettings {
   hudEnabled: boolean;
   hudBig: boolean;
   objectiveTimers: boolean;
+  laneCoach: boolean;
   scanRegion: ScanRegion;
   badgePlacement: "above" | "below";
   hud: HudSettings;
@@ -50,6 +52,7 @@ export const LAYER_DEFAULTS: Omit<LayerSettings, "hud"> = {
   hudEnabled: true,
   hudBig: true,
   objectiveTimers: true,
+  laneCoach: true,
   scanRegion: SCAN_REGION,
   badgePlacement: "above",
 };
@@ -61,7 +64,7 @@ export const LAYER_DEFAULTS: Omit<LayerSettings, "hud"> = {
 export function layerSettingsOf(raw: Record<string, unknown>): LayerSettings {
   const r = raw as Partial<LayerSettings>;
   const str = (k: "hotkeyToggle" | "hotkeyHud" | "hotkeyHudEdit" | "hotkeyBuildPrev" | "hotkeyBuildNext" | "hotkeyBig") => (typeof r[k] === "string" ? r[k] : LAYER_DEFAULTS[k]);
-  const bool = (k: "hudEnabled" | "hudBig" | "objectiveTimers") => (typeof r[k] === "boolean" ? r[k] : LAYER_DEFAULTS[k]);
+  const bool = (k: "hudEnabled" | "hudBig" | "objectiveTimers" | "laneCoach") => (typeof r[k] === "boolean" ? r[k] : LAYER_DEFAULTS[k]);
   return {
     language: LANGUAGES.some((l) => l.value === r.language) ? (r.language as Lang) : LAYER_DEFAULTS.language,
     hotkeyToggle: str("hotkeyToggle"),
@@ -73,6 +76,7 @@ export function layerSettingsOf(raw: Record<string, unknown>): LayerSettings {
     hudEnabled: bool("hudEnabled"),
     hudBig: bool("hudBig"),
     objectiveTimers: bool("objectiveTimers"),
+    laneCoach: bool("laneCoach"),
     scanRegion: normalizeRegion(r.scanRegion),
     badgePlacement: r.badgePlacement === "below" ? "below" : "above",
     hud: normalizeHud(r.hud),
@@ -102,6 +106,10 @@ export interface LayerBadge extends BadgeData {
 }
 
 export interface LayerTimers extends Pick<Objectives, "timers" | "buffs" | "inhibitors"> {
+  started: number;
+}
+
+export interface LayerCoach extends LaneCoach {
   started: number;
 }
 
@@ -138,5 +146,6 @@ export interface LayerView {
   /** Scouting tags on the loading screen (empty when it isn't up or the setting is off). */
   loadingTags: LoadingPlayerTags[];
   timers: LayerTimers | null;
+  coach: LayerCoach | null;
   gold: LayerGold | null;
 }

@@ -226,6 +226,37 @@ test("objective timers run at the top of the screen and leave with their switch"
   await expect(bar).toHaveCount(0);
 });
 
+test("lane coach: push against freeze under the timers, away while Tab is held", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = riftGame();
+  game.gameData.gameTime = 420;
+  const players = game.allPlayers as Array<(typeof game.allPlayers)[number] & { team: string }>;
+  const me = players.find((p) => p.riotId === game.activePlayer.riotId)!;
+  const bot = ["BOTTOM", "UTILITY"];
+  const inLane = (position = "") => (bot.includes(me.position ?? "") ? bot.includes(position) : position === me.position);
+  for (const p of players.filter((x) => x.team !== me.team && inLane(x.position))) Object.assign(p, { isDead: true, respawnTimer: 20 });
+  await emit(page, "live-game", game);
+  const card = hud.locator(".nl-coach");
+  await expect(card.locator(".nl-coach-head b")).toContainText("is dead");
+  await expect(card.locator(".nl-coach-head")).toContainText(/back ~0:[34]\d/);
+  await expect(card.locator(".nl-coach-odds .is-best")).toHaveText(/^Push (8|9)\d%$/);
+  await expect(card.locator("li").first()).toHaveText("No lane opponent to stop your wave");
+
+  const timers = (await hud.locator(".nl-timers").boundingBox())!;
+  const box = (await card.boundingBox())!;
+  const width = await hud.evaluate(() => window.innerWidth);
+  expect(timers.x + timers.width).toBeCloseTo(width * 0.365, 0);
+  expect(box.y).toBeGreaterThanOrEqual(timers.y + timers.height);
+
+  await emit(hud, "hud-big", true);
+  await expect(card).toHaveCount(0);
+  await emit(hud, "hud-big", false);
+  await expect(card).toHaveCount(1);
+  await act(page, "updateSettings", { laneCoach: false });
+  await expect(card).toHaveCount(0);
+});
+
 test("gold on the scoreboard: an arrow to the richer player in every lane while Tab is held", async ({ start, context }) => {
   const page = await start();
   const hud = await openHud(context);

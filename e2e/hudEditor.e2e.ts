@@ -176,8 +176,9 @@ test("layout editor: only the pieces that are switched on, and the panel grows a
   const page = await start({ path: "/?view=hud" });
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await editOn(page);
-  await expect(page.locator(".nl-ed-frame")).toHaveCount(2);
+  await expect(page.locator(".nl-ed-frame")).toHaveCount(3);
   await expect(frame(page, "timers")).toContainText("Objective timers");
+  await expect(frame(page, "coach")).toContainText("Lane coach");
   const before = await boxOf(page, "hud");
   const grip = (await frame(page, "hud").locator(".nl-ed-resize").boundingBox()) as Box;
   expect(grip.x).toBeLessThan(before.x + 1);

@@ -23,7 +23,7 @@ import { scoreboardPower, type TeamPower } from "../engine/power";
 import { dismissToast, toast } from "../ui/Toasts";
 import { t, tf } from "../i18n";
 import { PICK_BUILD_EVENT } from "../views/boardView";
-import { HUD_DEFAULTS, SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings } from "../views/hudSettings";
+import { HUD_DEFAULTS, LAYOUT_DEFAULTS, SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings } from "../views/hudSettings";
 import { parseTierList, tierListPatch, tierListUrl, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
 import { recordTierSnapshot } from "./tierHistory";
 import { browserOffline, isNetworkError } from "./net";
@@ -251,6 +251,7 @@ export interface Settings {
   /** Draw each player's scouting tags on the loading screen (HUD layer). */
   loadingTags: boolean;
   objectiveTimers: boolean;
+  laneCoach: boolean;
   scoreboardGold: boolean;
   /** "auto" follows the queue you're in; otherwise forced. */
   mode: "auto" | GameModeKind;
@@ -321,7 +322,7 @@ export interface LeagueImportSettings {
 
 export const DEFAULT_LEAGUE_IMPORT: LeagueImportSettings = { runes: false, itemSets: false, auto: false };
 
-const HUD_LOOK = 4;
+const HUD_LOOK = 5;
 export const DEFAULT_SETTINGS: Settings = {
   hotkeyToggle: "Ctrl+Alt+N",
   hotkeyScan: "Ctrl+Alt+S",
@@ -357,6 +358,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showPostGame: true,
   loadingTags: true,
   objectiveTimers: true,
+  laneCoach: true,
   scoreboardGold: true,
   leaguePath: "",
   scanRegion: SCAN_REGION,
@@ -413,6 +415,15 @@ function lighterLook(h: HudSettings): HudSettings {
 
 const nearItems = (h: HudSettings): HudSettings => (h.position === "top-right" && h.x === null ? { ...h, position: HUD_DEFAULTS.position } : h);
 
+const OLD_TIMERS_X = 0.39;
+const HALF_TIMERS = 0.038;
+
+function timersFromRight(h: HudSettings): HudSettings {
+  const { x, y } = h.layout.timers;
+  const moved = x === OLD_TIMERS_X ? LAYOUT_DEFAULTS.timers.x : Math.min(1, x + HALF_TIMERS);
+  return { ...h, layout: { ...h.layout, timers: { x: moved, y } } };
+}
+
 export function normalizeSettings(raw: Partial<Settings> | Record<string, unknown>): Settings {
   const r = raw as Partial<Settings>;
   const s: Settings = { ...withDefaults(DEFAULT_SETTINGS, r), theme: withDefaults(DEFAULT_THEME, r.theme), buildStyles: { ...(r.buildStyles ?? {}) }, hud: normalizeHud(r.hud), scanRegion: normalizeRegion(r.scanRegion) };
@@ -435,6 +446,11 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
     if (s.hotkeyBoard === "Ctrl+Alt+B") s.hotkeyBoard = DEFAULT_SETTINGS.hotkeyBoard;
   }
   if (look < 4 && s.theme.radius === OLD_RADIUS) s.theme.radius = DEFAULT_THEME.radius;
+  if (look < 5) {
+    const stored = (h: unknown) => !!(h as { layout?: { timers?: unknown } } | undefined)?.layout?.timers;
+    if (stored(r.hud)) s.hud = timersFromRight(s.hud);
+    for (const [k, v] of Object.entries(s.hudByMode)) if (stored((r.hudByMode as Record<string, unknown>)[k])) s.hudByMode[k as GameModeKind] = timersFromRight(v as HudSettings);
+  }
   s.hudLook = HUD_LOOK;
   if (!(s.theme.preset in THEME_PRESETS)) s.theme.preset = DEFAULT_THEME.preset;
   s.theme.scale = Math.min(1.25, Math.max(0.85, s.theme.scale));

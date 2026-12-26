@@ -79,6 +79,14 @@ Hold Tab and every lane shows an arrow to the side with more item gold, and how 
 </td>
 </tr>
 <tr>
+<td colspan="2" valign="top">
+
+**Push or freeze**<br>
+A small card weighs both as a percentage and says why: your lane opponent is dead or on the way back, you're ahead or outnumbered, a dragon is close. The numbers are a rule of thumb from what the scoreboard shows, not win rates. The app can't see the wave, so the call stays yours.
+
+</td>
+</tr>
+<tr>
 <td valign="top">
 
 **Timers**<br>

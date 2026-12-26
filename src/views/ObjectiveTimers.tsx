@@ -23,7 +23,7 @@ export const SAMPLE_TIMERS: LayerTimers = {
   inhibitors: [{ lane: "mid", back: 171, ally: false }],
 };
 
-function useGameTime(started: number): number {
+export function useGameTime(started: number): number {
   const read = () => Math.floor((Date.now() - started) / 1000);
   const [now, setNow] = useState(read);
   useEffect(() => {

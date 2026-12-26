@@ -1570,11 +1570,6 @@ const words: Words = {
   "You: {role}": "Tú: {role}",
   "Both teams show here when champ select starts.": "Los dos equipos aparecen aquí cuando empieza la selección de campeones.",
   "Match window": "Ventana de partida",
-  "Dragon": "Dragón",
-  "Elder Dragon": "Dragón Ancestral",
-  "Voidgrubs": "Larvas del Vacío",
-  "Rift Herald": "Heraldo de la Grieta",
-  "Baron": "Barón",
   "Dives you": "Va a por ti",
   "Hard engage": "Iniciación fuerte",
   "Heals": "Se cura",
@@ -1784,6 +1779,7 @@ const words: Words = {
   "Download": "Descargar",
   "{version} is ready": "{version} está lista",
   "{version} is out": "Ya salió la {version}",
+  "Weighs pushing against freezing from deaths, levels, items and objectives. It can't see the wave itself.": "Compara empujar y congelar según muertes, niveles, objetos y objetivos. No puede ver la oleada.",
 };
 
 export default words;

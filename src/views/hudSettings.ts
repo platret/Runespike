@@ -109,15 +109,16 @@ export interface HudLayout {
   /** Top notices (pick reminder, reroll hint, "Picked"): top-center point of the row. */
   notices: { x: number; y: number };
   timers: { x: number; y: number };
+  coach: { x: number; y: number };
 }
 
 /** The pieces the layout editor can move. */
-export type HudElementId = "hud" | "badges" | "levelup" | "notices" | "timers";
-export const HUD_ELEMENTS: HudElementId[] = ["hud", "badges", "levelup", "notices", "timers"];
+export type HudElementId = "hud" | "badges" | "levelup" | "notices" | "timers" | "coach";
+export const HUD_ELEMENTS: HudElementId[] = ["hud", "badges", "levelup", "notices", "timers", "coach"];
 
 export const BADGE_SCALE = { min: 0.75, max: 1.5 } as const;
 export const BADGE_SHIFT = { min: -0.5, max: 0.5 } as const;
-export const LAYOUT_DEFAULTS: HudLayout = { badges: { dx: 0, dy: 0, scale: 1 }, notices: { x: 0.5, y: 0.005 }, timers: { x: 0.39, y: 0.005 } };
+export const LAYOUT_DEFAULTS: HudLayout = { badges: { dx: 0, dy: 0, scale: 1 }, notices: { x: 0.5, y: 0.005 }, timers: { x: 0.365, y: 0.005 }, coach: { x: 0.365, y: 0.048 } };
 
 export type HudHoverMode = "off" | "fade" | "hide";
 export const HUD_HOVER_OPACITY = { min: 0.05, max: 0.9 } as const;
@@ -340,7 +341,7 @@ export function normalizeHud(raw: unknown): HudSettings {
 
 /** Stored (possibly missing / partial) `hud.layout` with defaults applied and values clamped. */
 export function normalizeLayout(raw: unknown): HudLayout {
-  const r = (raw && typeof raw === "object" ? raw : {}) as { badges?: unknown; notices?: unknown; timers?: unknown };
+  const r = (raw && typeof raw === "object" ? raw : {}) as { badges?: unknown; notices?: unknown; timers?: unknown; coach?: unknown };
   const b = (r.badges && typeof r.badges === "object" ? r.badges : {}) as Record<string, unknown>;
   const D = LAYOUT_DEFAULTS;
   const point = (v: unknown, d: { x: number; y: number }) => {
@@ -355,6 +356,7 @@ export function normalizeLayout(raw: unknown): HudLayout {
     },
     notices: point(r.notices, D.notices),
     timers: point(r.timers, D.timers),
+    coach: point(r.coach, D.coach),
   };
 }
 
@@ -375,6 +377,7 @@ export function withReset(h: HudSettings, id: HudElementId | "all"): HudSettings
       return { ...h, layout: { ...h.layout, badges: { ...LAYOUT_DEFAULTS.badges } } };
     case "notices":
     case "timers":
+    case "coach":
       return { ...h, layout: { ...h.layout, [id]: { ...LAYOUT_DEFAULTS[id] } } };
   }
 }

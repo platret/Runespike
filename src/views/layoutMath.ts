@@ -134,14 +134,15 @@ export function moveElement(id: HudElementId, base: HudSettings, rect: Rect, dx:
       return { ...base, layout: { ...base.layout, badges } };
     }
     case "notices":
-    case "timers": {
+    case "timers":
+    case "coach": {
       const n = base.layout[id];
       return { ...base, layout: { ...base.layout, [id]: { x: round(clamp(n.x + fx, 0, 1)), y: round(clamp(n.y + fy, 0, 1)) } } };
     }
   }
 }
 
-export const resizable = (id: HudElementId) => id !== "notices" && id !== "timers";
+export const resizable = (id: HudElementId) => id !== "notices" && id !== "timers" && id !== "coach";
 
 /** The settings of one piece resized by `factor` (new width / width at `base`). */
 export function resizeElement(id: HudElementId, base: HudSettings, factor: number): HudSettings {
@@ -157,6 +158,7 @@ export function resizeElement(id: HudElementId, base: HudSettings, factor: numbe
     }
     case "notices":
     case "timers":
+    case "coach":
       return base;
   }
 }

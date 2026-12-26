@@ -23,6 +23,7 @@ import { LayoutEditor } from "./LayoutEditor";
 import "../ui/fonts.css";
 import "./layer.css";
 import { LoadingTags } from "./LoadingTags";
+import { LaneCoach } from "./LaneCoach";
 import { ObjectiveTimers } from "./ObjectiveTimers";
 import { ScoreboardGold } from "./ScoreboardGold";
 
@@ -74,6 +75,7 @@ export default function Layer() {
           <LevelUpArrow />
           <LoadingTags />
           <ObjectiveTimers />
+          {!big && <LaneCoach />}
           <ScoreboardGold />
           <CalibrationPreview />
           <MiniHud big={big} />

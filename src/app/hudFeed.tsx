@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "../bridge";
 import { rerollAdvice, type AugmentScore } from "../engine/augments";
 import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
+import { NO_WATCH, laneCoach, watchDeaths } from "../engine/laneCoach";
 import { objectives } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
 import type { GameSnapshot } from "../engine/types";
@@ -19,7 +20,7 @@ import { useHudModel, sampleHudModel } from "../views/hudModel";
 import type { HudModel } from "../views/MiniHud";
 import { hudOf, type HudSettings } from "../views/hudSettings";
 import { augmentBadge } from "../views/layerParts";
-import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
+import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerCoach, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
 import { useApp, useDerived, type Settings } from "./store";
 
 /** Gold for a purchase worth looking at the HUD for (wakes a faded HUD). */
@@ -57,17 +58,35 @@ export function shownModel(m: HudModel, hud: HudSettings): HudModel {
 
 const CLOCK_SLACK_MS = 700;
 
-function useTimers(game: GameSnapshot | null, on: boolean): LayerTimers | null {
+function useStarted(game: GameSnapshot | null): number {
   const clock = useRef({ time: -1, started: 0 });
   return useMemo(() => {
-    const found = game && on ? objectives(game) : undefined;
-    if (!game || !found) return null;
+    if (!game) return clock.current.started;
     const started = Date.now() - game.gameTime * 1000;
     if (clock.current.time !== game.gameTime && Math.abs(started - clock.current.started) > CLOCK_SLACK_MS) clock.current.started = started;
     clock.current.time = game.gameTime;
+    return clock.current.started;
+  }, [game]);
+}
+
+function useTimers(game: GameSnapshot | null, on: boolean, started: number): LayerTimers | null {
+  return useMemo(() => {
+    const found = game && on ? objectives(game) : undefined;
+    if (!found) return null;
     const { timers, buffs, inhibitors } = found;
-    return { started: clock.current.started, timers, buffs, inhibitors };
-  }, [game, on]);
+    return { started, timers, buffs, inhibitors };
+  }, [game, on, started]);
+}
+
+function useCoach(game: GameSnapshot | null, on: boolean, started: number, power: TeamPower | undefined, canBuy: boolean): LayerCoach | null {
+  const watch = useRef(NO_WATCH);
+  const lane = power?.myLane;
+  return useMemo(() => {
+    if (!game) return null;
+    watch.current = watchDeaths(watch.current, game);
+    const coach = on ? laneCoach(game, { watch: watch.current, canBuy, ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) }) : undefined;
+    return coach ? { ...coach, started } : null;
+  }, [game, on, started, lane, canBuy]);
 }
 
 export function laneGold(power: TeamPower | undefined): LayerGold | null {
@@ -136,11 +155,12 @@ export function useLayerView(): LayerView {
   const game = current && !current.loading && !current.ended ? current : null;
   const dead = !!game?.me.dead;
   const cardsUp = cards.length > 0 || statCards.length > 0;
+  // Your next core item, or any real purchase (800 g+) the shop suggests — not a lone component.
+  const canBuy = model.picks ? !!model.picks.top[0]?.affordable : !!model.next?.affordable || !!model.shop?.buyNow.some((b) => b.affordable && b.cost >= MEANINGFUL_BUY);
   const wake = !!hudWakeReason({
     dead,
     augmentCards: cardsUp,
-    // Your next core item, or any real purchase (800 g+) the shop suggests — not a lone component.
-    canBuy: model.picks ? !!model.picks.top[0]?.affordable : !!model.next?.affordable || !!model.shop?.buyNow.some((b) => b.affordable && b.cost >= MEANINGFUL_BUY),
+    canBuy,
     gameTime: game ? game.gameTime : 0,
   });
 
@@ -152,7 +172,9 @@ export function useLayerView(): LayerView {
     [settings.loadingTags, loadingGame, profiles, teamOrder, mainShown],
   );
 
-  const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled);
+  const started = useStarted(game);
+  const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled, started);
+  const coach = useCoach(game, settings.laneCoach && settings.hudEnabled, started, derived.power, canBuy);
   const lanes = useMemo(() => (game && settings.scoreboardGold ? laneGold(derived.power) : null), [game, settings.scoreboardGold, derived.power]);
 
   return {
@@ -173,12 +195,13 @@ export function useLayerView(): LayerView {
     myAugments,
     loadingTags,
     timers,
+    coach,
     gold: lanes,
   };
 }
 
 function layerSettingsFrom(s: Settings): LayerView["settings"] {
-  return { language: s.language, hotkeyToggle: s.hotkeyToggle, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit, hotkeyBuildPrev: s.hotkeyBuildPrev, hotkeyBuildNext: s.hotkeyBuildNext, hotkeyBig: s.hotkeyBig, hudEnabled: s.hudEnabled, hudBig: s.hudBig, objectiveTimers: s.objectiveTimers, scanRegion: s.scanRegion, badgePlacement: s.badgePlacement, hud: hudOf(s) };
+  return { language: s.language, hotkeyToggle: s.hotkeyToggle, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit, hotkeyBuildPrev: s.hotkeyBuildPrev, hotkeyBuildNext: s.hotkeyBuildNext, hotkeyBig: s.hotkeyBig, hudEnabled: s.hudEnabled, hudBig: s.hudBig, objectiveTimers: s.objectiveTimers, laneCoach: s.laneCoach, scanRegion: s.scanRegion, badgePlacement: s.badgePlacement, hud: hudOf(s) };
 }
 
 // ------------------------------------------------------------------ sending
@@ -226,7 +249,7 @@ export function HudFeed() {
     return () => {
       alive = false;
       off?.();
-      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS, timers: null, gold: null });
+      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS, timers: null, coach: null, gold: null });
     };
   }, []);
   useEffect(() => {

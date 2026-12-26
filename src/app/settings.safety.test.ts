@@ -60,6 +60,12 @@ describe("settings normalization is additive", () => {
     expect(normalizeSettings({ onboarded: true }).onboarded).toBe(true);
   });
 
+  it("opens with League unless the window was set to stay in the tray", () => {
+    expect(normalizeSettings({}).openWithLeague).toBe(true);
+    expect(normalizeSettings({ startHidden: true }).openWithLeague).toBe(false);
+    expect(normalizeSettings({ startHidden: true, openWithLeague: true }).openWithLeague).toBe(true);
+  });
+
   it("doesn't mutate the stored object", () => {
     const raw = JSON.parse(JSON.stringify(user));
     normalizeSettings(raw);

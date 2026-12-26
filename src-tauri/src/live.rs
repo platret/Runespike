@@ -6,7 +6,7 @@
 //! [`Feed`] and the same emit functions below, so the frontend sees identical payloads.
 
 use crate::lcu_events::{ChampChange, Feed, InfoChange};
-use crate::{lcu, lcu_ws, recorder, store, AppState};
+use crate::{lcu, lcu_ws, recorder, startup, store, AppState};
 use serde_json::Value;
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
@@ -158,6 +158,7 @@ pub async fn run(app: AppHandle) {
     // spike) mustn't end the game: that would reset the app's game state mid-game.
     let mut misses: u32 = 0;
     let mut recorder = recorder::Recorder::default();
+    let mut league = startup::ClientWatch::default();
 
     loop {
         let (snapshot, answered, error): (Option<Value>, bool, Option<String>) = match client.get(LIVE_URL).send().await {
@@ -269,6 +270,9 @@ pub async fn run(app: AppHandle) {
 
         let connected = lcu.credentials().is_some() || lcu_ws::is_connected();
         crate::diag::lcu_connected(connected);
+        if league.just_opened(connected, Instant::now()) {
+            startup::on_league_opened(&app);
+        }
         if connected {
             last_seen = Instant::now();
         }

@@ -1,4 +1,4 @@
-use crate::{diag, store, AppState};
+use crate::{diag, startup, store, AppState};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -15,6 +15,9 @@ const ASSET: &str = "Runespike.exe";
 const MARKER: &str = "update.json";
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const RESTART_WITHIN: Duration = Duration::from_secs(60);
+const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const RETRY_AFTER: [Duration; 4] = [Duration::from_secs(15), Duration::from_secs(60), Duration::from_secs(5 * 60), Duration::from_secs(30 * 60)];
+const QUIET_CHECK: Duration = Duration::from_secs(30);
 const FILE_TRIES: u32 = 20;
 const FILE_PAUSE: Duration = Duration::from_millis(250);
 
@@ -194,10 +197,20 @@ async fn check(app: &AppHandle, skip: Option<&Version>) -> Update {
     update
 }
 
-fn may_restart(app: &AppHandle) -> bool {
-    let state = app.state::<AppState>();
-    let playing = [&state.in_game, &state.loading, &state.in_champ_select, &state.hud_edit].iter().any(|f| f.load(Ordering::SeqCst));
-    !playing && crate::gamewin::current(app).is_none()
+fn next_check(stage: Stage, failures: usize) -> Duration {
+    match stage {
+        Stage::Failed => RETRY_AFTER.get(failures).copied().unwrap_or(CHECK_EVERY),
+        _ => CHECK_EVERY,
+    }
+}
+
+async fn restart_when_quiet(app: &AppHandle, started: Instant) {
+    loop {
+        if startup::in_background(app) || (started.elapsed() < RESTART_WITHIN && startup::quiet(app)) {
+            return startup::restart(app);
+        }
+        tokio::time::sleep(QUIET_CHECK).await;
+    }
 }
 
 pub fn spawn(app: AppHandle) {
@@ -215,13 +228,19 @@ pub fn spawn(app: AppHandle) {
         if let Ok(exe) = std::env::current_exe() {
             let _ = tauri::async_runtime::spawn_blocking(move || clean_up(&exe)).await;
         }
-        if !app.state::<AppState>().flag("autoUpdate", true) {
-            return;
-        }
         let skip = if let LastInstall::StillOld(v) = &last { Some(v) } else { None };
-        let update = check(&app, skip).await;
-        if update.stage == Stage::Ready && started.elapsed() < RESTART_WITHIN && may_restart(&app) {
-            app.request_restart();
+        let mut failures = 0;
+        loop {
+            let mut wait = CHECK_EVERY;
+            if app.state::<AppState>().flag("autoUpdate", true) {
+                let update = check(&app, skip).await;
+                if update.stage == Stage::Ready {
+                    return restart_when_quiet(&app, started).await;
+                }
+                wait = next_check(update.stage, failures);
+                failures = if update.stage == Stage::Failed { failures + 1 } else { 0 };
+            }
+            tokio::time::sleep(wait).await;
         }
     });
 }
@@ -238,7 +257,7 @@ pub async fn check_update(app: AppHandle) -> Update {
 
 #[tauri::command]
 pub fn restart_app(app: AppHandle) {
-    app.request_restart();
+    startup::restart(&app);
 }
 
 #[cfg(test)]
@@ -246,6 +265,14 @@ mod tests {
     use super::*;
 
     const EXE: &[u8] = b"MZ new version";
+
+    #[test]
+    fn a_failed_check_is_tried_again_soon_and_then_every_six_hours() {
+        let waits: Vec<_> = (0..6).map(|n| next_check(Stage::Failed, n).as_secs()).collect();
+        assert_eq!(waits, [15, 60, 300, 1800, 21600, 21600]);
+        assert_eq!(next_check(Stage::Current, 0), CHECK_EVERY);
+        assert_eq!(next_check(Stage::Manual, 0), CHECK_EVERY);
+    }
 
     fn release(tag: &str, asset: Value) -> Release {
         serde_json::from_value(json!({ "tag_name": tag, "assets": [{ "name": "Runespike.zip", "size": 1, "digest": null, "browser_download_url": "" }, asset] })).unwrap()

@@ -72,7 +72,7 @@ function AutostartRow() {
       checked={on}
       onChange={(v) => void setAutostart(v).then(setOn, (e) => toast(`${t("Couldn't change Launch with Windows")}: ${String(e)}`, "warn"))}
       title="Launch with Windows"
-      hint="Adds one startup entry to Windows. Turning this off removes it."
+      hint="Runespike waits in the tray after you turn on your PC."
     />
   );
 }
@@ -141,7 +141,8 @@ function GeneralSection() {
           }
         />
         <ToggleRow checked={s.alwaysOnTop} onChange={(v) => update({ alwaysOnTop: v })} title="Keep this window on top" hint="It stays above other windows, even when you click them." />
-        <ToggleRow checked={s.startHidden} onChange={(v) => update({ startHidden: v })} title="Start hidden in the tray" hint="Runespike starts without opening this window." />
+        <ToggleRow checked={s.startHidden} onChange={(v) => update({ startHidden: v })} title="Start hidden in the tray" hint="This window stays closed until you or League open it." />
+        <ToggleRow checked={s.openWithLeague} onChange={(v) => update({ openWithLeague: v })} title="Open with League" hint="This window comes up when you open the League client." />
         <AutostartRow />
         <ActionRow title="Quit Runespike" hint="Closing this window keeps Runespike in the tray. Quitting stops the overlay." label="Quit" onClick={actions.quit} />
       </Group>

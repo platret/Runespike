@@ -447,14 +447,12 @@ const words: Words = {
   "Win rate in this matchup minus the champion's overall win rate, in points": "Taxa de vitória neste confronto menos a taxa de vitória geral do campeão, em pontos",
   "Lane matchups for this role": "Confrontos de rota nesta função",
   "After the core": "Depois do núcleo",
-  "Adds one startup entry to Windows. Turning this off removes it.": "Adiciona uma entrada de inicialização ao Windows. Ao desligar, ela é removida.",
   "How this window behaves, your play style and your language.": "Como esta janela se comporta, seu estilo de jogo e seu idioma.",
   "This window": "Esta janela",
   "Bring it back with": "Abra de novo com",
   "Bring it back from the tray icon.": "Abra de novo pelo ícone da bandeja.",
   "Keep this window on top": "Manter esta janela no topo",
   "It stays above other windows, even when you click them.": "Fica acima das outras janelas, mesmo quando você clica nelas.",
-  "Runespike starts without opening this window.": "O Runespike inicia sem abrir esta janela.",
   "Closing this window keeps Runespike in the tray. Quitting stops the overlay.": "Ao fechar esta janela, o Runespike continua na bandeja. Ao sair, a sobreposição para.",
   "Quit": "Sair",
   "Play style": "Estilo de jogo",
@@ -1721,6 +1719,10 @@ const words: Words = {
   "Introduction": "Introdução",
   "The three pages from the first start.": "As três páginas da primeira abertura.",
   "Show again": "Mostrar de novo",
+  "Open with League": "Abrir com o League",
+  "This window comes up when you open the League client.": "Esta janela aparece quando você abre o cliente do League.",
+  "This window stays closed until you or League open it.": "Esta janela fica fechada até você ou o League abrirem.",
+  "Runespike waits in the tray after you turn on your PC.": "O Runespike espera na bandeja depois que você liga o PC.",
 };
 
 export default words;

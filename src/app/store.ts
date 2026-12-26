@@ -241,6 +241,7 @@ export interface Settings {
   liveOrder: "players" | "build";
   /** Launch to the tray without opening the window (it still opens in champ select / by hotkey). */
   startHidden: boolean;
+  openWithLeague: boolean;
   /** Hide the overlay when the game starts (so it's never over your screen at spawn). */
   autoHideInGame: boolean;
   /** Show a post-game summary after each game. */
@@ -343,6 +344,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hud: HUD_DEFAULTS,
   autoShowChampSelect: true,
   startHidden: false,
+  openWithLeague: true,
   champSelectFull: false,
   liveOrder: "build",
   autoHideInGame: true,
@@ -430,6 +432,7 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
   s.theme.scale = Math.min(1.25, Math.max(0.85, s.theme.scale));
   s.theme.radius = Math.min(20, Math.max(0, s.theme.radius));
   s.leagueImport = withDefaults(DEFAULT_LEAGUE_IMPORT, s.leagueImport);
+  if (typeof r.openWithLeague !== "boolean") s.openWithLeague = !s.startHidden;
   // Additive: only fills the key in (bad entries are ignored when read, see engine/options).
   if (!s.buildChoices || typeof s.buildChoices !== "object" || Array.isArray(s.buildChoices)) s.buildChoices = {};
   else {

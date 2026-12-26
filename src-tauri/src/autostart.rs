@@ -1,18 +1,30 @@
-//! Opt-in "Launch with Windows": a per-user `Run` registry value pointing at this exe.
-//! Nothing is written unless the user turns the setting on; turning it off deletes the value.
+//! "Launch with Windows": a per-user `Run` registry value that starts this exe hidden in the tray.
+//! The introduction and Settings show the switch; turning it off deletes the value.
 
 #[cfg(windows)]
 mod imp {
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::ERROR_SUCCESS;
-    use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ};
+    use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ};
 
     const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    const APPROVED: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run");
     const NAME: PCWSTR = w!("Runespike");
 
     fn command() -> Option<String> {
         let exe = std::env::current_exe().ok()?;
-        Some(format!("\"{}\"", exe.display()))
+        Some(format!("\"{}\" {}", exe.display(), crate::startup::HIDDEN_ARG))
+    }
+
+    fn switched_off_in_windows() -> bool {
+        let mut state = [0u8; 12];
+        let mut len = state.len() as u32;
+        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, APPROVED, NAME, RRF_RT_REG_BINARY, None, Some(state.as_mut_ptr().cast()), Some(&mut len)) };
+        r == ERROR_SUCCESS && state[0] & 1 == 1
+    }
+
+    pub fn enabled() -> bool {
+        current().is_some() && !switched_off_in_windows()
     }
 
     /// The command currently registered, if any.
@@ -38,6 +50,9 @@ mod imp {
                 if r != ERROR_SUCCESS {
                     return Err(format!("registry write failed ({})", r.0));
                 }
+                if switched_off_in_windows() {
+                    let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED, NAME);
+                }
             } else if current().is_some() {
                 let r = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME);
                 if r != ERROR_SUCCESS {
@@ -51,7 +66,7 @@ mod imp {
     /// The portable folder may have moved: re-point an existing entry at this exe.
     pub fn refresh() {
         if let (Some(cur), Some(want)) = (current(), command()) {
-            if cur != want {
+            if cur != want && enabled() {
                 let _ = set(true);
             }
         }
@@ -60,8 +75,8 @@ mod imp {
 
 #[cfg(not(windows))]
 mod imp {
-    pub fn current() -> Option<String> {
-        None
+    pub fn enabled() -> bool {
+        false
     }
     pub fn set(_on: bool) -> Result<(), String> {
         Err("Launch with Windows is only available on Windows".into())
@@ -73,11 +88,11 @@ pub use imp::refresh;
 
 #[tauri::command]
 pub fn get_autostart() -> bool {
-    imp::current().is_some()
+    imp::enabled()
 }
 
 #[tauri::command]
 pub fn set_autostart(on: bool) -> Result<bool, String> {
     imp::set(on)?;
-    Ok(imp::current().is_some())
+    Ok(imp::enabled())
 }

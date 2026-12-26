@@ -29,6 +29,7 @@ mod lcu_ws;
 mod league_import;
 mod live;
 mod recorder;
+mod startup;
 mod store;
 mod tray_menu;
 mod updater;
@@ -219,6 +220,14 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         window::focus(&w);
+    }
+}
+
+pub fn show_main_quietly(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        window::restore(app, &w);
+        resume_webview(&w);
+        hud::show_passive(&w);
     }
 }
 
@@ -1201,7 +1210,11 @@ pub fn run() {
     let is_portable = portable.is_some();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main_full(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !startup::asks_for_hidden(&args) {
+                show_main_full(app);
+            }
+        }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -1288,7 +1301,7 @@ pub fn run() {
                 window::track(&handle, &w);
                 hide_on_blur_in_game(&handle, &w);
                 // "Start hidden in the tray": stay in the tray until the hotkey / tray / champ select.
-                if !handle.state::<AppState>().flag("startHidden", false) {
+                if !startup::starts_hidden(&handle) {
                     let _ = w.show();
                     window::focus(&w);
                 } else {

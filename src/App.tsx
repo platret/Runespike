@@ -1,29 +1,22 @@
-import { Suspense, lazy, memo, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, lazy, memo, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useDiscordStatus } from "./app/discordStatus";
-import { setLanguage, t } from "./i18n";
-import { actions, getState, liveTabAvailable, tabIsRestored, useApp, useDerived, useLeagueAutoImport, useMigrateBuildChoice, type Derived, type Tab } from "./app/store";
+import { getLanguage, t, useLanguage } from "./i18n";
+import { te } from "./i18nText";
+import { actions, effectiveMode, getState, hasAugments, liveTabAvailable, tabIsRestored, useApp, useDerived, useLeagueAutoImport, useMigrateBuildChoice, type Derived, type Tab } from "./app/store";
 import * as bridge from "./bridge";
-import { ChampSelectMini } from "./views/ChampSelectMini";
 import { CommandPalette } from "./ui/CommandPalette";
 import { OfflineNote } from "./ui/OfflineNote";
 import { Shortcuts } from "./ui/Shortcuts";
-import { TiersTab } from "./views/TierList";
 import { Spinner } from "./ui/controls";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Icon } from "./ui/icons";
-import { Nav } from "./ui/Nav";
-import { Onboarding } from "./ui/Onboarding";
-import { WhatsNew } from "./ui/WhatsNew";
+import { ChampionsTabs, Nav } from "./ui/Nav";
 import { TitleTips } from "./ui/TitleTips";
 import { Toasts } from "./ui/Toasts";
-import { UpdatePrompt } from "./ui/UpdatePrompt";
-import { Logo, TopBar } from "./ui/TopBar";
+import { TopBar } from "./ui/TopBar";
 import { ResizeGrips, useEscToHide } from "./ui/WindowControls";
-import { AugmentsView } from "./views/Augments";
-import { ChampionPage } from "./views/ChampionPage";
-import { LiveGameView } from "./views/LiveGame";
-import { EnemiesView } from "./views/Enemies";
 import { HomeView } from "./views/Home";
+import { Onboarding } from "./views/Onboarding";
 import { LiveGameBanner } from "./ui/LiveGameBanner";
 import { FullscreenNotice } from "./ui/FullscreenNotice";
 import { RecoveryPrompt } from "./ui/RecoveryPrompt";
@@ -37,6 +30,12 @@ const guideLoader = guideModules["./views/Guide.tsx"];
 const Guide = guideLoader ? lazy(guideLoader) : null;
 
 // Views not needed at startup load on demand (and are preloaded once the app is idle, below).
+const loadLive = () => import("./views/LiveGame");
+const loadChampion = () => import("./views/ChampionPage");
+const loadTiers = () => import("./views/TierList");
+const loadAugments = () => import("./views/Augments");
+const loadEnemies = () => import("./views/Enemies");
+const loadPickBar = () => import("./views/ChampSelectMini");
 const loadHistory = () => import("./views/History");
 const loadSettings = () => import("./views/Settings");
 const loadOverlays = () => import("./views/Overlays");
@@ -44,6 +43,12 @@ const loadPostGame = () => import("./views/PostGame");
 // memo: they take no props, so a live-game snapshot re-rendering App doesn't re-render them.
 const HistoryView = memo(lazy(() => loadHistory().then((m) => ({ default: m.HistoryView }))));
 const SettingsView = memo(lazy(() => loadSettings().then((m) => ({ default: m.SettingsView }))));
+const LiveGameView = lazy(() => loadLive().then((m) => ({ default: m.LiveGameView })));
+const ChampionPage = lazy(() => loadChampion().then((m) => ({ default: m.ChampionPage })));
+const TiersTab = lazy(() => loadTiers().then((m) => ({ default: m.TiersTab })));
+const AugmentsView = lazy(() => loadAugments().then((m) => ({ default: m.AugmentsView })));
+const EnemiesView = lazy(() => loadEnemies().then((m) => ({ default: m.EnemiesView })));
+const ChampSelectMini = lazy(() => loadPickBar().then((m) => ({ default: m.ChampSelectMini })));
 const OverlaysView = lazy(() => loadOverlays().then((m) => ({ default: m.OverlaysView })));
 const PostGameSummary = lazy(() => loadPostGame().then((m) => ({ default: m.PostGameSummary })));
 
@@ -52,10 +57,7 @@ function usePreloadViews(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     const run = () => {
-      void loadHistory().catch(() => {});
-      void loadSettings().catch(() => {});
-      void loadOverlays().catch(() => {});
-      void loadPostGame().catch(() => {});
+      for (const load of [loadLive, loadPickBar, loadChampion, loadTiers, loadAugments, loadEnemies, loadHistory, loadSettings, loadOverlays, loadPostGame]) void load().catch(() => {});
     };
     const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     if (ric) {
@@ -68,7 +70,7 @@ function usePreloadViews(ready: boolean) {
 }
 
 function GuideView() {
-  if (!Guide) return <div className="view dim">The guide isn't available in this build.</div>;
+  if (!Guide) return <div className="view dim">{t("The guide isn't available in this build.")}</div>;
   return (
     <Suspense
       fallback={
@@ -113,11 +115,8 @@ function Loading() {
   const msg = useApp((s) => s.loadingMsg);
   return (
     <div className="center-state">
-      <div className="loader">
-        <span className="loader-ring" />
-        <Logo />
-      </div>
-      <p className="center-msg">{msg}</p>
+      <Spinner size={28} />
+      <p className="center-msg">{te(msg)}</p>
     </div>
   );
 }
@@ -142,7 +141,7 @@ function Failure() {
         <p>
           {t(
             offline
-              ? "Nexis needs the internet once to download the champion, item and rune data. After that it starts offline from its saved copy. Check your connection and try again."
+              ? "Runespike needs the internet once to download the champion, item and rune data. After that it starts offline from its saved copy. Check your connection and try again."
               : "The game data (champions, items, runes) didn't download. Riot's data site may be busy; try again in a moment.",
           )}
         </p>
@@ -232,7 +231,12 @@ function MiniFit({ children }: { children: ReactNode }) {
 export default function App() {
   const status = useApp((s) => s.status);
   const tab = useApp((s) => s.tab);
+  const champion = useApp((s) => s.explore.champion);
+  const main = useRef<HTMLElement>(null);
   const derived = useDerived();
+  useEffect(() => {
+    if (document.activeElement === document.body) main.current?.focus({ preventScroll: true });
+  }, [tab, champion]);
   useLeagueAutoImport(derived);
   useMigrateBuildChoice(derived);
   useEscToHide();
@@ -250,32 +254,47 @@ export default function App() {
 
   const ready = status === "ready";
   const postGame = useApp((s) => s.postGame);
-  // Language: set before rendering; the keys below remount the UI when it changes.
-  const lang = useApp((s) => s.settings.language);
-  setLanguage(lang);
+  const champMode = useApp((s) => (s.champView && s.champView.base === effectiveMode(s) ? s.champView.mode : effectiveMode(s)));
+  const lang = useLanguage(useApp((s) => (s.status === "loading" ? getLanguage() : s.settings.language)));
   useTrayLabels(lang);
+  const intro = useApp((s) => !s.settings.onboarded && !s.live && !s.champSelect && !s.demoStage);
   const mini = miniOn;
   if (mini)
     return (
       <div className="shell shell-mini">
         <MiniFit>
-          <ChampSelectMini d={ready ? derived : null} />
+          <Suspense fallback={null}>
+            <ChampSelectMini d={ready ? derived : null} />
+          </Suspense>
         </MiniFit>
+      </div>
+    );
+  if (ready && intro)
+    return (
+      <div className="shell shell-intro">
+        <div className="shell-main">
+          <TopBar bare key={`top-${lang}`} />
+          <Onboarding />
+        </div>
+        <TitleTips />
+        <Toasts />
+        <ResizeGrips />
       </div>
     );
   return (
     <div className="shell">
-      <TopBar key={`top-${lang}`} derived={ready ? derived : null} />
-      {status === "loading" && <Loading />}
-      {status === "error" && <Failure />}
-      {ready && <Nav key={`nav-${lang}`} />}
-      {ready && (
-        <div className="body" key={`body-${lang}`}>
-          <div className="content-col">
+      <Nav key={`nav-${lang}`} />
+      <div className="shell-main">
+        <TopBar key={`top-${lang}`} />
+        {status === "loading" && <Loading />}
+        {status === "error" && <Failure />}
+        {ready && (
+          <div className="content-col" key={`body-${lang}`}>
+            <FullscreenNotice />
             <OfflineNote />
-            <main className="content" key={tab}>
-              <FullscreenNotice />
-              <ErrorBoundary label={tab}>
+            <ChampionsTabs augments={hasAugments(champMode)} />
+            <main className="content" key={tab} ref={main} tabIndex={-1}>
+              <ErrorBoundary label={tab} retryOn={derived.game}>
                 <Suspense fallback={null}>
                   <View tab={tab} d={derived} />
                 </Suspense>
@@ -285,10 +304,8 @@ export default function App() {
             <RecoveryPrompt />
             <BackToTop page={tab} />
           </div>
-        </div>
-      )}
-      {ready && <Onboarding />}
-      {ready && <WhatsNew />}
+        )}
+      </div>
       <TitleTips />
       {ready && postGame && (
         <Suspense fallback={null}>
@@ -303,7 +320,6 @@ export default function App() {
         </Suspense>
       )}
       <Toasts />
-      {ready && <UpdatePrompt />}
       {ready && <CommandPalette />}
       {ready && <Shortcuts key={`keys-${lang}`} />}
       <ResizeGrips />

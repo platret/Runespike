@@ -717,7 +717,7 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
     otp = { name: topRecent.name, key: topRecent.key, detail: `${topRecent.name} in ${topRecent.n} of their last ${all.length} games` };
   } else if (tc[0] && tcTotal >= 30 && (tc[0].wins + tc[0].losses) / tcTotal >= 0.5) {
     const g = tc[0].wins + tc[0].losses;
-    otp = { name: tc[0].name, key: tc[0].key, detail: `${tc[0].name} is ${Math.round((g / tcTotal) * 100)}% of their most-played games (${g} games, ${tc[0].winRate}% WR)` };
+    otp = { name: tc[0].name, key: tc[0].key, detail: `${tc[0].name} is ${Math.round((g / tcTotal) * 100)}% of their most-played games (${g} games, ${tc[0].winRate}% won)` };
   }
   // Season champion pool (OP.GG's most-played list; still served when the recent games aren't).
   // Needs 40+ games over the listed champions. Many champions: 6+ listed and none above 25% of the
@@ -737,7 +737,7 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
   const onOtp = !!(otp && playingChampion && sameChamp({ key: otp.key, name: otp.name }, playingChampion));
   if (otp) {
     if (!playingChampion || onOtp) add(75, onOtp ? "warn" : "info", "One-trick", `${otp.detail}.`);
-    else add(62, "info", `One-trick ${otp.name}`, `${otp.detail} — not playing it this game.`);
+    else add(62, "info", `One-trick ${otp.name}`, `${otp.detail}, but not this game.`);
   }
 
   if (playingChampion && s.champion) {
@@ -793,7 +793,7 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
   if (!Number.isNaN(latest)) {
     const days = Math.floor((now - latest) / DAY);
     if (days > 30) {
-      const detail = profile.recentSource === "lcu" ? `Last game in their match history was ${days} days ago — may be rusty.` : `Last game OP.GG knows of was ${days} days ago — may be rusty (or OP.GG is out of date).`;
+      const detail = profile.recentSource === "lcu" ? `Last game in their match history was ${days} days ago, so they may be rusty.` : `Last game OP.GG knows of was ${days} days ago, so they may be rusty (or OP.GG is out of date).`;
       add(56, "warn", "Inactive", detail);
     }
   } else if (!all.length && !profile.ranks.length && !tc.length) {

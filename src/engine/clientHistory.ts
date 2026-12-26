@@ -20,12 +20,14 @@ interface LcuGame {
   gameCreationDate?: string;
   gameDuration?: number;
   gameMode?: string;
+  queueId?: number;
   gameVersion?: string;
   participants?: LcuParticipant[];
   participantIdentities?: LcuIdentity[];
 }
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const NOT_A_MATCH = /^(PRACTICETOOL|TUTORIAL)/;
 
 /** The games in one LCU match-history response (`{ games: { games: [...] } }`). */
 export function clientGames(raw: unknown): LcuGame[] {
@@ -58,7 +60,7 @@ export function parseClientHistory(raw: unknown, championsByKey: Map<number, Cha
     const champ = p?.championId ? championsByKey.get(p.championId) : undefined;
     const st = p?.stats;
     // Remakes (ended by the early vote) say nothing about the game.
-    if (st?.gameEndedInEarlySurrender === true) continue;
+    if (st?.gameEndedInEarlySurrender === true || NOT_A_MATCH.test(g.gameMode ?? "")) continue;
     const created = g.gameCreation ? new Date(g.gameCreation) : g.gameCreationDate ? new Date(g.gameCreationDate) : undefined;
     if (!g.gameId || !champ || !st || typeof st.win !== "boolean" || !created || Number.isNaN(created.getTime())) continue;
     const items = [0, 1, 2, 3, 4, 5, 6].map((i) => n(st[`item${i}`])).filter((id) => id > 0);
@@ -81,6 +83,7 @@ export function parseClientHistory(raw: unknown, championsByKey: Map<number, Cha
       source: "client",
       ...(cs > 0 ? { cs } : {}),
       ...(patch ? { patch } : {}),
+      ...(n(g.queueId) > 0 ? { queue: n(g.queueId) } : {}),
       ...(stats ? { stats } : {}),
     });
   }
@@ -100,6 +103,7 @@ export async function fetchClientGames(
   parse: (raw: unknown) => MatchRecord[],
 ): Promise<MatchRecord[]> {
   const out = new Map<string, MatchRecord>();
+  const seen = new Set<number | undefined>();
   let beg = 0;
   while (beg < max) {
     const end = Math.min(beg + 19, max - 1);
@@ -111,9 +115,10 @@ export async function fetchClientGames(
       break;
     }
     for (const r of parse(raw)) if (!out.has(r.id)) out.set(r.id, r);
-    const got = clientGames(raw).length;
-    if (got === 0 || got < end - beg) break;
-    beg += got;
+    const games = clientGames(raw);
+    if (games.length < Math.max(1, end - beg) || games.every((g) => seen.has(g.gameId))) break;
+    for (const g of games) seen.add(g.gameId);
+    beg += games.length;
   }
   return [...out.values()];
 }

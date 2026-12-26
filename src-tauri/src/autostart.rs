@@ -8,7 +8,7 @@ mod imp {
     use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ};
 
     const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    const NAME: PCWSTR = w!("NexisOverlay");
+    const NAME: PCWSTR = w!("Runespike");
 
     fn command() -> Option<String> {
         let exe = std::env::current_exe().ok()?;

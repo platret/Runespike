@@ -1,0 +1,55 @@
+.rb-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+.rb-grid {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 12px;
+}
+.rb-row {
+  display: contents;
+}
+.rb-team,
+.rb-lane,
+.rb-none {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+.rb-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: var(--raised);
+  text-align: left;
+  transition: background-color var(--t-press), border-color var(--t-press);
+}
+.rb-chip:hover:not(:disabled) {
+  background: var(--hover);
+}
+.rb-picked {
+  border-color: var(--gold);
+}
+.rb-target {
+  border: 1px dashed var(--faint);
+}
+.rb-off {
+  opacity: 0.45;
+}
+.rb-name {
+  overflow: hidden;
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rb-stack {
+  display: grid;
+  gap: 8px;
+}

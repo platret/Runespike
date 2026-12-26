@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formSummary, recentChampions, topPicks } from "./home";
+import { recentChampions, topPicks } from "./home";
 import type { ChampionTierRow } from "./sources/tierlists";
 import type { MatchRecord } from "./types";
 
@@ -44,45 +44,6 @@ describe("recentChampions", () => {
   });
 });
 
-describe("formSummary", () => {
-  it("summarises the last n games", () => {
-    const h = [
-      rec("Ahri", "Win", "2026-11-01T10:00:00Z", [10, 0, 5]),
-      rec("Lux", "Lose", "2026-11-02T10:00:00Z", [2, 4, 6]),
-      rec("Lux", "Win", "2026-11-03T10:00:00Z", [4, 2, 10]),
-      rec("Ahri", "Win", "2026-11-04T10:00:00Z", [6, 2, 4]),
-    ];
-    const f = formSummary(h, 3);
-    expect(f.games).toBe(3);
-    expect(f.wins).toBe(2);
-    expect(f.losses).toBe(1);
-    expect(f.winRate).toBeCloseTo(2 / 3);
-    expect(f.results.map((r) => r.win)).toEqual([false, true, true]);
-    expect(f.kda).toBeCloseTo((12 + 20) / 8);
-    expect(f.mostPlayed).toEqual({ champion: "Lux", games: 2, wins: 1 });
-    expect(f.streak).toEqual({ win: true, count: 2 });
-    expect(f.results[2].kda).toBe("6/2/4");
-  });
-
-  it("sorts by date, breaks most-played ties by recency, handles deathless games", () => {
-    const h = [rec("Zed", "Lose", "2026-11-05T10:00:00Z", [3, 0, 3]), rec("Ahri", "Lose", "2026-11-01T10:00:00Z", [3, 0, 3])];
-    const f = formSummary(h);
-    expect(f.results.map((r) => r.champion)).toEqual(["Ahri", "Zed"]);
-    expect(f.mostPlayed?.champion).toBe("Zed");
-    expect(f.kda).toBe(12);
-    expect(f.streak).toEqual({ win: false, count: 2 });
-  });
-
-  it("returns an empty summary without games", () => {
-    const f = formSummary([]);
-    expect(f.games).toBe(0);
-    expect(f.winRate).toBeUndefined();
-    expect(f.kda).toBeUndefined();
-    expect(f.mostPlayed).toBeUndefined();
-    expect(f.streak).toBeUndefined();
-  });
-});
-
 describe("topPicks", () => {
   const row = (championKey: string, tier: ChampionTierRow["tier"], winRate: number, position?: ChampionTierRow["position"], rank?: number): ChampionTierRow => ({
     championKey,
@@ -99,12 +60,12 @@ describe("topPicks", () => {
   });
 });
 
-describe("favorites settings migration", () => {
+describe("favorites setting", () => {
   it("only adds the favorites key and keeps everything else", async () => {
-    const { normalizeSettings } = await import("../app/store");
+    const { DEFAULT_SETTINGS, normalizeSettings } = await import("../app/store");
     const old = { hotkeyToggle: "Ctrl+Alt+O", lastChampion: "Ahri", playstyle: "safe", opacity: 0.8 };
-    const s = normalizeSettings(old, true);
-    expect(s.favorites).toEqual([]);
+    const s = normalizeSettings(old);
+    expect(s.favorites).toEqual(DEFAULT_SETTINGS.favorites);
     expect(s.hotkeyToggle).toBe("Ctrl+Alt+O");
     expect(s.lastChampion).toBe("Ahri");
     expect(s.playstyle).toBe("safe");

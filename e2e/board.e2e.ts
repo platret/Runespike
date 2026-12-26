@@ -1,0 +1,156 @@
+import type { BrowserContext, Page } from "@playwright/test";
+import { act, emit, expect, liveGame, sampleStage, test } from "./support";
+
+async function openBoard(context: BrowserContext): Promise<Page> {
+  const board = await context.newPage();
+  await board.setViewportSize({ width: 1240, height: 860 });
+  await board.goto("/?view=board");
+  await expect(board.locator(".board")).toBeVisible();
+  return board;
+}
+
+const team = (board: Page, name: "Your team" | "Enemy team") => board.getByRole("region", { name });
+const noSideScroll = (board: Page) => board.evaluate(() => document.querySelector(".bd-body")!.scrollWidth <= document.querySelector(".bd-body")!.clientWidth);
+
+test("Match window waits, then shows both teams and the best picks in champ select", async ({ start, context }) => {
+  const page = await start({ settings: { favorites: ["Vayne", "Nilah"] } });
+  const board = await openBoard(context);
+  await expect(board.locator(".bd-note")).toHaveText("Both teams show here when champ select starts.");
+
+  await sampleStage(page, "Champ select");
+  await expect(board.getByRole("heading", { name: "Champ select" })).toBeVisible();
+  await expect(board.getByText("You: ADC")).toBeVisible();
+  await expect(team(board, "Your team").locator(".bd-player")).toHaveCount(5);
+  await expect(team(board, "Enemy team").locator(".bd-player")).toHaveCount(5);
+  await expect(team(board, "Enemy team")).toContainText("Nautilus");
+  await expect(team(board, "Enemy team")).toContainText("Not picked yet");
+  await expect(team(board, "Enemy team").locator(".bd-ban")).toHaveCount(5);
+
+  const picks = board.getByRole("region", { name: "Best ADC picks" });
+  await expect(picks).toContainText("Against Jinx and the rest of their team");
+  await expect(picks.locator(".bd-pick").first()).toContainText("%");
+  await expect(picks).toContainText("vs Jinx");
+  await expect(picks.locator(".bd-pick").filter({ hasText: "games" }).first()).toBeVisible();
+  await expect(picks.getByText("Kai'Sa", { exact: true })).toHaveCount(0);
+  await expect(picks.getByText("Jinx", { exact: true })).toHaveCount(0);
+
+  await act(page, "demoHover", "Vayne");
+  await act(page, "demoLockIn");
+  await expect(picks.locator(".bd-lane")).toContainText("Vayne wins 49.7% against Jinx");
+  expect(await noSideScroll(board)).toBe(true);
+});
+
+test("Match window follows the game: ranks on the loading screen, then live numbers", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  await sampleStage(page, "Loading screen");
+  await expect(team(board, "Enemy team")).toContainText("Level 277");
+  await expect(team(board, "Enemy team")).toContainText("Platinum II");
+  await expect(board.locator(".bd-status")).toHaveCount(0);
+
+  await sampleStage(page, "In game");
+  await expect(board.locator(".bd-clock")).toHaveText("19:44");
+  await expect(board.locator(".bd-timers")).toContainText("Baron");
+  await expect(board.locator(".bd-timers")).toContainText("0:16");
+  await expect(board.locator(".bd-lanes tbody tr")).toHaveCount(5);
+  await expect(board.locator(".bd-lanes .is-mine")).toContainText("ADC");
+  await board.locator(".bd-plot").hover({ position: { x: 20, y: 40 } });
+  await expect(board.locator(".bd-cross")).toHaveCount(1);
+  expect(await noSideScroll(board)).toBe(true);
+});
+
+test("Match window goes back to waiting when the match ends, and hides names for streamers", async ({ start, context }) => {
+  const page = await start({ settings: { streamerMode: true } });
+  const board = await openBoard(context);
+  await emit(page, "live-game", liveGame());
+  await expect(board.locator(".bd-player")).not.toHaveCount(0);
+  await expect(board.locator(".bd-name .bd-dim")).toHaveCount(0);
+  await emit(page, "live-game-ended", null);
+  await expect(board.locator(".bd-note.is-idle")).toBeVisible();
+});
+
+test("Match window opened late gets the whole picture, and fits a narrow window", async ({ start, context }) => {
+  const page = await start();
+  await sampleStage(page, "Champ select");
+  const board = await openBoard(context);
+  await expect(board.locator(".bd-player")).toHaveCount(10);
+  await board.setViewportSize({ width: 820, height: 560 });
+  expect(await noSideScroll(board)).toBe(true);
+});
+
+test("Match window tells how to counter each enemy, starting with the lane opponent", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  const counter = (name: string) => board.getByRole("region", { name: `How to counter ${name}` });
+  const face = (name: string) => board.locator(".bd-counter").getByRole("button", { name, exact: true });
+  const fits = async () => {
+    for (const size of [
+      { width: 820, height: 560 },
+      { width: 1240, height: 860 },
+    ]) {
+      await board.setViewportSize(size);
+      await expect.poll(() => noSideScroll(board)).toBe(true);
+    }
+  };
+
+  await sampleStage(page, "Champ select");
+  await expect(counter("Jinx")).toContainText("Lane opponent");
+  await expect(face("Jinx")).toHaveAttribute("aria-pressed", "true");
+  await expect(board.locator(".bd-rest li")).toHaveCount(3);
+  await fits();
+
+  await face("Nautilus").click();
+  await expect(counter("Nautilus")).not.toContainText("Lane opponent");
+  await expect(face("Nautilus")).toHaveAttribute("aria-pressed", "true");
+  await act(page, "demoHover", "Vayne");
+  await expect(counter("Nautilus")).toContainText("Your Q:");
+  await board.locator(".bd-rest button").filter({ hasText: "Jinx" }).click();
+  await expect(counter("Jinx")).toBeVisible();
+
+  await sampleStage(page, "In game");
+  await expect(board.locator(".bd-now .bd-counter")).toHaveAttribute("aria-label", "How to counter Jinx");
+  await expect(board.locator(".bd-rest li")).toHaveCount(4);
+  await fits();
+});
+
+test("Match window says what to buy next, how often it wins and what else works, only during a game", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  const buy = board.getByRole("region", { name: "Buy next" });
+  await sampleStage(page, "Champ select");
+  await expect(board.locator(".bd-counter")).toBeVisible();
+  await expect(buy).toHaveCount(0);
+
+  await sampleStage(page, "In game");
+  await expect(buy.locator(".bn-top li")).toHaveCount(3);
+  await expect(buy.locator(".bn-rate b").first()).toHaveText(/^\d+\.\d%$/);
+  await expect(buy.locator(".bn-more li")).toHaveCount(3);
+  const names = await buy.locator(".bn-name strong").allInnerTexts();
+  await expect(page.getByRole("region", { name: "Buy next" }).getByRole("heading", { level: 3 })).toHaveText(names);
+});
+
+test("Builds can be switched in the match window, in champ select and with the shortcut", async ({ start, context }) => {
+  const page = await start();
+  const board = await openBoard(context);
+  await sampleStage(page, "Champ select");
+  await act(page, "demoHover", "MissFortune");
+  await act(page, "demoLockIn");
+  const cards = board.getByRole("radiogroup", { name: "Miss Fortune builds" }).getByRole("radio");
+  await expect(cards.first()).toContainText("Most played");
+  await expect(cards.first()).toHaveAttribute("aria-checked", "true");
+  await expect(cards.filter({ hasText: "vs Jinx" })).toHaveCount(2);
+
+  await cards.filter({ hasText: "vs Jinx" }).first().click();
+  await expect(cards.nth(1)).toHaveAttribute("aria-checked", "true");
+  await expect(board.locator(".bc-note").first()).toHaveText("OP.GG · Patch 26.24");
+  await expect(board.locator(".bd-kit")).toContainText("After the core");
+  const inApp = page.getByRole("radiogroup", { name: "Miss Fortune builds" }).getByRole("radio");
+  await expect(inApp.nth(1)).toHaveAttribute("aria-checked", "true");
+
+  await emit(page, "cycle-build", 1);
+  await expect(cards.nth(2)).toHaveAttribute("aria-checked", "true");
+  await emit(page, "cycle-build", -1);
+  await emit(page, "cycle-build", -1);
+  await expect(cards.first()).toHaveAttribute("aria-checked", "true");
+  expect(await noSideScroll(board)).toBe(true);
+});

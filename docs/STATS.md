@@ -1,6 +1,6 @@
 # Stats dataset (Riot API)
 
-NexisOverlay can show win rates for items, builds, augments, runes and summoner
+Runespike can show win rates for items, builds, augments, runes and summoner
 spells. The numbers come from a JSON file (`StatsDataset`, see
 `src/engine/types.ts`) that you build yourself from the **official Riot Games
 API** with `scripts/aggregate-stats.ts`. Nothing is scraped from third-party
@@ -12,8 +12,8 @@ sites.
 2. Copy the **Development API Key** from the dashboard (`RGAPI-...`).
 
 Development (and personal) keys **expire every 24 hours**: regenerate the key
-on the dashboard before each run, or update the GitHub secret. For an always-on
-setup, apply for a Personal or Production key for the project.
+on the dashboard before each run. For regular runs, apply for a Personal or
+Production key for the project.
 
 Dev keys are limited to 20 requests/second and 100 requests/2 minutes. The
 script stays under those limits and honours `429 Retry-After`, so a 300-match
@@ -70,17 +70,12 @@ GitHub URL:
 https://raw.githubusercontent.com/<owner>/<repo>/main/data/stats/aram-mayhem.json
 ```
 
-`.github/workflows/stats.yml` automates this. It runs weekly and on demand
-(Actions → "Aggregate ARAM Mayhem stats" → Run workflow, with optional
-region, match count and queue). It commits the refreshed file as
-`github-actions[bot]`. Add your key as the repository secret `RIOT_API_KEY`.
-If the secret is missing, the workflow skips the run. Because dev keys expire
-daily, update the secret right before a manual run, or use a Personal or
-Production key for the weekly schedule.
+Run the aggregator again and commit the new file to refresh the numbers.
 
 ## 4. Point the app at it
 
-Open the overlay's **Settings → Stats source URL** and paste the hosted URL.
+Open **Settings > Data > Extra statistics** and paste the hosted URL under
+**Download address**.
 
 The dataset is only used in the mode its `queueId` belongs to (`2400` → ARAM
 Mayhem, `450` → ARAM, `1700` → Arena, `400/420/430/440/490` → Summoner's Rift;
@@ -93,5 +88,5 @@ Using the API means accepting the
 [Riot Developer Terms and API policies](https://developer.riotgames.com/policies/general).
 In short: never share or commit your API key, keep to the rate limits, don't
 redistribute raw match data beyond what your product needs (the aggregated
-JSON contains no player identities), and keep the notice that NexisOverlay
+JSON contains no player identities), and keep the notice that Runespike
 isn't endorsed by Riot Games.

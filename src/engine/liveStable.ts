@@ -54,6 +54,7 @@ export function stabilizeSnapshot(prev: GameSnapshot | null | undefined, next: G
   const enemies = sameList(prev.enemies, next.enemies);
   const out: GameSnapshot = { ...next, me, allies, enemies };
   if (next.skills && prev.skills && sameValue(prev.skills, next.skills)) out.skills = prev.skills;
+  if (next.events && prev.events && sameValue(prev.events, next.events)) out.events = prev.events;
   if (next.ended && prev.ended && sameValue(prev.ended, next.ended)) out.ended = prev.ended;
   const keys = new Set([...Object.keys(prev), ...Object.keys(out)]) as Set<keyof GameSnapshot>;
   for (const k of keys) if (prev[k] !== out[k] && !(Number.isNaN(prev[k]) && Number.isNaN(out[k]))) return out;

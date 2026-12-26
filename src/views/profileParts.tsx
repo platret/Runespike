@@ -1,153 +1,173 @@
-// Shared pieces of the Profile tab (History.tsx, ProfileMatch.tsx, ProfileForm.tsx): formatting
-// helpers, augment chips, item slots, award badges, the champion pool and best augments / items.
-
-import { useMemo, useState } from "react";
-import { getLanguage, tf, t as tx } from "../i18n";
+import { useMemo, useState, type ReactNode } from "react";
 import { MODE_LABEL, type GameModeKind } from "../app/store";
 import { findAugment } from "../engine/augments";
+import { gameCsPerMin } from "../engine/farm";
+import { compareToUsual, type ReportRow } from "../engine/gameReport";
 import { augmentStats, itemStats } from "../engine/history";
 import { matchMode } from "../engine/mode";
-import { championPool, MODE_ORDER, type Award } from "../engine/profile";
-import type { Item, MatchRecord, StaticData } from "../engine/types";
+import { championPool, killParticipation, matchAwards, type Award } from "../engine/profile";
+import type { Item, MatchRecord, StaticData, WinStat } from "../engine/types";
+import { getLanguage, tf, t as tx } from "../i18n";
 import { AugmentIcon } from "../ui/AugmentIcon";
-import { Card, Segmented } from "../ui/controls";
-import { kda, winRate } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
-import { Icon, type IconName } from "../ui/icons";
+import { AugmentTip } from "../ui/GameTips";
 import { ItemIcon } from "../ui/ItemIcon";
-import { Tip } from "../ui/Tip";
-import "./history.css";
+import { RARITY_LABEL, kda, winRate } from "../ui/format";
+import { Icon } from "../ui/icons";
 import "./profile.css";
-
-// ------------------------------------------------------------------ helpers
 
 export const MODE_SHORT: Record<GameModeKind, string> = { mayhem: "Mayhem", aram: "ARAM", sr: "Rift", arena: "Arena" };
 
-export function champName(data: StaticData, id: string): string {
-  return data.championsById.get(id)?.name ?? id;
+export function champName(data: StaticData | null | undefined, id: string): string {
+  return data?.championsById.get(id)?.name ?? id;
 }
 
-export function wrTone(rate: number): "good" | "bad" | "even" {
-  return rate >= 0.505 ? "good" : rate < 0.495 ? "bad" : "even";
-}
-
-/** "ARAM: Mayhem" for a record (translated), or Riot's raw mode name, or "Unknown mode". */
-export function modeLabel(m: Pick<MatchRecord, "gameMode" | "augments">): string {
+export function modeLabel(m: Pick<MatchRecord, "gameMode" | "augments">, labels: Record<GameModeKind, string> = MODE_LABEL): string {
   const k = matchMode(m);
-  return k ? tx(MODE_LABEL[k]) : m.gameMode && m.gameMode !== "UNKNOWN" ? m.gameMode.charAt(0) + m.gameMode.slice(1).toLowerCase() : tx("Unknown mode");
+  return k ? tx(labels[k]) : m.gameMode && m.gameMode !== "UNKNOWN" ? m.gameMode.charAt(0) + m.gameMode.slice(1).toLowerCase() : tx("Unknown mode");
 }
 
-/** "Victory" / "Defeat". */
 export const resultWord = (win: boolean) => (win ? tx("Victory") : tx("Defeat"));
 
-/** KDA ratio text ("3.25", or "Perfect" translated). */
 export function kdaText(k: number, d: number, a: number): string {
   const r = kda(k, d, a);
   return r === "Perfect" ? tx("Perfect") : r;
 }
 
-/** Locale for dates and times, following the app's language (not the PC's). */
 export function uiLocale(): string {
   const l = getLanguage();
   return l === "es" ? "es" : l === "pt" ? "pt-BR" : "en-US";
 }
 
-/** A KDA ratio number as text (one decimal). */
 export const ratioText = (r: number) => r.toFixed(1);
 
-/** "5W 3L" (V/D in Spanish and Portuguese). */
 export const wl = (w: number, l: number) => tf("{w}W {l}L", { w, l });
 
-/** "1 game" / "5 games", translated. */
 export const gamesWord = (n: number) => (n === 1 ? tx("1 game") : tf("{n} games", { n }));
 
-/** Completed, non-boots items worth ranking ("your best items"). */
-export function rankableItem(it: Item | undefined): it is Item {
+function rankableItem(it: Item | undefined): it is Item {
   return !!it && it.completed && !it.tags.includes("Boots") && !it.tags.includes("Consumable") && !it.tags.includes("Trinket");
 }
 
-// ------------------------------------------------------------------ small pieces
-
-export function WrBar({ rate, wide = false }: { rate: number; wide?: boolean }) {
-  return (
-    <span className={`hi-wrbar ${wide ? "hi-wrbar-wide" : ""}`} aria-hidden="true">
-      <span className={`hi-wrbar-fill hi-${wrTone(rate)}`} style={{ width: `${Math.round(rate * 100)}%` }} />
-      <span className="hi-wrbar-mid" />
-    </span>
-  );
+export function builtItems(data: StaticData | null | undefined, ids: number[]): Item[] {
+  return ids.flatMap((id) => data?.items.get(id) ?? []).filter((it) => !it.tags.includes("Trinket") && !it.tags.includes("Consumable"));
 }
 
-/** Augment chip: icon + name, with the augment's description on hover. */
-export function AugChip({ name, size = "md" }: { name: string; size?: "sm" | "md" }) {
-  const aug = findAugment(name);
-  const chip = (
-    <span className={`hi-aug hi-aug-${size} hi-rar-${aug?.rarity ?? "silver"}`} tabIndex={aug?.desc ? 0 : undefined}>
-      <AugmentIcon name={name} rarity={aug?.rarity} size={size === "sm" ? 16 : 20} />
-      <span className="hi-aug-name">{name}</span>
-    </span>
-  );
-  if (!aug?.desc) return chip;
+export interface Figure {
+  key: string;
+  value: ReactNode;
+  label: ReactNode;
+  change?: ReactNode;
+  note?: ReactNode;
+  title?: string;
+}
+
+export function Figures({ items, className = "" }: { items: Figure[]; className?: string }) {
   return (
-    <Tip
-      content={
-        <div className="tt hi-aug-tip">
-          <strong>{aug.name}</strong>
-          <span className={`hi-aug-tip-rar hi-rar-text-${aug.rarity}`}>{tx(aug.rarity)}</span>
-          <p>{aug.desc}</p>
+    <dl className={`figs ${className}`.trim()}>
+      {items.map((f) => (
+        <div key={f.key} className="fig" data-fig={f.key} title={f.title}>
+          <dt>{f.label}</dt>
+          <dd className="fig-value">
+            {f.value}
+            {f.change && <span className="fig-change">{f.change}</span>}
+          </dd>
+          {f.note && <dd className="fig-note">{f.note}</dd>}
         </div>
-      }
-    >
-      {chip}
-    </Tip>
+      ))}
+    </dl>
   );
 }
 
-/** Augment icons only (match cards): a plain picture each, named on hover. */
-export function AugIcons({ names, size = 22, max = 6 }: { names: string[]; size?: number; max?: number }) {
+export function GameFigures({ record: m, history, data }: { record: MatchRecord; history: MatchRecord[]; data: StaticData | null | undefined }) {
+  const usual = useMemo(() => new Map(compareToUsual(m, history, data).map((r) => [r.key, r])), [m, history, data]);
+  const cs = gameCsPerMin(m);
+  const kp = killParticipation(m);
+  const figure = (key: ReportRow["key"], value: string, label: string): Figure => {
+    const row = usual.get(key);
+    return { key, value, label, change: row && <Change row={row} />, note: row && `${tx("usually")} ${row.avg}` };
+  };
+  const deaths = usual.get("deaths");
+  const figures = [figure("kda", `${m.kills} / ${m.deaths} / ${m.assists}`, m.deaths === 0 ? tx("Perfect KDA") : tf("{kda} KDA", { kda: kdaText(m.kills, m.deaths, m.assists) }))];
+  const kda = usual.get("kda");
+  if (kda)
+    figures[0] = {
+      ...figures[0],
+      change: undefined,
+      note: (
+        <>
+          <Change row={kda} /> {figures[0].note}
+        </>
+      ),
+    };
+  if (!figures[0].note && deaths) figures[0].note = tf(deaths.better ? "{n} fewer deaths than usual" : "{n} more deaths than usual", { n: Math.abs(deaths.delta).toFixed(1) });
+  if (cs !== undefined) figures.push(figure("csMin", cs.toFixed(1), tx("CS per minute")));
+  if (kp !== undefined) figures.push({ key: "kp", value: `${Math.round(kp * 100)}%`, label: tx("Kill participation") });
+  for (const key of ["cs10", "firstItem"] as const) {
+    const row = usual.get(key);
+    if (row) figures.push(figure(key, row.value, tx(row.label)));
+  }
+  return <Figures items={figures} className="figs-game" />;
+}
+
+function Change({ row }: { row: ReportRow }) {
+  return <span className={row.better ? "ok" : "bad"}>{row.diff.replace(/ (sooner|later|fewer|more)$/, (_, w: string) => ` ${tx(w)}`)}</span>;
+}
+
+function RateBar({ rate }: { rate: number }) {
+  return (
+    <span className="pf-bar" aria-hidden="true">
+      <span style={{ width: `${Math.round(rate * 100)}%` }} />
+    </span>
+  );
+}
+
+export function AugmentName({ name }: { name: string }) {
+  const rarity = findAugment(name)?.rarity;
+  return (
+    <span className="pf-aug">
+      <AugmentIcon name={name} rarity={rarity} size={28} />
+      <span className="row-main">
+        <AugmentTip name={name}>
+          <span className="row-name" tabIndex={0}>
+            {name}
+          </span>
+        </AugmentTip>
+        {rarity && <span className="row-note">{tx(RARITY_LABEL[rarity])}</span>}
+      </span>
+    </span>
+  );
+}
+
+const AUGMENTS_SHOWN = 6;
+
+export function AugIcons({ names }: { names: string[] }) {
   if (!names.length) return null;
   return (
     <span className="pf-aug-icons">
-      {names.slice(0, max).map((name) => (
+      {names.slice(0, AUGMENTS_SHOWN).map((name) => (
         <span key={name} className="pf-aug-icon" title={name}>
-          <AugmentIcon name={name} rarity={findAugment(name)?.rarity} size={size} />
+          <AugmentIcon name={name} rarity={findAugment(name)?.rarity} size={22} />
         </span>
       ))}
-      {names.length > max && <span className="hi-more">+{names.length - max}</span>}
+      {names.length > AUGMENTS_SHOWN && <span className="row-note">+{names.length - AUGMENTS_SHOWN}</span>}
     </span>
   );
 }
 
-/** Six item slots as plain pictures (no hover cards: they sit inside a clickable card). */
-export function ItemSlots({ data, ids, size }: { data: StaticData; ids: number[]; size: number }) {
-  const known = ids.filter((id) => data.items.has(id));
+export function ItemSlots({ data, ids }: { data: StaticData; ids: number[] }) {
   return (
-    <span className="hi-slots">
-      {Array.from({ length: 6 }, (_, i) => {
-        const it = known[i] !== undefined ? data.items.get(known[i]) : undefined;
-        if (!it) return <span key={i} className="hi-slot-empty" style={{ width: size, height: size }} />;
-        return (
-          <span key={i} title={it.name} className="pf-slot">
-            <GameIcon src={it.icon} name={it.name} size={size} />
+    <span className="hi-items">
+      {builtItems(data, ids)
+        .slice(0, 7)
+        .map((it, i) => (
+          <span key={i} title={it.name}>
+            <GameIcon src={it.icon} name={it.name} size={28} />
           </span>
-        );
-      })}
+        ))}
     </span>
   );
 }
-
-// ------------------------------------------------------------------ awards
-
-const AWARD_ICON: Record<Award["id"], IconName> = {
-  perfect: "shield",
-  carry: "star",
-  teamPlayer: "user",
-  comeback: "refresh",
-  farmer: "coin",
-  triple: "spark",
-  quadra: "spark",
-  penta: "spark",
-  best: "heart",
-};
 
 const AWARD_LABEL: Record<Award["id"], string> = {
   perfect: "Perfect game",
@@ -161,12 +181,7 @@ const AWARD_LABEL: Record<Award["id"], string> = {
   best: "Personal best",
 };
 
-export function awardLabel(a: Award): string {
-  return tx(AWARD_LABEL[a.id]);
-}
-
-/** Why the award was given, e.g. "38% of your team's kills". */
-export function awardDetail(a: Award, champion: string): string {
+function awardDetail(a: Award, champion: string): string {
   const pct = (v = 0) => `${Math.round(v * 100)}%`;
   switch (a.id) {
     case "perfect":
@@ -190,179 +205,181 @@ export function awardDetail(a: Award, champion: string): string {
   }
 }
 
-/** Award badges (small pills, the reason on hover). */
-export function AwardBadges({ awards, champion, size = "sm" }: { awards: Award[]; champion: string; size?: "sm" | "md" }) {
+export function Awards({ awards, champion }: { awards: Award[]; champion: string }) {
   if (!awards.length) return null;
   return (
-    <span className={`pf-awards pf-awards-${size}`}>
+    <span className="pf-awards">
       {awards.map((a) => (
         <span key={a.id} className={`pf-award pf-award-${a.id}`} title={awardDetail(a, champion)}>
-          <Icon name={AWARD_ICON[a.id]} size={size === "sm" ? 11 : 13} />
-          {awardLabel(a)}
+          {tx(AWARD_LABEL[a.id])}
         </span>
       ))}
     </span>
   );
 }
 
-// ------------------------------------------------------------------ champion pool
+const AWARD_RULE: Record<Award["id"], string> = {
+  penta: "Five kills in a row",
+  quadra: "Four kills in a row",
+  triple: "Three kills in a row",
+  perfect: "No deaths, at least 3 takedowns",
+  carry: "At least 35% of your team's kills",
+  teamPlayer: "In at least 70% of your team's kills",
+  comeback: "Won after trailing by a lot of gold",
+  farmer: "8 or more CS per minute on the Rift",
+  best: "Your most kills on that champion",
+};
 
-type PoolMode = "all" | GameModeKind;
-
-/** Champions shown per mode before "Show all". */
-const POOL_PREVIEW = 8;
-
-export function ChampionPool({ games, data, onPick }: { games: MatchRecord[]; data: StaticData; onPick: (champion: string, mode?: GameModeKind) => void }) {
-  const groups = useMemo(() => championPool(games), [games]);
-  const modes = groups.map((g) => g.mode).filter((m): m is GameModeKind => !!m);
-  const [mode, setMode] = useState<PoolMode>("all");
-  const [openModes, setOpenModes] = useState<Set<string>>(() => new Set());
-  const shown = mode === "all" ? groups : groups.filter((g) => g.mode === mode);
+export function AwardTally({ games }: { games: MatchRecord[] }) {
+  const counts = useMemo(() => {
+    const by = new Map<Award["id"], number>();
+    for (const m of games) for (const a of matchAwards(m, games)) by.set(a.id, (by.get(a.id) ?? 0) + 1);
+    return by;
+  }, [games]);
+  const ids = (Object.keys(AWARD_RULE) as Award["id"][]).filter((id) => counts.has(id));
   return (
-    <div className="pf-pool">
-      {modes.length > 1 && (
-        <div className="pf-filterbar">
-          <Segmented<PoolMode>
-            size="sm"
-            label="Game mode"
-            value={mode}
-            onChange={setMode}
-            options={[{ value: "all", label: "All modes" }, ...MODE_ORDER.filter((k) => modes.includes(k)).map((k) => ({ value: k, label: MODE_SHORT[k], hint: tx(MODE_LABEL[k]) }))]}
-          />
-        </div>
-      )}
-      {shown.map((g) => (
-        <Card
-          key={g.mode ?? "unknown"}
-          title={g.mode ? tx(MODE_LABEL[g.mode]) : tx("Unknown mode")}
-          icon="user"
-          className="pf-pool-card"
-          extra={
-            <span className="hi-sub">
-              {gamesWord(g.games)} · {g.champions.length === 1 ? tx("1 champion") : tf("{n} champions", { n: g.champions.length })}
-            </span>
-          }
-        >
-          <ul className="pf-tiles">
-            {(openModes.has(g.mode ?? "") ? g.champions : g.champions.slice(0, POOL_PREVIEW)).map((c) => {
-              const ch = data.championsById.get(c.champion);
-              const rate = c.wins / c.games;
-              return (
-                <li key={c.champion}>
-                  <button
-                    type="button"
-                    className="pf-tile"
-                    onClick={() => onPick(c.champion, g.mode)}
-                    title={tf("Show {champion}'s games in Overview", { champion: ch?.name ?? c.champion })}
-                  >
-                    <GameIcon src={ch?.icon} name={ch?.name ?? c.champion} size={30} />
-                    <span className="pf-tile-text">
-                      <span className="pf-tile-top">
-                        <span className="hi-champ-name">{ch?.name ?? c.champion}</span>
-                        <span className="hi-sub tnum">
-                          {gamesWord(c.games)} · {wl(c.wins, c.games - c.wins)}
-                        </span>
-                      </span>
-                      <span className="pf-tile-stats tnum">
-                        <span className={`hi-${wrTone(rate)}`}>{winRate(rate)}</span>
-                        <span>{tf("{kda} KDA", { kda: kdaText(c.kills, c.deaths, c.assists) })}</span>
-                        {c.csPerMin !== undefined && <span>{tf("{n} CS/min", { n: c.csPerMin.toFixed(1) })}</span>}
-                      </span>
-                    </span>
-                    <WrBar rate={rate} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {g.champions.length > POOL_PREVIEW && (
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost pf-pool-more"
-              onClick={() =>
-                setOpenModes((o) => {
-                  const n = new Set(o);
-                  const k = g.mode ?? "";
-                  if (n.has(k)) n.delete(k);
-                  else n.add(k);
-                  return n;
-                })
-              }
-            >
-              {openModes.has(g.mode ?? "") ? tx("Show less") : tf("Show all {n}", { n: g.champions.length })}
-            </button>
-          )}
-        </Card>
+    <SmallList id="awards" title={tx("Awards")} empty={ids.length ? undefined : tx("A perfect game, a triple kill or a comeback shows up here.")}>
+      {ids.map((id) => (
+        <li key={id} className="row">
+          <span className="row-main">
+            <span className="row-name">{tx(AWARD_LABEL[id])}</span>
+            <span className="row-note">{tx(AWARD_RULE[id])}</span>
+          </span>
+          <span className="pf-num">{gamesWord(counts.get(id)!)}</span>
+        </li>
       ))}
-      <div className="pf-best-row">
-        <BestAugments games={mode === "all" ? games : games.filter((m) => matchMode(m) === mode)} />
-        <BestItems games={mode === "all" ? games : games.filter((m) => matchMode(m) === mode)} data={data} />
-      </div>
-    </div>
+    </SmallList>
   );
 }
 
-// ------------------------------------------------------------------ best augments / items
+const POOL_PREVIEW = 6;
 
-export function BestAugments({ games }: { games: MatchRecord[] }) {
-  const rows = useMemo(
-    () =>
-      Object.entries(augmentStats(games))
-        .filter(([, s]) => s.games >= 2)
-        .map(([name, s]) => ({ name, ...s, rate: s.wins / s.games }))
-        .sort((a, b) => b.rate - a.rate || b.games - a.games)
-        .slice(0, 6),
-    [games],
-  );
+export function ChampionPool({ games, data, onPick }: { games: MatchRecord[]; data: StaticData; onPick: (champion: string, mode?: GameModeKind) => void }) {
+  const groups = useMemo(() => championPool(games).sort((a, b) => b.games - a.games), [games]);
+  const [open, setOpen] = useState<string[]>([]);
   return (
-    <Card title="Your best augments" icon="augments" className="hi-best">
-      {rows.length === 0 ? (
-        <p className="hi-sub no-margin">{tx("Augments show up here once you've taken one in at least 2 games.")}</p>
-      ) : (
-        <ul className="hi-best-list">
-          {rows.map((s) => (
-            <li key={s.name}>
-              <AugChip name={s.name} />
-              <span className="hi-sub tnum">{tf("{n}g", { n: s.games })}</span>
-              <WrBar rate={s.rate} />
-              <span className={`tnum hi-wr-num hi-${wrTone(s.rate)}`}>{winRate(s.rate)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    <section className="section" aria-labelledby="pf-pool" data-section="pool">
+      <header className="section-head">
+        <h2 className="section-title" id="pf-pool">
+          {tx("Champions")}
+        </h2>
+      </header>
+      {groups.map((g) => {
+        const key = g.mode ?? "unknown";
+        const all = open.includes(key);
+        return (
+          <div key={key} className="pf-pool" data-mode={key}>
+            {groups.length > 1 && (
+              <h3 className="pf-pool-mode">
+                {g.mode ? tx(MODE_LABEL[g.mode]) : tx("Unknown mode")} <span className="dim">{gamesWord(g.games)}</span>
+              </h3>
+            )}
+            <ul className="panel card-flush rows">
+              {(all ? g.champions : g.champions.slice(0, POOL_PREVIEW)).map((c) => {
+                const champ = data.championsById.get(c.champion);
+                const name = champ?.name ?? c.champion;
+                const rate = c.wins / c.games;
+                return (
+                  <li key={c.champion}>
+                    <button type="button" className="row pf-tile" onClick={() => onPick(c.champion, g.mode)} title={tf("Show your {champion} games", { champion: name })}>
+                      <GameIcon src={champ?.icon} name={name} size={36} round />
+                      <span className="row-main">
+                        <span className="row-name">{name}</span>
+                        <span className="row-note">
+                          {gamesWord(c.games)}, {wl(c.wins, c.games - c.wins)}
+                        </span>
+                      </span>
+                      <RateBar rate={rate} />
+                      <span className="pf-num">
+                        {winRate(rate)}
+                        <span className="row-note">{tx("Win rate")}</span>
+                      </span>
+                      <span className="pf-num">
+                        {kdaText(c.kills, c.deaths, c.assists)}
+                        <span className="row-note">KDA</span>
+                      </span>
+                      <span className="pf-num">
+                        {c.csPerMin !== undefined ? c.csPerMin.toFixed(1) : "–"}
+                        <span className="row-note">CS/min</span>
+                      </span>
+                      <Icon name="chevron" size={16} className="hi-go" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {g.champions.length > POOL_PREVIEW && (
+              <button type="button" className="btn btn-ghost btn-sm pf-pool-more" onClick={() => setOpen(all ? open.filter((k) => k !== key) : [...open, key])}>
+                {all ? tx("Show less") : tf("Show all {n}", { n: g.champions.length })}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function SmallList({ id, title, empty, children }: { id: string; title: string; empty?: string; children: ReactNode }) {
+  return (
+    <section className="section" aria-labelledby={`pf-${id}`}>
+      <h2 className="section-title" id={`pf-${id}`}>
+        {title}
+      </h2>
+      {empty ? <p className="pf-empty">{empty}</p> : <ul className="panel card-flush rows">{children}</ul>}
+    </section>
+  );
+}
+
+const BEST_SHOWN = 6;
+const BEST_MIN_GAMES = 2;
+
+function best<T extends WinStat>(rows: T[]): Array<T & { rate: number }> {
+  return rows
+    .filter((s) => s.games >= BEST_MIN_GAMES)
+    .map((s) => ({ ...s, rate: s.wins / s.games }))
+    .sort((a, b) => b.rate - a.rate || b.games - a.games)
+    .slice(0, BEST_SHOWN);
+}
+
+function BestNumbers({ stat }: { stat: WinStat & { rate: number } }) {
+  return (
+    <span className="pf-num">
+      {winRate(stat.rate)}
+      <span className="row-note">{gamesWord(stat.games)}</span>
+    </span>
   );
 }
 
 export function BestItems({ games, data }: { games: MatchRecord[]; data: StaticData }) {
   const rows = useMemo(
-    () =>
-      Object.entries(itemStats(games))
-        .map(([id, s]) => ({ it: data.items.get(Number(id)), ...s, rate: s.wins / s.games }))
-        .filter((x): x is { it: Item; games: number; wins: number; rate: number } => rankableItem(x.it) && x.games >= 2)
-        .sort((a, b) => b.rate - a.rate || b.games - a.games)
-        .slice(0, 6),
+    () => best(Object.entries(itemStats(games)).flatMap(([id, s]) => { const it = data.items.get(Number(id)); return rankableItem(it) ? { ...s, it } : []; })),
     [games, data],
   );
   return (
-    <Card title="Your best items" icon="build" className="hi-best">
-      {rows.length === 0 ? (
-        <p className="hi-sub no-margin">{tx("Finish an item in at least 2 games to see how it performs for you.")}</p>
-      ) : (
-        <ul className="hi-best-list hi-best-items">
-          {rows.map((s) => (
-            <li key={s.it.id}>
-              <span className="hi-item-cell">
-                <ItemIcon item={s.it} size={26} />
-                <span className="hi-item-name">{s.it.name}</span>
-              </span>
-              <span className="hi-sub tnum">{tf("{n}g", { n: s.games })}</span>
-              <WrBar rate={s.rate} />
-              <span className={`tnum hi-wr-num hi-${wrTone(s.rate)}`}>{winRate(s.rate)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    <SmallList id="items" title={tx("Your best items")} empty={rows.length ? undefined : tx("Finish an item in at least 2 games to see how it performs for you.")}>
+      {rows.map((s) => (
+        <li key={s.it.id} className="row">
+          <ItemIcon item={s.it} size={28} />
+          <span className="row-main row-name">{s.it.name}</span>
+          <BestNumbers stat={s} />
+        </li>
+      ))}
+    </SmallList>
+  );
+}
+
+export function BestAugments({ games }: { games: MatchRecord[] }) {
+  const rows = useMemo(() => best(Object.entries(augmentStats(games)).map(([name, s]) => ({ ...s, name }))), [games]);
+  if (!games.some((m) => m.augments.length)) return null;
+  return (
+    <SmallList id="augments" title={tx("Your best augments")} empty={rows.length ? undefined : tx("Augments show up here once you've taken one in at least 2 games.")}>
+      {rows.map((s) => (
+        <li key={s.name} className="row">
+          <AugmentName name={s.name} />
+          <BestNumbers stat={s} />
+        </li>
+      ))}
+    </SmallList>
   );
 }

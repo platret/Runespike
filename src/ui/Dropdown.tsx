@@ -1,17 +1,14 @@
 // A small themed dropdown: a trigger button and a menu of options (with an optional hint line each).
-// Used in the top bar for the game mode and the playstyle. Keyboard: Enter / Space / ↓ opens,
+// Keyboard: Enter / Space / ↓ opens,
 // ↑ ↓ move (Home / End jump), Enter picks, Esc closes.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { t as tx } from "../i18n";
 import { Icon } from "./icons";
-import "./dropdown.css";
 
 export interface DropdownOption<T extends string> {
   value: T;
   label: string;
   hint?: string;
-  /** Small colored marker before the label. */
-  dot?: string;
 }
 
 export function Dropdown<T extends string>({
@@ -25,13 +22,13 @@ export function Dropdown<T extends string>({
   align = "left",
   "data-mode": dataMode,
 }: {
-  /** Accessible name, e.g. "Game mode". */
+  /** Accessible name, e.g. "Game mode" (translated here). */
   label: string;
   value: T;
   options: DropdownOption<T>[];
   onChange: (v: T) => void;
-  /** What the closed button shows. */
-  trigger: ReactNode;
+  /** What the closed button shows (default: the picked option). */
+  trigger?: ReactNode;
   className?: string;
   title?: string;
   align?: "left" | "right";
@@ -42,9 +39,11 @@ export function Dropdown<T extends string>({
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
+  const current = tx(options.find((o) => o.value === value)?.label ?? value);
 
   useEffect(() => {
     if (!open) return;
+    list.current?.scrollIntoView({ block: "nearest" });
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -84,7 +83,7 @@ export function Dropdown<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-label={label}
+        aria-label={`${tx(label)}: ${current}`}
         title={title && tx(title)}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={(e) => {
@@ -94,7 +93,7 @@ export function Dropdown<T extends string>({
           }
         }}
       >
-        {trigger}
+        {trigger ?? current}
         <Icon name="chevronDown" size={14} className="dd-chev" />
       </button>
       {open && (
@@ -102,7 +101,7 @@ export function Dropdown<T extends string>({
           className={`dd-menu dd-${align}`}
           role="listbox"
           id={id}
-          aria-label={label}
+          aria-label={tx(label)}
           ref={list}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
@@ -136,9 +135,6 @@ export function Dropdown<T extends string>({
                 }
               }}
             >
-              {o.dot && (
-                <span className="dd-dot" style={{ background: o.dot }} />
-              )}
               <span className="dd-opt-text">
                 <span className="dd-opt-label">{tx(o.label)}</span>
                 {o.hint && <span className="dd-opt-hint">{tx(o.hint)}</span>}

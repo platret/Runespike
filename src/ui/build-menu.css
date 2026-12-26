@@ -1,0 +1,67 @@
+.bm {
+  position: relative;
+}
+.bm > .btn svg {
+  color: var(--muted);
+}
+.bm-pop {
+  right: 0;
+  width: 280px;
+}
+.bm-group + .bm-group,
+.bm-role + .bm-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.bm-title {
+  margin: 0;
+  padding: 6px 10px 4px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.bm-role {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bm-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-icon);
+  background: none;
+  font-weight: var(--fw-strong);
+  text-align: left;
+}
+.bm-item:hover {
+  background: var(--pressed);
+}
+.bm-check {
+  margin-left: auto;
+}
+.bm-paste {
+  display: flex;
+  gap: 8px;
+  padding: 4px;
+}
+.data-source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+.data-source-bar .dim {
+  margin-left: 4px;
+}
+.ds-warning {
+  height: auto;
+  min-height: 22px;
+  color: var(--ad);
+  white-space: normal;
+}

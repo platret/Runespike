@@ -1,8 +1,4 @@
-// League-client-style hover cards for abilities, runes, stat shards, summoner spells and
-// augments. They share the item tooltip's frame (`.tt` inside `Tip`) and render Data Dragon
-// rich text through engine/tooltipText (tags → colors, unknown values → "?").
-
-import { t as tx } from "../i18n";
+import { t as tx, tf } from "../i18n";
 import { Fragment, useMemo, type ReactNode } from "react";
 import { useChampionSpells, useDerived } from "../app/store";
 import { findAugment } from "../engine/augments";
@@ -12,8 +8,6 @@ import { RARITY_LABEL } from "./format";
 import { GameIcon } from "./GameIcon";
 import { Tip } from "./Tip";
 import "./game-tips.css";
-
-// ------------------------------------------------------------------ rich text
 
 const UNKNOWN_TITLE = "Value not published by Data Dragon";
 
@@ -39,7 +33,6 @@ export function RichText({ segs }: { segs: Seg[] }) {
   );
 }
 
-/** "9/8/7/6/5" with the current rank emphasised (every "a/b/c" run in `text`). */
 function RankValues({ text, rank }: { text: string; rank?: number }) {
   const parts = text.split(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+)/);
   return (
@@ -62,7 +55,7 @@ function RankValues({ text, rank }: { text: string; rank?: number }) {
           ) : null;
         const vals = p.split("/");
         return (
-          <span key={i} className="tt-ranks">
+          <span key={i}>
             {vals.map((v, j) => (
               <Fragment key={j}>
                 {j > 0 && <span className="tt-rank-sep">/</span>}
@@ -95,7 +88,7 @@ function StatRows({ rows }: { rows: Array<[string, ReactNode] | false | undefine
     <dl className="tt-game-stats">
       {shown.map(([k, v]) => (
         <Fragment key={k}>
-          <dt>{k}</dt>
+          <dt>{tx(k)}</dt>
           <dd>{v}</dd>
         </Fragment>
       ))}
@@ -103,27 +96,22 @@ function StatRows({ rows }: { rows: Array<[string, ReactNode] | false | undefine
   );
 }
 
-// ------------------------------------------------------------------ abilities
+const KEY_LABEL: Record<ChampionSpell["key"], string> = { P: "Passive", Q: "Ability", W: "Ability", E: "Ability", R: "Ultimate" };
 
-const KEY_LABEL: Record<ChampionSpell["key"], string> = { P: "Passive", Q: "Q", W: "W", E: "E", R: "Ultimate" };
-
-/** Full ability card: icon, key, rank, cooldown / cost / range per rank, description. */
 export function AbilityTooltip({ spell, rank }: { spell: ChampionSpell; rank?: number }) {
   const body = useMemo(() => (spell.detail ? abilityBody(spell.detail, spell.resource) : parseRichText(spell.description)), [spell]);
   const max = spell.maxRank;
   const sub = (
     <>
       <span className={`tt-keycap tt-key-${spell.key}`}>{spell.key}</span>
-      <span>{KEY_LABEL[spell.key] === spell.key ? "Ability" : KEY_LABEL[spell.key]}</span>
+      <span>{tx(KEY_LABEL[spell.key])}</span>
       {spell.key !== "P" && rank !== undefined && max ? (
-        <span className="tt-game-rank">
-          Rank {rank}/{max}
-        </span>
+        <span>{tf("Rank {n}/{max}", { n: rank, max })}</span>
       ) : null}
     </>
   );
   return (
-    <div className="tt tt-game tt-ability">
+    <div className="tt tt-game">
       <GameHead icon={spell.icon} name={spell.name} sub={sub} />
       {spell.key !== "P" && (
         <StatRows
@@ -145,7 +133,6 @@ export function AbilityTooltip({ spell, rank }: { spell: ChampionSpell; rank?: n
   );
 }
 
-/** Wraps `children` (a focusable key / icon) with the ability card; renders children alone until the spell loads. */
 export function AbilityTip({ spell, rank, children, block, className }: { spell?: ChampionSpell; rank?: number; children: ReactNode; block?: boolean; className?: string }) {
   if (!spell) return <>{children}</>;
   return (
@@ -154,11 +141,6 @@ export function AbilityTip({ spell, rank, children, block, className }: { spell?
     </Tip>
   );
 }
-
-/**
- * Ability card for a bare Q/W/E/R key of the current champion (spells load lazily, cached per
- * champion). Used where a view only has the key letter, e.g. the mini HUD's skill row.
- */
 export function KeyAbilityTip({ k, children, className }: { k: string; children: ReactNode; className?: string }) {
   const d = useDerived();
   const spells = useChampionSpells(d.baseChampion?.id);
@@ -172,12 +154,9 @@ export function KeyAbilityTip({ k, children, className }: { k: string; children:
   );
 }
 
-// ------------------------------------------------------------------ runes & shards
-
-/** Stat shards are not in Data Dragon's runesReforged.json; names, art and values live here. */
 const SHARD_ART = "https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods";
 export const SHARDS: Record<number, { name: string; file: string; desc: string }> = {
-  5001: { name: "Health Scaling", file: "StatModsHealthScalingIcon.png", desc: "+10–180 Health (based on level)" },
+  5001: { name: "Health Scaling", file: "StatModsHealthScalingIcon.png", desc: "+10 to 180 Health (based on level)" },
   5002: { name: "Armor", file: "StatModsArmorIcon.png", desc: "+6 Armor" },
   5003: { name: "Magic Resist", file: "StatModsMagicResIcon.MagicResist_Fix.png", desc: "+8 Magic Resist" },
   5005: { name: "Attack Speed", file: "StatModsAttackSpeedIcon.png", desc: "+10% Attack Speed" },
@@ -185,7 +164,7 @@ export const SHARDS: Record<number, { name: string; file: string; desc: string }
   5008: { name: "Adaptive Force", file: "StatModsAdaptiveForceIcon.png", desc: "+9 Adaptive Force (5.4 AD or 9 AP)" },
   5010: { name: "Move Speed", file: "StatModsMovementSpeedIcon.png", desc: "+2.5% Move Speed" },
   5011: { name: "Health", file: "StatModsHealthPlusIcon.png", desc: "+65 Health" },
-  5012: { name: "Resist Scaling", file: "StatModsArmorIcon.png", desc: "+1–8 Armor and Magic Resist (based on level)" },
+  5012: { name: "Resist Scaling", file: "StatModsArmorIcon.png", desc: "+1 to 8 Armor and Magic Resist (based on level)" },
   5013: { name: "Tenacity and Slow Resist", file: "StatModsTenacityIcon.png", desc: "+15% Tenacity and Slow Resist" },
 };
 export const shardIcon = (id: number) => (SHARDS[id] ? `${SHARD_ART}/${SHARDS[id].file}` : undefined);
@@ -194,11 +173,11 @@ const SLOT_LABEL = ["Keystone", "Row 1", "Row 2", "Row 3"];
 
 export function RuneTooltip({ rune, id }: { rune?: Rune; id?: number }) {
   const body = useMemo(() => (rune ? parseRichText(rune.longDesc ?? rune.shortDesc ?? "") : []), [rune]);
-  if (!rune) return <span className="tt-plain">Rune {id ?? ""}</span>;
+  if (!rune) return <span className="tt-plain">{tx("Rune")} {id ?? ""}</span>;
   const isPath = !rune.tree;
-  const sub = isPath ? "Rune path" : `${rune.tree} · ${rune.slot !== undefined ? (SLOT_LABEL[rune.slot] ?? "Rune") : "Rune"}`;
+  const sub = isPath ? tx("Rune path") : `${rune.tree} · ${tx(SLOT_LABEL[rune.slot ?? -1] ?? "Rune")}`;
   return (
-    <div className={`tt tt-game tt-rune ${rune.slot === 0 ? "tt-keystone" : ""}`}>
+    <div className="tt tt-game">
       <GameHead icon={rune.icon} name={rune.name} round sub={sub} size={rune.slot === 0 ? 44 : 36} />
       {body.length > 0 && (
         <p className="tt-game-body">
@@ -211,10 +190,10 @@ export function RuneTooltip({ rune, id }: { rune?: Rune; id?: number }) {
 
 export function ShardTooltip({ id }: { id: number }) {
   const s = SHARDS[id];
-  if (!s) return <span className="tt-plain">Stat shard {id}</span>;
+  if (!s) return <span className="tt-plain">{tx("Stat shard")} {id}</span>;
   return (
-    <div className="tt tt-game tt-shard">
-      <GameHead icon={shardIcon(id)} name={s.name} round sub="Stat shard" size={28} />
+    <div className="tt tt-game">
+      <GameHead icon={shardIcon(id)} name={s.name} round sub={tx("Stat shard")} size={28} />
       <p className="tt-game-body">
         <span className="rt-key">{s.desc}</span>
       </p>
@@ -222,30 +201,26 @@ export function ShardTooltip({ id }: { id: number }) {
   );
 }
 
-// ------------------------------------------------------------------ summoner spells
-
 export function SummonerTooltip({ spell, id }: { spell?: SummonerSpell; id?: number }) {
-  if (!spell) return <span className="tt-plain">Summoner spell {id ?? ""}</span>;
+  if (!spell) return <span className="tt-plain">{tx("Summoner spell")} {id ?? ""}</span>;
   return (
-    <div className="tt tt-game tt-summoner">
-      <GameHead icon={spell.icon} name={spell.name} sub="Summoner spell" />
+    <div className="tt tt-game">
+      <GameHead icon={spell.icon} name={spell.name} sub={tx("Summoner spell")} />
       <StatRows rows={[!!spell.cooldown && ["Cooldown", `${spell.cooldown}s`], !!spell.range && ["Range", spell.range]]} />
       {spell.description ? <p className="tt-game-body">{spell.description}</p> : <span className="dim">{tx("No description available.")}</span>}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ augments
-
 export function AugmentTooltip({ augment, name, children }: { augment?: Augment; name?: string; children?: ReactNode }) {
   const aug = augment ?? (name ? findAugment(name) : undefined);
   const title = aug?.name ?? name ?? "Augment";
   const rarity: AugmentRarity | undefined = aug?.rarity;
   return (
-    <div className="tt tt-game tt-augment">
+    <div className="tt tt-game">
       <div className="tt-head">
         <strong>{title}</strong>
-        {rarity && <span className={`tt-aug-rar rar-text-${rarity}`}>{RARITY_LABEL[rarity]}</span>}
+        {rarity && <span className="tt-aug-rar">{tx(RARITY_LABEL[rarity])}</span>}
       </div>
       {aug?.desc ? <p className="tt-game-body">{aug.desc}</p> : <span className="dim">{tx("No description available.")}</span>}
       {children}
@@ -253,7 +228,6 @@ export function AugmentTooltip({ augment, name, children }: { augment?: Augment;
   );
 }
 
-/** Wraps an augment chip with its description card. */
 export function AugmentTip({ name, children, block, className }: { name: string; children: ReactNode; block?: boolean; className?: string }) {
   return (
     <Tip content={<AugmentTooltip name={name} />} block={block} className={className}>

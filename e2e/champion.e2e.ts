@@ -1,150 +1,159 @@
-// The Champions page: header, its own mode tabs (the app's mode stays), section tabs (Build ·
-// Augments · Counters · Guide) and deep links from the Tiers tab. CHAMP_SHOTS=<dir> saves screenshots.
-
-import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { act, expect, storeValue, test } from "./support";
+import { act, emit, expect, nav, pickOption, riftGame, storeValue, test } from "./support";
 
-const SHOTS = process.env.CHAMP_SHOTS;
-const tab = (page: Page, t: string) => page.locator(`[data-tab="${t}"]`);
-const modeTabs = (page: Page) => page.getByRole("tablist", { name: "Champion page mode" });
 const sections = (page: Page) => page.getByRole("tablist", { name: "Champion sections" });
+const mode = (page: Page) => page.getByRole("button", { name: "Game mode" });
+const counterPanel = (page: Page) => page.getByRole("region", { name: "How to counter" });
 
 async function openChampion(page: Page, id: string) {
   await act(page, "setExploreChampion", id);
   await act(page, "setTab", "build");
-  await expect(page.locator(".cp-head .cp-name")).toContainText(id);
+  await expect(page.locator(".ch-name")).toContainText(id);
 }
 
-test("Champions page: header, section tabs and a mode of its own", async ({ start }) => {
+test("Champions page: header, one tab row and a mode of its own", async ({ start }) => {
   const page = await start();
+  await act(page, "setMode", "mayhem");
   await openChampion(page, "Ahri");
   const appMode = await storeValue<string>(page, "(s) => s.settings.mode");
-  // Header: tier badge and win rate from the Mayhem tier list, patch and data age.
-  const head = page.locator(".cp-head");
-  await expect(head.locator(".tl-badge")).toBeVisible();
-  await expect(head).toContainText("Win rate");
-  await expect(head).toContainText("Patch");
-  await expect(head).toContainText("Updated");
-  // Mayhem: Build, Augments and Guide (no matchup data there).
-  await expect(sections(page).getByRole("tab")).toHaveText(["Build", "Augments", "Guide"]);
+  const hero = page.locator(".ch-hero");
+  await expect(hero).toContainText("tier");
+  await expect(hero).toContainText("win rate");
+  await expect(hero).toContainText("Patch");
+  await expect(hero).toContainText("Updated");
+  await expect(page.getByRole("tablist")).toHaveCount(1);
+  await expect(sections(page).getByRole("tab")).toHaveText(["Build", "How to play", "Augments"]);
   await expect(sections(page).getByRole("tab", { name: "Build" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".cp-types-card, .order-card").first()).toBeVisible();
+  await expect(page.locator(".order-card .slot").first()).toBeVisible();
   await expect(page.getByRole("table", { name: "Ability level order" })).toBeVisible();
 
-  // Augments: grouped by rarity, six per row until "Show all".
   await sections(page).getByRole("tab", { name: "Augments" }).click();
-  const prismatic = page.locator(".cp-aug-group-prismatic");
-  await expect(prismatic.locator(".cp-aug")).toHaveCount(6);
+  const prismatic = page.getByRole("region", { name: "Prismatic" });
+  const few = await prismatic.locator(".ch-aug").count();
   await prismatic.getByRole("button", { name: /Show all/ }).click();
-  expect(await prismatic.locator(".cp-aug").count()).toBeGreaterThan(6);
-  await prismatic.locator(".cp-aug").first().hover();
-  await expect(page.locator(".cp-aug-tt")).toBeVisible();
-  await expect(page.locator(".cp-aug-tt .cp-aug-desc")).not.toBeEmpty();
+  expect(await prismatic.locator(".ch-aug").count()).toBeGreaterThan(few);
+  await prismatic.locator(".ch-aug").first().hover();
+  await expect(page.locator(".tip .tt-desc")).not.toBeEmpty();
 
-  // The section is remembered when coming back.
-  await tab(page, "home").click();
-  await tab(page, "build").click();
+  await nav(page, "Play").click();
+  await nav(page, "Champions").click();
   await expect(sections(page).getByRole("tab", { name: "Augments" })).toHaveAttribute("aria-selected", "true");
 
-  // ARAM has no augments: the page falls back to Build; the app's mode doesn't change.
-  await modeTabs(page).getByRole("tab", { name: "ARAM", exact: true }).click();
-  await expect(modeTabs(page).getByRole("tab", { name: "ARAM", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(sections(page).getByRole("tab")).toHaveText(["Build", "Guide"]);
-  await expect(page.locator(".view-build .data-source-bar")).toContainText("Using OP.GG");
+  await pickOption(page, "Game mode", "ARAM");
+  await expect(sections(page).getByRole("tab")).toHaveText(["Build", "How to play"]);
+  await expect(page.locator(".order-source").first()).toContainText("OP.GG");
   expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe(appMode);
-  // The app's mode keeps its dot.
-  await expect(modeTabs(page).getByRole("tab", { name: "Mayhem" }).locator(".tl-mode-dot")).toHaveCount(1);
 
-  // Guide: the champion guide without its own header.
-  await sections(page).getByRole("tab", { name: "Guide" }).click();
+  await sections(page).getByRole("tab", { name: "How to play" }).click();
   await expect(page.locator(".view-guide-embedded")).toBeVisible();
-  await expect(page.locator(".view-guide-embedded .gd-hero")).toHaveCount(0);
+  const against = page.getByRole("region", { name: "Playing against Ahri" });
+  await expect(against.getByRole("heading", { name: "Avoid" })).toBeVisible();
+  await expect(against).toContainText("Charm makes you walk to them");
+  await expect(against.getByRole("heading", { name: "Wait until they use this" })).toBeVisible();
+  await expect(against.getByRole("heading", { name: "More tips" })).toBeVisible();
+  await expect(page.locator(".ch-hero")).toHaveCount(1);
 });
 
-test("Champions page: counters only with real matchup data", async ({ start }) => {
+test("Champions page: the grid finds, filters and opens champions", async ({ start }) => {
   const page = await start();
-  await openChampion(page, "Ahri");
-  await modeTabs(page).getByRole("tab", { name: "Rift" }).click();
-  await expect(page.locator(".view-build .data-source-bar")).toContainText("Using OP.GG");
-  const rows = await storeValue<number>(page, `(s) => { const v = Object.entries(s.web.champions).find(([k]) => k.startsWith("sr:Ahri"))?.[1]; return typeof v === "object" && v ? (v.counters?.length ?? 0) : -1; }`);
-  if (rows > 0) {
-    await sections(page).getByRole("tab", { name: "Counters" }).click();
-    await expect(page.locator(".cp-ctable-card")).toHaveCount(2);
-    await expect(page.getByText("Strong against")).toBeVisible();
-    await expect(page.getByText("Weak against")).toBeVisible();
-  } else {
-    await expect(sections(page).getByRole("tab", { name: "Counters" })).toHaveCount(0);
-  }
+  await act(page, "setExploreChampion", "");
+  await nav(page, "Champions").click();
+  await pickOption(page, "Game mode", "Summoner's Rift");
+  const roles = page.getByRole("radiogroup", { name: "Role" });
+  await expect(roles.getByRole("radio", { name: "Bot" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".ch-tile").first()).toBeVisible();
+  const favorites = await storeValue<string[]>(page, "(s) => s.settings.favorites");
+  expect(favorites).toContain(await page.locator(".ch-tile .portrait").first().getAttribute("data-champion"));
+
+  await roles.getByRole("radio", { name: "Support" }).click();
+  await page.locator('.ch-tile [data-champion="Thresh"]').click();
+  await expect(page.locator(".ch-name")).toContainText("Thresh");
+  await expect(page.getByRole("button", { name: "Role" })).toContainText("Support");
+
+  await page.keyboard.press("/");
+  await expect(page.getByRole("textbox", { name: "Search champions" })).toBeFocused();
+  await page.keyboard.type("jinx");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".ch-name")).toContainText("Jinx");
+  await page.getByRole("button", { name: "All champions" }).click();
+  await expect(page.locator(".ch-grid")).toBeVisible();
 });
 
-test("Champions page: a Tiers tab click lands on Build in the Tiers tab's mode", async ({ start }) => {
+test("Champions page: counters on the Rift", async ({ start }) => {
   const page = await start();
   await openChampion(page, "Ahri");
-  await sections(page).getByRole("tab", { name: "Guide" }).click();
-  await tab(page, "tiers").click();
-  await page.getByRole("tablist", { name: "Tier list mode" }).getByRole("tab", { name: "Arena" }).click();
+  await pickOption(page, "Game mode", "Summoner's Rift");
+  await sections(page).getByRole("tab", { name: "Counters" }).click();
+  await expect(page.getByRole("region", { name: "Hard matchups" }).getByRole("table")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Good matchups" }).getByRole("table")).toBeVisible();
+});
+
+test("Champions page: how to counter an enemy, hardest matchup first", async ({ start }) => {
+  const page = await start();
+  await openChampion(page, "Ahri");
+  await pickOption(page, "Game mode", "Summoner's Rift");
+  await sections(page).getByRole("tab", { name: "Counters" }).click();
+  const panel = counterPanel(page);
+  const foe = panel.locator(".ch-foe");
+  await expect(foe).toContainText("Ziggs");
+  await expect(foe).toContainText("Ahri's win rate 41.7%");
+  await expect(panel.getByRole("heading", { name: "Avoid" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Wait until they use this" })).toBeVisible();
+
+  await panel.getByRole("button", { name: "Katarina" }).click();
+  await expect(foe).toContainText("Katarina");
+  await expect(panel.getByRole("button", { name: "Katarina" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("region", { name: "Good matchups" }).getByRole("button", { name: /Galio/ }).click();
+  await expect(foe).toContainText("Galio");
+  await expect(foe).toBeInViewport();
+
+  await panel.getByRole("combobox", { name: "Choose an enemy" }).fill("blitzcrank");
+  await page.keyboard.press("Enter");
+  await expect(foe).toContainText("Blitzcrank");
+  await expect(foe).not.toContainText("win rate");
+  await expect(panel).toContainText("The hook grabs the first enemy");
+});
+
+test("Champions page: in a game, how to counter starts on your lane opponent", async ({ start }) => {
+  const page = await start();
+  await emit(page, "live-game", riftGame());
+  await act(page, "setTab", "build");
+  await sections(page).getByRole("tab", { name: "Counters" }).click();
+  const panel = counterPanel(page);
+  await expect(panel.locator(".ch-foe")).toContainText("Zed");
+  await expect(panel.locator(".ch-foe")).toContainText("Lane opponent");
+  await expect(panel.locator(".ch-face")).toHaveCount(5);
+  await panel.getByRole("button", { name: "Aatrox" }).click();
+  await expect(panel.locator(".ch-foe")).toContainText("Aatrox");
+  await expect(panel.locator(".ch-foe")).not.toContainText("Lane opponent");
+});
+
+test("Champions page: the More menu picks the data source and shares the build", async ({ start }) => {
+  const page = await start();
+  await openChampion(page, "Ahri");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "More build options" });
+  await menu.getByRole("radio", { name: "Baseline" }).click();
+  await expect(page.locator(".order-source").first()).toContainText(/baseline/i);
+  await menu.getByRole("button", { name: "Paste build code" }).click();
+  await expect(menu.getByRole("textbox", { name: "Build code" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("Champions page: a tier list click lands on Build in the tier list's mode", async ({ start }) => {
+  const page = await start();
+  await openChampion(page, "Ahri");
+  await sections(page).getByRole("tab", { name: "How to play" }).click();
+  await act(page, "setTab", "tiers");
+  await pickOption(page, "Game mode", "Arena");
   const chip = page.locator(".tl-row .tl-champ").first();
-  await expect(chip).toBeVisible();
   const id = await chip.getAttribute("data-champion");
   await chip.click();
-  await expect(tab(page, "build")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".ch-hero")).toBeVisible();
   expect(await storeValue<string>(page, "(s) => s.explore.champion")).toBe(id);
   await expect(sections(page).getByRole("tab", { name: "Build" })).toHaveAttribute("aria-selected", "true");
-  await expect(modeTabs(page).getByRole("tab", { name: "Arena" })).toHaveAttribute("aria-selected", "true");
-  // Arena has augments.
   await expect(sections(page).getByRole("tab", { name: "Augments" })).toBeVisible();
-});
-
-test("Champions page screenshots", async ({ start }) => {
-  test.skip(!SHOTS, "CHAMP_SHOTS not set");
-  test.setTimeout(300_000);
-  mkdirSync(SHOTS!, { recursive: true });
-  const shoot = async (page: Page, tag: string) => {
-    await openChampion(page, "Ahri");
-    for (const mode of ["mayhem", "sr"] as const) {
-      await page.locator(`.cp-modes [data-mode="${mode}"]`).click();
-      await page.locator('.cp-sections [data-section="build"]').click();
-      await expect(page.locator(".view-build .data-source-bar")).toBeVisible();
-      await page.waitForTimeout(600);
-      const ids = await page.locator(".cp-sections [data-section]").evaluateAll((els) => els.map((e) => e.getAttribute("data-section")!));
-      for (const id of ids) {
-        await page.locator(`.cp-sections [data-section="${id}"]`).click();
-        await page.waitForTimeout(500);
-        const file = `${SHOTS}/${tag}-${mode}-${id}`;
-        const scroller = page.locator("main.content");
-        await scroller.evaluate((el) => el.scrollTo(0, 0));
-        await page.screenshot({ path: `${file}.png` });
-        // Further down: half a page, then the end.
-        await scroller.evaluate((el) => el.scrollTo(0, el.clientHeight * 0.85));
-        await page.screenshot({ path: `${file}-2.png` });
-        await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-        await page.screenshot({ path: `${file}-end.png` });
-        if (id === "augments") {
-          await scroller.evaluate((el) => el.scrollTo(0, 0));
-          await page.locator('.cp-aug[data-augment="Eureka"]').hover();
-          await page.screenshot({ path: `${file}-hover.png` });
-        }
-      }
-    }
-  };
-  const page = await start();
-  for (const [theme, size] of [
-    ["nexis", { width: 820, height: 560 }],
-    ["nexis", { width: 1180, height: 760 }],
-    ["nexis", { width: 1600, height: 900 }],
-    ["light", { width: 820, height: 560 }],
-    ["light", { width: 1180, height: 760 }],
-    ["light", { width: 1600, height: 900 }],
-  ] as const) {
-    await act(page, "updateTheme", { preset: theme });
-    await page.setViewportSize(size);
-    await shoot(page, `${theme === "nexis" ? "dark" : "light"}-${size.width}`);
-  }
-  await act(page, "updateTheme", { preset: "nexis" });
-  await page.setViewportSize({ width: 820, height: 560 });
-  for (const lang of ["es", "pt"] as const) {
-    await act(page, "updateSettings", { language: lang });
-    await shoot(page, `${lang}-820`);
-  }
+  await expect(mode(page)).toContainText("Arena");
 });

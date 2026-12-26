@@ -1,14 +1,11 @@
-// Build order card: "Share" copies a build code (champion + mode + role + style + picks),
-// "Paste code" imports one from a friend. No server: the code holds everything.
 import { useState } from "react";
-import { actions, MODE_LABEL, type Derived } from "../app/store";
+import { MODE_LABEL, actions, type Derived } from "../app/store";
 import { encodeBuild } from "../engine/shareCode";
 import { tf, t as tx } from "../i18n";
 import { toast } from "./Toasts";
 
-export function ShareBuildButtons({ d }: { d: Derived }) {
-  const [pasting, setPasting] = useState(false);
-  const [text, setText] = useState("");
+export function ShareBuildItems({ d, onDone }: { d: Derived; onDone: () => void }) {
+  const [text, setText] = useState<string>();
   const c = d.baseChampion;
   if (!c) return null;
 
@@ -16,42 +13,41 @@ export function ShareBuildButtons({ d }: { d: Derived }) {
     const code = encodeBuild({ champion: c.id, mode: d.gameMode, position: d.gameMode === "sr" ? d.position : undefined, style: d.variant?.id, choice: d.choice ?? {} });
     try {
       await navigator.clipboard.writeText(code);
-      toast(tf("{name} build code copied", { name: c.name }), "info", { id: "share-build", detail: tx("Send it to a friend: they paste it with “Paste code” on the Build tab.") });
+      toast(tf("{name} build code copied", { name: c.name }), "info", { id: "share-build", detail: tx("Send it to a friend: they paste it with “Paste build code” on the Build tab.") });
+      onDone();
     } catch {
-      // Clipboard blocked: show the code so it can be copied by hand.
       setText(code);
-      setPasting(true);
     }
   };
-  const doImport = () => {
-    const r = actions.importBuildCode(text);
+  const paste = () => {
+    const r = actions.importBuildCode(text ?? "");
     if (!r.ok) return void toast(r.error, "warn", { id: "share-build" });
     toast(tf("Imported {name} build", { name: r.champion }), "info", {
       id: "share-build",
-      detail: r.mode !== d.gameMode ? tf("Saved for {mode} — it shows when you play that mode.", { mode: tx(MODE_LABEL[r.mode]) }) : tx("Your picks for this champion were updated."),
+      detail: r.mode !== d.gameMode ? tf("Saved for {mode}. It shows when you play that mode.", { mode: tx(MODE_LABEL[r.mode]) }) : tx("Your picks for this champion were updated."),
     });
-    setText("");
-    setPasting(false);
+    onDone();
   };
 
   return (
     <>
-      <button type="button" className="btn btn-sm" onClick={() => void share()} title={tx("Copy a code with this build's picks to share")}>
-        {tx("Share")}
+      <button type="button" className="bm-item" onClick={() => void share()} title={tx("Copy a code with this build's picks to share")}>
+        {tx("Copy build code")}
       </button>
-      <button type="button" className="btn btn-sm" onClick={() => setPasting((v) => !v)} aria-expanded={pasting} title={tx("Import a build code from a friend")}>
-        {tx("Paste code")}
-      </button>
-      {pasting && (
+      {text === undefined ? (
+        <button type="button" className="bm-item" onClick={() => setText("")} title={tx("Import a build code from a friend")}>
+          {tx("Paste build code")}
+        </button>
+      ) : (
         <form
-          className="share-paste"
+          className="bm-paste"
           onSubmit={(e) => {
             e.preventDefault();
-            doImport();
+            paste();
           }}
         >
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="NX1-…" aria-label={tx("Build code")} spellCheck={false} />
-          <button type="submit" className="btn btn-sm btn-primary" disabled={!text.trim()}>
+          <input className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="NX1-…" aria-label={tx("Build code")} spellCheck={false} />
+          <button type="submit" className="btn" disabled={!text.trim()}>
             {tx("Import")}
           </button>
         </form>

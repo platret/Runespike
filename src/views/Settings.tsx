@@ -1,14 +1,10 @@
-import { useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { keyLabel } from "../ui/keyLabel";
-import { t as tx } from "../i18n";
-import { LANGUAGES, tf, t as tr, type Lang } from "../i18n";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
+  BUILD,
   DEFAULT_SETTINGS,
   DEFAULT_THEME,
-  KNOWN_HOTKEY_CONFLICTS,
-  MODE_LABEL,
+  REPO_URL,
   THEME_PRESETS,
-  effectiveMode,
   actions,
   getState,
   useApp,
@@ -16,1051 +12,31 @@ import {
   type ThemePreset,
   type ThemeSettings,
 } from "../app/store";
+import { WINDOW_PRESETS, checkUpdate, getAppInfo, getAutostart, isTauri, openDataDir, openUrl, resetWindow, restartApp, setAutostart, setWindowPreset, type AppInfo, type UpdateStatus, type WindowPreset } from "../bridge";
 import type { Playstyle } from "../engine/types";
-import { getAppInfo, getAutostart, isTauri, type AppInfo, openUrl, setAutostart, setHudEdit } from "../bridge";
-import { Card, Kbd, Pill, Segmented } from "../ui/controls";
-import { showOnboarding } from "../ui/Onboarding";
-import { toast } from "../ui/Toasts";
-import { WindowSettings } from "../ui/WindowControls";
+import { LANGUAGES, t, tf, type Lang } from "../i18n";
+import { DemoStages } from "../ui/DemoStages";
 import { Dropdown } from "../ui/Dropdown";
-import "./settings.css";
-import { LogoMark } from "../ui/TopBar";
-import { PLAYSTYLES, displayPatch, gold } from "../ui/format";
-import { Icon, type IconName } from "../ui/icons";
-import { HudCard, hudHasContent } from "./MiniHud";
-import { sampleHudModel, useHudModel } from "./hudModel";
 import { useLeagueClientConnected } from "../ui/ImportToLeague";
+import { PageHeader } from "../ui/PageHeader";
+import { toast } from "../ui/Toasts";
+import { LogoMark } from "../ui/LogoMark";
+import { useLeagueWindowMode, useWindowPreset } from "../ui/WindowControls";
+import { Empty, Kbd, Segmented, friendlyError } from "../ui/controls";
+import { PLAYSTYLES, displayPatch, gold } from "../ui/format";
+import { Icon } from "../ui/icons";
+import LICENSE_TEXT from "../../LICENSE?raw";
 import { DetectionTest, DiagnosticsSection, GamePreviewToggle } from "./Diagnostics";
-import {
-  Advanced,
-  Block,
-  GoToSectionCtx,
-  Group,
-  RangeRow,
-  ResetZone,
-  Row,
-  SearchingCtx,
-  SectionHead,
-  ToggleRow,
-  onSettingsSection,
-  takePendingSection,
-  useDebounced,
-  type SettingsSection,
-} from "./settingsUi";
-import { KofiMark } from "../ui/KofiMark";
-import { HUD_DEFAULTS, HUD_POSITIONS, WIDGET_FLAG, hudFrac, hudOf, presetFrac, type HudPosition, type HudSettings } from "./hudSettings";
-import {
-  AbilityBarRows,
-  AugmentDetectRow,
-  BadgeRows,
-  ChampSelectRow,
-  DeathShopRow,
-  DetectPicksRow,
-  DiscordGroup,
-  HudFadeRows,
-  HudLookRows,
-  HudToggleRow,
-  HideFromCaptureRow,
-  HudStatsGroup,
-  HudWidgetsGroup,
-  LevelArrowRow,
-  LoadingTagsRow,
-  PickReminderRow,
-  PostGameRow,
-  ShopDetectRow,
-  pct0,
-  update,
-  updateBadges,
-  updateHud,
-  useHudLook,
-} from "./overlaySettings";
+import { hudOf } from "./hudSettings";
+import { pct0, update, updateBadges } from "./overlaySettings";
+import { OVERLAYS } from "./overlaysModel";
+import { ShortcutsSection } from "./settingsShortcuts";
+import { ActionRow, Advanced, Block, Group, RangeRow, Row, SearchingCtx, SectionHead, ToggleRow, onSettingsSection, takePendingSection, useDebounced, type SettingsSection } from "./settingsUi";
+import "./settings.css";
 
 const updateTheme = (patch: Partial<ThemeSettings>) => void actions.updateTheme(patch);
-
 const setVar = (k: string, v: string) => document.documentElement.style.setProperty(k, v);
-
-// ------------------------------------------------------------------ keybinds
-
-type HotkeyField = "hotkeyToggle" | "hotkeyScan" | "hotkeyHud" | "hotkeyHudEdit";
-
-const CODE_NAMES: Record<string, string> = {
-  Space: "Space",
-  Tab: "Tab",
-  Enter: "Enter",
-  Backquote: "`",
-  Minus: "-",
-  Equal: "=",
-  BracketLeft: "[",
-  BracketRight: "]",
-  Backslash: "\\",
-  Semicolon: ";",
-  Quote: "'",
-  Comma: ",",
-  Period: ".",
-  Slash: "/",
-  ArrowUp: "Up",
-  ArrowDown: "Down",
-  ArrowLeft: "Left",
-  ArrowRight: "Right",
-  Home: "Home",
-  End: "End",
-  PageUp: "PageUp",
-  PageDown: "PageDown",
-  Insert: "Insert",
-  Delete: "Delete",
-  PrintScreen: "PrintScreen",
-  Pause: "Pause",
-  NumpadAdd: "NumAdd",
-  NumpadSubtract: "NumSubtract",
-  NumpadMultiply: "NumMultiply",
-  NumpadDivide: "NumDivide",
-  NumpadDecimal: "NumDecimal",
-  NumpadEnter: "NumEnter",
-};
-
-/** Turn a keydown into a Tauri accelerator string ("Ctrl+Shift+Space"). */
-function keyName(code: string): string | null {
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
-  if (/^Digit\d$/.test(code)) return code.slice(5);
-  if (/^Numpad\d$/.test(code)) return `Num${code.slice(6)}`;
-  if (/^F([1-9]|1\d|2[0-4])$/.test(code)) return code;
-  return CODE_NAMES[code] ?? null;
-}
-
-type RecordResult = { combo: string } | { error: string } | null;
-
-function recordCombo(e: KeyboardEvent): RecordResult {
-  if (["Control", "Shift", "Alt", "Meta", "AltGraph", "OS"].includes(e.key)) return null;
-  const key = keyName(e.code);
-  if (!key) return { error: tf("“{key}” can't be used in a shortcut", { key: e.key }) };
-  const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter((m): m is string => !!m);
-  // F-keys and the backquote key (`) work alone; anything else needs a modifier.
-  if (!mods.length && !/^F\d+$/.test(key) && key !== "`") return { error: tr("Add Ctrl, Alt or Shift (F-keys and ` work alone)") };
-  return { combo: [...mods, key].join("+") };
-}
-
-function KeybindRow({ field, label, hint, value, others }: { field: HotkeyField; label: string; hint: string; value: string; others: string[] }) {
-  const [recording, setRecording] = useState(false);
-  const [preview, setPreview] = useState("");
-  const [error, setError] = useState("");
-  const btn = useRef<HTMLButtonElement>(null);
-
-  const start = () => {
-    if (recording) return;
-    setRecording(true);
-    setPreview("");
-    setError("");
-    void actions.suspendHotkeys(true);
-  };
-  const stop = async (combo?: string) => {
-    if (!recording) return;
-    setRecording(false);
-    setPreview("");
-    const changed = combo !== undefined && combo !== value;
-    if (changed) await actions.updateSettings({ [field]: combo });
-    await actions.suspendHotkeys(false);
-    btn.current?.blur();
-    if (changed) announceHotkey(label, combo, others);
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (!recording) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey) return void stop();
-    if (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.shiftKey) return void stop("");
-    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean).join("+");
-    const r = recordCombo(e);
-    if (!r) {
-      setPreview(mods ? `${mods}+…` : "");
-      return;
-    }
-    if ("error" in r) {
-      setError(r.error);
-      return;
-    }
-    void stop(r.combo);
-  };
-
-  const conflict = value ? KNOWN_HOTKEY_CONFLICTS[value] : undefined;
-  const dup = value && others.includes(value);
-
-  return (
-    <Row
-      title={label}
-      hint={
-        recording && error ? (
-          <span className="warn-text">{error}</span>
-        ) : !recording && dup ? (
-          <span className="err">{tx("Same shortcut as another action")}</span>
-        ) : !recording && conflict ? (
-          <span className="warn-text">{tf("May clash with {what}", { what: conflict })}</span>
-        ) : (
-          hint
-        )
-      }
-    >
-      <button
-        ref={btn}
-        type="button"
-        className={`kb-btn ${recording ? "recording" : ""} ${dup ? "kb-dup" : conflict ? "kb-warn" : ""}`}
-        onClick={start}
-        onKeyDown={onKeyDown}
-        onBlur={() => void stop()}
-        aria-label={`${tr(label)}: ${value || tr("not set")}. ${tr("Click to change.")}`}
-      >
-        {recording ? <span className="kb-rec">{preview || tr("Press keys…")}</span> : <Kbd>{value}</Kbd>}
-      </button>
-    </Row>
-  );
-}
-
-/** Feedback after a shortcut changes: saved, disabled, or a (possible) conflict. */
-function announceHotkey(label: string, combo: string, others: string[]) {
-  const id = "hotkey";
-  if (!combo) return void toast(`${tr(label)}: ${tr("shortcut disabled")}`, "info", { id });
-  const errors = getState().hotkeyErrors;
-  if (errors.length) return void toast(tf("Couldn't register {combo}", { combo: keyLabel(combo) }), "bad", { id, detail: errors[0] });
-  if (others.includes(combo))
-    return void toast(tf("{combo} is already used by another action", { combo: keyLabel(combo) }), "warn", { id, detail: tr("Pick a different combination so both keep working.") });
-  const clash = KNOWN_HOTKEY_CONFLICTS[combo];
-  if (clash) return void toast(tf("Saved, but {combo} may clash with {what}", { combo: keyLabel(combo), what: clash }), "warn", { id });
-  toast(`${tr(label)}: ${keyLabel(combo)}`, "good", { id, detail: tr("Shortcut saved") });
-}
-
-function HotkeysSection() {
-  const s = useApp((st) => st.settings);
-  const errors = useApp((st) => st.hotkeyErrors);
-  const all: Record<HotkeyField, string> = { hotkeyToggle: s.hotkeyToggle, hotkeyScan: s.hotkeyScan, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit };
-  const others = (f: HotkeyField) => (Object.keys(all) as HotkeyField[]).filter((k) => k !== f).map((k) => all[k]);
-  const isDefault = (Object.keys(all) as HotkeyField[]).every((k) => all[k] === DEFAULT_SETTINGS[k]);
-  const mine = new Set(Object.values(all));
-  return (
-    <>
-      <SectionHead title="Hotkeys" sub="Global shortcuts that also work in game." />
-      <Group
-        title="Shortcuts"
-        note={
-          <>
-            {tr("Click a shortcut and press the new combination.")} <Kbd>Esc</Kbd> {tr("cancels,")} <Kbd>Backspace</Kbd> {tr("disables it.")}
-          </>
-        }
-      >
-        <KeybindRow field="hotkeyToggle" label="Show / hide overlay" hint="Opens this window over the game" value={s.hotkeyToggle} others={others("hotkeyToggle")} />
-        <KeybindRow field="hotkeyScan" label="Scan augments" hint="Reads the augment cards on screen" value={s.hotkeyScan} others={others("hotkeyScan")} />
-        <KeybindRow field="hotkeyHud" label="Toggle in-game HUD" hint="Shows / hides the passive layer" value={s.hotkeyHud} others={others("hotkeyHud")} />
-        <KeybindRow field="hotkeyHudEdit" label="Edit HUD layout" hint="Drag / resize the mini HUD in game · Esc finishes" value={s.hotkeyHudEdit} others={others("hotkeyHudEdit")} />
-        {errors.length > 0 && (
-          <Block>
-            <div className="warn">
-              <Icon name="warning" size={16} />
-              <div>
-                {errors.map((e, i) => (
-                  <div key={i}>{e}</div>
-                ))}
-              </div>
-            </div>
-          </Block>
-        )}
-      </Group>
-      <Advanced label="Shortcuts to avoid">
-        <Block search="Shortcuts to avoid">
-          <p className="sg-hint no-margin">{tr("Shortcuts are global, so avoid League binds (Alt+Q/W/E, Ctrl+Q/W/E/R) and other overlays.")}</p>
-          <ul className="ref conflicts">
-            {Object.entries(KNOWN_HOTKEY_CONFLICTS).map(([combo, what]) => (
-              <li key={combo} className={mine.has(combo) ? "is-hit" : ""}>
-                <Kbd>{combo}</Kbd>
-                <span className="dim small">{what}</span>
-              </li>
-            ))}
-          </ul>
-        </Block>
-      </Advanced>
-      <ResetZone>
-        <Row title="Reset shortcuts" hint="Puts all four shortcuts back to their defaults">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={isDefault}
-            onClick={() =>
-              void actions
-                .updateSettings({
-                  hotkeyToggle: DEFAULT_SETTINGS.hotkeyToggle,
-                  hotkeyScan: DEFAULT_SETTINGS.hotkeyScan,
-                  hotkeyHud: DEFAULT_SETTINGS.hotkeyHud,
-                  hotkeyHudEdit: DEFAULT_SETTINGS.hotkeyHudEdit,
-                })
-                .then(() => {
-                  const errors = getState().hotkeyErrors;
-                  if (errors.length) toast(tr("Couldn't register the default shortcuts"), "bad", { id: "hotkey", detail: errors[0] });
-                  else toast(tr("Shortcuts reset to defaults"), "good", { id: "hotkey" });
-                })
-            }
-          >
-            {tr("Reset to defaults")}
-          </button>
-        </Row>
-      </ResetZone>
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ inputs
-
-function TextSetting({ value, placeholder, onCommit, mono, label }: { value: string; placeholder: string; onCommit: (v: string) => void; mono?: boolean; label: string }) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => draft.trim() !== value && onCommit(draft.trim());
-  return (
-    <input
-      className={`input ${mono ? "mono" : ""}`}
-      value={draft}
-      placeholder={placeholder}
-      spellCheck={false}
-      aria-label={tr(label)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && commit()}
-    />
-  );
-}
-
-const signedPct = (v: number) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
-
-// ------------------------------------------------------------------ appearance
-
-function ThemeSwatch({ id, active, onPick }: { id: ThemePreset; active: boolean; onPick: () => void }) {
-  const p = THEME_PRESETS[id];
-  const style = {
-    "--sw-bg": `rgb(${p.bg})`,
-    "--sw-panel": `rgb(${p.panel})`,
-    "--sw-text": p.text,
-    "--sw-muted": p.muted,
-    "--sw-accent": p.accent,
-    "--sw-accent2": p.accent2,
-  } as CSSProperties;
-  return (
-    <button type="button" className={`swatch ${active ? "active" : ""}`} onClick={onPick} aria-pressed={active} style={style}>
-      <span className="sw-preview">
-        <span className="sw-top">
-          <i className="sw-dot" />
-          <i className="sw-line" />
-        </span>
-        <span className="sw-body">
-          <span className="sw-nav">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="sw-cards">
-            <span className="sw-card">
-              <i className="sw-accent" />
-              <i className="sw-text" />
-              <i className="sw-text short" />
-            </span>
-            <span className="sw-card">
-              <i className="sw-accent2" />
-              <i className="sw-text" />
-            </span>
-          </span>
-        </span>
-      </span>
-      <span className="sw-label">
-        {p.label}
-        {active && <Icon name="check" size={13} strokeWidth={2.6} />}
-      </span>
-    </button>
-  );
-}
-
-function AppearanceSection() {
-  const s = useApp((st) => st.settings);
-  const t = s.theme;
-  const preset = THEME_PRESETS[t.preset];
-  const [scale, setScale] = useDebounced(t.scale, (v) => updateTheme({ scale: v }));
-  const [radius, setRadius] = useDebounced(t.radius, (v) => updateTheme({ radius: v }));
-  const [opacity, setOpacity] = useDebounced(s.opacity, (v) => update({ opacity: v }));
-  const [accent, setAccent] = useDebounced(t.accent || preset.accent, (v) => updateTheme({ accent: v.toLowerCase() === preset.accent.toLowerCase() ? "" : v }), 150);
-
-  return (
-    <>
-      <SectionHead title="Appearance" sub="Theme, size and the Nexis window." />
-      <Group title="Theme">
-        <Block search="Theme colors">
-          <div className="swatches">
-            {(Object.keys(THEME_PRESETS) as ThemePreset[]).map((id) => (
-              <ThemeSwatch key={id} id={id} active={t.preset === id} onPick={() => updateTheme({ preset: id })} />
-            ))}
-          </div>
-        </Block>
-        <Row title="Accent color" hint={t.accent ? tr("Custom accent") : tf("{theme} default", { theme: preset.label })}>
-          <span className="accent-controls">
-            <label className="color-pick" style={{ background: accent }}>
-              <input
-                type="color"
-                value={accent}
-                onChange={(e) => {
-                  setVar("--accent", e.target.value);
-                  setAccent(e.target.value);
-                }}
-                aria-label={tr("Accent color")}
-              />
-            </label>
-            <code className="tnum">{accent.toUpperCase()}</code>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={!t.accent} onClick={() => updateTheme({ accent: "" })}>
-              {tr("Reset to preset")}
-            </button>
-          </span>
-        </Row>
-      </Group>
-      <Group title="Size">
-        <RangeRow
-          title="UI scale"
-          hint="Makes everything in Nexis bigger or smaller"
-          value={scale}
-          min={0.85}
-          max={1.25}
-          step={0.05}
-          format={pct0}
-          onChange={(v) => {
-            setVar("--ui-scale", String(v));
-            setScale(v);
-          }}
-        />
-        <Row title="Density" hint="Compact fits more on screen">
-          <Segmented<ThemeSettings["density"]>
-            size="sm"
-            label="Density"
-            value={t.density}
-            onChange={(density) => updateTheme({ density })}
-            options={[
-              { value: "comfortable", label: "Comfortable" },
-              { value: "compact", label: "Compact" },
-            ]}
-          />
-        </Row>
-      </Group>
-      <Group title="Window" className="sg-window">
-        <WindowSettings />
-      </Group>
-      <Advanced>
-        <RangeRow
-          title="Corner radius"
-          hint="Roundness of cards and buttons"
-          value={radius}
-          min={6}
-          max={20}
-          step={1}
-          format={(v) => `${v}px`}
-          onChange={(v) => {
-            setVar("--radius", `${v}px`);
-            setRadius(v);
-          }}
-        />
-        <ToggleRow
-          checked={s.seeThroughWindow}
-          onChange={(v) => {
-            void update({ seeThroughWindow: v });
-            toast(tr("Restart Nexis to apply"), "info", {
-              detail: tr(v ? "The window will be see-through (uses more GPU; the mouse can feel less smooth over it)." : "The window will be solid (smoothest)."),
-            });
-          }}
-          title="See-through window"
-          hint="Lets the game show through. Applies after a restart"
-          tip="Lets the game show through the overlay. Uses more GPU, and on some PCs the mouse feels less smooth over it. Applies after a restart."
-        />
-        {s.seeThroughWindow && (
-          <RangeRow
-            sub
-            title="Background opacity"
-            hint="Lower values let the game show through the glass."
-            value={opacity}
-            min={0.6}
-            max={1}
-            step={0.01}
-            format={pct0}
-            onChange={(v) => {
-              setVar("--opacity", String(v));
-              setOpacity(v);
-            }}
-          />
-        )}
-      </Advanced>
-      <ResetZone>
-        <Row title="Reset appearance" hint="Theme, accent, scale, density and corners back to defaults">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => {
-              void actions.updateSettings({ theme: { ...DEFAULT_THEME, badgeScale: t.badgeScale }, opacity: DEFAULT_SETTINGS.opacity });
-              toast(tr("Appearance reset to defaults"), "good", { id: "appearance", detail: tf("{theme} theme, 100% scale", { theme: THEME_PRESETS[DEFAULT_THEME.preset].label }) });
-            }}
-          >
-            {tr("Reset appearance")}
-          </button>
-        </Row>
-      </ResetZone>
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ in-game HUD
-
-/** These settings can also be changed from the Overlays page (one card per overlay). */
-function AlsoOnOverlays() {
-  return (
-    <p className="sg-also">
-      <Icon name="layers" size={14} />
-      <span>{tr("Also on the Overlays page")}</span>
-      <button type="button" className="sg-also-link" onClick={() => actions.setTab("overlays")}>
-        {tr("Open Overlays")}
-        <Icon name="chevron" size={12} />
-      </button>
-    </p>
-  );
-}
-
-/** The HUD with the badges back at their default spot (size kept). */
-const badgeOffsetReset = (): HudSettings => {
-  const h = hudOf(getState().settings);
-  return { ...h, layout: { ...h.layout, badges: { ...h.layout.badges, dx: 0, dy: 0 } } };
-};
-
-/** Approximate on-screen width of the HUD (% of a 16:9 screen) for the position sketch. */
-const hudWidthPct = (h: HudSettings) => (h.collapsed ? 5.5 : h.compact ? 9.5 : 14) * h.scale;
-
-function HudSection() {
-  const s = useApp((st) => st.settings);
-  const data = useApp((st) => st.data);
-  const go = useContext(GoToSectionCtx);
-  const hud = hudOf(s);
-  const live = useHudModel();
-  const look = useHudLook();
-  const view: HudSettings = { ...hud, scale: look.scale, opacity: look.opacity };
-  const usingLive = hudHasContent({ ...hud, collapsed: false }, live) && (live.path.length > 0 || !!live.next || !!live.shop);
-  const model = usingLive ? live : sampleHudModel(data, hud.bench);
-  const anyWidget = hud.order.some((w) => hud[WIDGET_FLAG[w]]);
-  // One live preview: inline at the top on narrow windows, in a column beside the settings that
-  // stays in view while you scroll on wide ones (CSS picks which one shows).
-  const stage = (
-    <div className="hudset-stage nl-tokens" aria-label="HUD preview">
-      <span className="hudset-stage-tag">{tr(usingLive ? "Preview · your current game" : "Preview · sample build")}</span>
-      {anyWidget || hud.collapsed ? (
-        <HudCard hud={view} model={model} hotkey={s.hotkeyToggle} inline />
-      ) : (
-        <span className="hudset-empty">{tx("All widgets are off \u2014 turn one on below to show the HUD in game.")}</span>
-      )}
-    </div>
-  );
-
-  return (
-    <div className="hudset-layout">
-      <div className="hudset-main">
-      <SectionHead title="In-game HUD" sub="The small panel Nexis draws over your game." />
-      <AlsoOnOverlays />
-      <Group title="HUD">
-        <HudToggleRow />
-        <Block search="HUD preview" className={`hudset-inline ${s.hudEnabled ? "" : "is-off"}`}>
-          {stage}
-        </Block>
-        <HudLookRows look={look} />
-        <Row title="Position" hint="Drag the HUD anywhere in game, or pick a corner">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => go("detection")}>
-            {tr("Detection & layout")}
-            <Icon name="chevron" size={13} />
-          </button>
-        </Row>
-      </Group>
-      <HudWidgetsGroup />
-      <HudStatsGroup />
-      <Group title="Behavior">
-        <HudFadeRows />
-        <DeathShopRow />
-        <PickReminderRow />
-        <LevelArrowRow />
-        <LoadingTagsRow />
-        <HideFromCaptureRow />
-      </Group>
-      <Advanced>
-        <ToggleRow
-          checked={s.hudPerMode}
-          onChange={(v) => void actions.updateSettings({ hudPerMode: v, ...(v ? {} : { hudByMode: {} }) })}
-          title="Separate layout per mode"
-          hint={
-            s.hudPerMode
-              ? tf("You're editing the {mode} layout.", { mode: MODE_LABEL[effectiveMode(getState())] })
-              : "Mayhem, ARAM, Arena and Rift each keep their own HUD"
-          }
-          tip="Give Mayhem, ARAM, Arena and Rift their own HUD position and widgets"
-        />
-        <ToggleRow checked={hud.showTips} onChange={(v) => updateHud({ showTips: v })} title="Show tips" hint="Why each item is suggested, and the game phase" tip="Shop tips, why each item is suggested and the game phase on the HUD" />
-        <ToggleRow checked={hud.collapsed} onChange={(v) => updateHud({ collapsed: v })} title="Collapse to a pill" hint="Just the next buy (and a skill point reminder) in a tiny pill" />
-        <ToggleRow checked={hud.compact} onChange={(v) => updateHud({ compact: v })} title="Compact" hint="Icons only — a narrow strip with no labels" />
-        <ToggleRow
-          checked={hud.showHint}
-          onChange={(v) => updateHud({ showHint: v })}
-          title="Full-view hint"
-          hint={
-            <>
-              {tr("A small")} <Kbd>{s.hotkeyToggle}</Kbd> {tr("reminder at the bottom of the HUD")}
-            </>
-          }
-        />
-      </Advanced>
-      <ResetZone>
-        <Row title="Reset HUD" hint="Look, widgets, position and fading back to defaults">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void actions.updateSettings({ hud: { ...HUD_DEFAULTS, order: [...HUD_DEFAULTS.order] } })}>
-            {tr("Reset HUD to defaults")}
-          </button>
-        </Row>
-      </ResetZone>
-      </div>
-      <aside className={`hudset-aside ${s.hudEnabled ? "" : "is-off"}`} aria-label={tr("HUD preview")}>
-        <span className="hudset-aside-title">{tr("Live preview")}</span>
-        {stage}
-        <span className="hudset-aside-note">{tr("Updates as you change settings")}</span>
-      </aside>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ detection & layout
-
-function HudPositionPicker() {
-  const s = useApp((st) => st.settings);
-  const hud = hudOf(s);
-  const frac = hudFrac(hud);
-  const custom = hud.x !== null;
-  const pick = (position: HudPosition) => updateHud({ position, x: null, y: null });
-  return (
-    <div className="hudset-screen" aria-label={tr("HUD position on screen")}>
-      <span className="hudset-game g-score" />
-      <span className="hudset-game g-chat" />
-      <span className="hudset-game g-bar" />
-      <span className="hudset-game g-map" />
-      {HUD_POSITIONS.map((p) => {
-        const f = presetFrac(p.value);
-        const here = Math.abs(f.x - frac.x) < 0.02 && Math.abs(f.y - frac.y) < 0.02;
-        if (here) return null;
-        return (
-          <button
-            key={p.value}
-            type="button"
-            aria-label={`${tr("Move the HUD")}: ${tr(p.label)}`}
-            title={tr(p.label)}
-            className="hudset-spot hudset-preset"
-            style={{ "--fx": String(f.x), "--fy": String(f.y), width: `${hudWidthPct(hud)}%` } as CSSProperties}
-            onClick={() => pick(p.value)}
-          >
-            <span>{tr(p.label)}</span>
-          </button>
-        );
-      })}
-      <span
-        className={`hudset-spot active ${hud.collapsed ? "is-pill" : ""}`}
-        style={{ "--fx": String(frac.x), "--fy": String(frac.y), width: `${hudWidthPct(hud)}%`, "--hud-a": String(hud.opacity) } as CSSProperties}
-        title={tr((custom ? "Your custom position" : HUD_POSITIONS.find((p) => p.value === hud.position)?.label) ?? "")}
-      >
-        <span className="hudset-skel">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-      </span>
-    </div>
-  );
-}
-
-function DetectionSection() {
-  const s = useApp((st) => st.settings);
-  const hud = hudOf(s);
-  const [region, setRegion] = useDebounced(s.scanRegion, (scanRegion) => update({ scanRegion }));
-  const [offset, setOffset] = useDebounced(hud.layout.badges.dy, (dy) => updateBadges({ dy }));
-  const setR = (k: keyof Settings["scanRegion"], v: number) => {
-    const next = { ...region, [k]: v };
-    next.w = Math.min(next.w, 1 - next.x);
-    next.h = Math.min(next.h, 1 - next.y);
-    setRegion(next);
-  };
-  const edit = () => {
-    void setHudEdit(true, true);
-    if (!isTauri) toast(tr("Layout editing runs in the desktop app"), "info", { detail: tr("Open the HUD view (?view=hud) to try it in a browser.") });
-  };
-
-  return (
-    <>
-      <SectionHead title="Detection & layout" sub="What Nexis reads from your screen, and where things go." />
-      <AlsoOnOverlays />
-      <Group title="Screen reading" note="Nexis only looks at your screen: no game memory, no mouse or keyboard input.">
-        <AugmentDetectRow />
-        <DetectPicksRow />
-        <ShopDetectRow />
-      </Group>
-      <Group title="HUD position">
-        <Block search="HUD position on screen Move the HUD" className={s.hudEnabled ? "" : "is-off"}>
-          <HudPositionPicker />
-        </Block>
-        <Row
-          title="Edit layout in game"
-          hint={
-            <>
-              {tr("Drag every overlay piece on screen: HUD, augment badges, level-up arrow, notices")} · <Kbd>{s.hotkeyHudEdit || "—"}</Kbd>
-            </>
-          }
-          tip="Or press the Edit HUD layout hotkey in game. Every piece gets a frame: drag it anywhere (it snaps to the edges, the center and the other pieces; hold Alt to move freely), resize it from the corner, nudge it with the arrow keys. Done or Esc saves and makes the overlay click-through again."
-        >
-          <button type="button" className="btn btn-primary btn-sm" onClick={edit}>
-            <Icon name="spark" size={14} />
-            {tr("Edit layout in game")}
-          </button>
-        </Row>
-      </Group>
-      <Group title="Augment tier badges">
-        <BadgeRows />
-      </Group>
-      <Group title="Test detection">
-        <Block search="Test augment detection calibration">
-          <DetectionTest />
-        </Block>
-        <GamePreviewToggle />
-      </Group>
-      <Advanced label="Advanced: scan region & positions">
-        <RangeRow title="Region left" value={region.x} min={0} max={0.9} step={0.005} format={pct0} onChange={(v) => setR("x", v)} />
-        <RangeRow title="Region top" value={region.y} min={0} max={0.9} step={0.005} format={pct0} onChange={(v) => setR("y", v)} />
-        <RangeRow title="Region width" value={region.w} min={0.1} max={1} step={0.005} format={pct0} onChange={(v) => setR("w", v)} />
-        <RangeRow title="Region height" value={region.h} min={0.1} max={1} step={0.005} format={pct0} onChange={(v) => setR("h", v)} />
-        <Block search="Augment scan region preview">
-          <div className="sg-region">
-            <div className="screen" aria-label={tr("Scan region preview")}>
-              <div className="screen-cards">
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="screen-rect" style={{ left: pct0(region.x), top: pct0(region.y), width: pct0(region.w), height: pct0(region.h) }} />
-            </div>
-            <span className="sg-hint">{tx("Part of your screen captured when scanning. The three cards mark where augments appear.")}</span>
-          </div>
-        </Block>
-        <RangeRow title="Badge vertical offset" hint="Nudge the badges if they overlap the cards at your resolution." value={offset} min={-0.1} max={0.1} step={0.0025} format={signedPct} onChange={setOffset} />
-        <AbilityBarRows />
-      </Advanced>
-      <ResetZone>
-        <Row title="Reset scan region" hint="Back to the default capture area">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => update({ scanRegion: DEFAULT_SETTINGS.scanRegion })}>
-            {tr("Reset region")}
-          </button>
-        </Row>
-        <Row title="Reset region & badge offset" hint="Scan region and badge offset back to defaults">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void actions.updateSettings({ scanRegion: DEFAULT_SETTINGS.scanRegion, hud: badgeOffsetReset() })}>
-            {tx("Reset region & offset")}
-          </button>
-        </Row>
-      </ResetZone>
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ general / data / about
-
-function AutostartToggle() {
-  const [on, setOn] = useState<boolean | null>(null);
-  useEffect(() => {
-    void getAutostart().then(setOn, () => setOn(null));
-  }, []);
-  if (on === null) return null; // browser preview / not available
-  return (
-    <ToggleRow
-      checked={on}
-      onChange={(v) => void setAutostart(v).then(setOn, (e) => toast(`${tr("Couldn't change Launch with Windows")}: ${String(e)}`, "warn"))}
-      title="Launch with Windows"
-      hint="Starts Nexis when Windows starts"
-      tip="Adds Nexis to your Windows startup apps (removed again when you turn this off)"
-    />
-  );
-}
-
-function GeneralSection() {
-  const s = useApp((st) => st.settings);
-  const [startGold, setStartGold] = useDebounced(s.startGold, (v) => update({ startGold: v }));
-  return (
-    <>
-      <SectionHead title="General" sub="When Nexis opens, language and the League client." />
-      <Group title="Overlay behavior">
-        <ChampSelectRow />
-        <ToggleRow
-          checked={s.autoHideInGame}
-          onChange={(v) => update({ autoHideInGame: v })}
-          title="Hide when the game starts"
-          hint={
-            <>
-              {tr("Reopen any time with")} <Kbd>{s.hotkeyToggle}</Kbd>
-            </>
-          }
-        />
-        <PostGameRow />
-        <ToggleRow
-          checked={s.alwaysOnTop}
-          onChange={(v) => update({ alwaysOnTop: v })}
-          title="Keep Nexis on top"
-          hint="Stays above other windows"
-          tip="Keeps the Nexis window above all other windows. Off: it behaves like a normal window and goes behind whatever you click (the in-game HUD always stays over the game)."
-        />
-        <ToggleRow checked={s.startHidden} onChange={(v) => update({ startHidden: v })} title="Start hidden in the tray" hint="Launch quietly; open with the hotkey, the tray icon or champ select" />
-        <AutostartToggle />
-      </Group>
-      <Group title="Language & privacy">
-        <Row title="Language" hint="Champion, item and augment names stay in English." tip="Menus, cards and settings. Champion, item and augment names stay in English.">
-          <Dropdown<Lang>
-            className="settings-dd"
-            label="Language"
-            value={s.language}
-            align="right"
-            options={LANGUAGES}
-            onChange={(language) => update({ language })}
-            trigger={<span className="settings-dd-value">{LANGUAGES.find((l) => l.value === s.language)?.label ?? s.language}</span>}
-          />
-        </Row>
-        <ToggleRow
-          checked={s.streamerMode}
-          onChange={(v) => update({ streamerMode: v })}
-          title="Streamer mode"
-          hint="Hides player names and Riot IDs"
-          tip="Hides every player name and Riot ID (players show as their champion), so Nexis is safe to show on stream"
-        />
-      </Group>
-      <Group title="Builds & live game">
-        <Row title="Default playstyle" hint={`${tr(PLAYSTYLES.find((p) => p.value === s.playstyle)?.hint ?? "")}.`} tip="Also switchable from the top bar." stack>
-          <Segmented<Playstyle> size="sm" label={tr("Default playstyle")} options={PLAYSTYLES} value={s.playstyle} onChange={(playstyle) => update({ playstyle })} />
-        </Row>
-        <Row title="Live game order" hint={s.liveOrder === "build" ? "Your build first, then both teams." : "Both teams first, then your build."}>
-          <Segmented<Settings["liveOrder"]>
-            size="sm"
-            label={tr("Live game order")}
-            value={s.liveOrder}
-            onChange={(liveOrder) => update({ liveOrder })}
-            options={[
-              { value: "players", label: "Players first" },
-              { value: "build", label: "Build first" },
-            ]}
-          />
-        </Row>
-      </Group>
-      <LeagueClientGroup />
-      <DiscordGroup />
-      <Advanced>
-        <RangeRow
-          title="Starting gold"
-          hint="ARAM Mayhem starting gold — used for the starting items suggestion."
-          value={startGold}
-          min={500}
-          max={3000}
-          step={50}
-          format={(v) => `${gold(v)}g`}
-          onChange={setStartGold}
-        />
-      </Advanced>
-    </>
-  );
-}
-
-/** Opt-in "Import to League" — the only feature that writes anything, and only to the League client. */
-function LeagueClientGroup() {
-  const li = useApp((st) => st.settings.leagueImport);
-  const connected = useLeagueClientConnected();
-  const set = (patch: Partial<Settings["leagueImport"]>) => update({ leagueImport: { ...li, ...patch } });
-  const anyOn = li.runes || li.itemSets;
-  return (
-    <Group
-      title="League client"
-      className="league-client-card"
-      extra={
-        <Pill tone={connected ? "green" : "muted"} dot title={tr(connected ? "The League client is running" : "The League client isn't running (or not detected yet)")}>
-          {tr(connected ? "Client connected" : "Client not detected")}
-        </Pill>
-      }
-      note={
-        <span
-          className="sg-note-tip"
-          title={`${tr("Import to League")} ${tr("is the only Nexis feature that writes anything — and only to the")} ${tr("League client")} ${tr("(rune pages and item sets), never to the game. It uses Riot's own client endpoints, the same ones companion apps like Blitz or U.GG use.")}`}
-        >
-          {tr('Off by default. Nexis only replaces rune pages and item sets whose name starts with "Nexis:".')}
-        </span>
-      }
-    >
-      <ToggleRow checked={li.runes} onChange={(v) => set({ runes: v })} title="Import rune pages" hint={'Creates "Nexis: <champion>" with the recommended runes and shards'} />
-      <ToggleRow checked={li.itemSets} onChange={(v) => set({ itemSets: v })} title="Import item sets" hint="Starting items, core build and counters in the shop" tip="Starting items, core build, boots and situational counters in the in-game shop" />
-      <ToggleRow
-        checked={li.auto}
-        onChange={(v) => set({ auto: v })}
-        title="Import automatically in champ select"
-        hint={anyOn ? "Once per champion, right after you lock in" : "Turn on rune pages and/or item sets above first"}
-        tip="Once per champion, a moment after you lock it in (otherwise use the Import to League button on the Build tab)"
-      />
-    </Group>
-  );
-}
-
-function DataSection() {
-  const s = useApp((st) => st.settings);
-  const web = useApp((st) => st.web);
-  const gameVersion = useApp((st) => st.data?.version);
-  const stats = useApp((st) => st.stats);
-  const statsStatus = useApp((st) => st.statsStatus);
-  const statsError = useApp((st) => st.statsError);
-  const webPill = !s.webStats ? (
-    <Pill dot>{tr("Off")}</Pill>
-  ) : web.status === "ok" ? (
-    <Pill tone="green" dot>
-      {tr("Live")}
-    </Pill>
-  ) : web.status === "loading" ? (
-    <Pill tone="gold" dot>
-      {tr("Loading…")}
-    </Pill>
-  ) : web.status === "error" ? (
-    <Pill tone="red" dot>
-      {tr("Unavailable")}
-    </Pill>
-  ) : (
-    <Pill dot>{tr("Idle")}</Pill>
-  );
-  const statsPill =
-    statsStatus === "ok" ? (
-      <Pill tone="green" dot>
-        {tr("Connected")}
-      </Pill>
-    ) : statsStatus === "loading" ? (
-      <Pill tone="gold" dot>
-        {tr("Loading…")}
-      </Pill>
-    ) : statsStatus === "error" ? (
-      <Pill tone="red" dot>
-        {tr("Unavailable")}
-      </Pill>
-    ) : (
-      <Pill dot>{tr("Not set")}</Pill>
-    );
-  const loaded = Object.values(web.champions).filter((c) => typeof c === "object").length;
-  const refresh = () => {
-    const id = toast(tr("Refreshing live stats…"), "info", { id: "refresh", duration: 0 });
-    actions.refreshData().then(
-      () => {
-        const w = getState().web;
-        if (w.status === "error") toast(tr("Couldn't refresh stats"), "bad", { id, detail: w.error ? w.error.replace(/^Error:\s*/, "") : tr("The stats sites didn't respond. Using cached data.") });
-        else toast(tr("Stats refreshed"), "good", { id, detail: w.patch ? `${tr("Patch")} ${displayPatch(w.patch)} · ${w.totalAugments} ${tr("augments")}` : undefined });
-      },
-      (e: unknown) => toast(tr("Couldn't refresh stats"), "bad", { id, detail: e instanceof Error ? e.message : String(e) }),
-    );
-  };
-  const webDetail =
-    s.webStats && web.status === "ok"
-      ? [
-          `${tr("Mayhem patch")} ${displayPatch(web.patch) ?? "?"}`,
-          web.dataDate ? tf("data from {date}", { date: web.dataDate }) : "",
-          `${web.totalAugments} ${tr("augments")}`,
-          tf(loaded === 1 ? "{n} champion page loaded" : "{n} champion pages loaded", { n: loaded }),
-          web.fetchedAt ? tf("checked {time}", { time: new Date(web.fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : "",
-          gameVersion && web.patch && !gameVersion.startsWith(web.patch) ? tf("game is on {patch}, stats catch up shortly after a patch", { patch: displayPatch(gameVersion) ?? "" }) : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : "";
-  return (
-    <>
-      <SectionHead title="Data & sources" sub="Where win rates, builds and augment stats come from." />
-      <Group
-        title="Live ARAM: Mayhem stats"
-        extra={webPill}
-        note={<span title={tr("Reads public pages on hexmayhem.com and op.gg (not affiliated with Nexis). If a site changes or is down, Nexis falls back to the Riot dataset, your own games and baseline builds.")}>{tr("If a site is down, Nexis falls back to cached data and baseline builds.")}</span>}
-      >
-        <ToggleRow
-          checked={s.webStats}
-          onChange={(v) => update({ webStats: v })}
-          title="Use live web stats"
-          hint="Win rates, builds and augments from HexMayhem and OP.GG"
-          tip="ARAM: Mayhem from HexMayhem; ARAM and Summoner's Rift from OP.GG — per-champion win & pick rates, builds, items, runes, skill orders, summoner spells and augments. Refreshed every 3 h. No API key needed."
-        />
-        {s.webStats && (
-          <Row
-            sub
-            title="Stats status"
-            hint={web.status === "error" ? <span className="err">{`${web.error ?? ""} — ${tr("falling back to your other data sources.")}`}</span> : webDetail || tr("Refreshed every 3 h.")}
-          >
-            <button type="button" className="btn btn-ghost btn-sm" disabled={web.status === "loading"} onClick={refresh}>
-              <Icon name="history" size={14} />
-              {tr(web.status === "loading" ? "Refreshing…" : "Refresh stats now")}
-            </button>
-          </Row>
-        )}
-      </Group>
-      <Advanced>
-        <Row
-          title="Win-rate stats (Riot API dataset)"
-          hint={
-            statsStatus === "error" ? (
-              <span className="err">{statsError}</span>
-            ) : statsStatus === "ok" && stats ? (
-              `${tr("Patch")} ${displayPatch(stats.patch)} · ${gold(stats.totalGames)} ${tr("games")} · ${tf("generated {date}", { date: new Date(stats.generatedAt).toLocaleDateString() })}`
-            ) : (
-              "Optional dataset built from the official Riot API"
-            )
-          }
-          tip="Optional dataset built from the official Riot API — see docs/STATS.md. Without it, Nexis uses curated baselines and your own games."
-        >
-          {statsPill}
-        </Row>
-        <Row title="Stats source URL" hint="Where the Riot API dataset is downloaded from" stack>
-          <TextSetting label="Stats source URL" value={s.statsUrl} placeholder="https://…/stats.json" onCommit={(v) => update({ statsUrl: v })} mono />
-        </Row>
-        <Row title="League install path" hint="Leave empty to detect automatically." stack>
-          <TextSetting label="Install path" value={s.leaguePath} placeholder="C:\Riot Games\League of Legends" onCommit={(v) => update({ leaguePath: v })} mono />
-        </Row>
-      </Advanced>
-      <ResetZone>
-        <Row title="Default stats source" hint="Puts the stats source URL back to the default">
-          <button type="button" className="btn btn-ghost btn-sm" disabled={s.statsUrl === DEFAULT_SETTINGS.statsUrl} onClick={() => update({ statsUrl: DEFAULT_SETTINGS.statsUrl })}>
-            {tr("Use default source")}
-          </button>
-        </Row>
-      </ResetZone>
-    </>
-  );
-}
-
-const REPO_URL = "https://github.com/exodux-dev/NexisOverlay";
-const KOFI_URL = "https://ko-fi.com/exoduxdev";
-
-const CREDITS: Array<{ name: string; what: string; url: string }> = [
-  { name: "HexMayhem", what: "ARAM: Mayhem augment & champion stats", url: "https://hexmayhem.com" },
-  { name: "OP.GG", what: "ARAM & Summoner's Rift stats, player profiles", url: "https://op.gg" },
-  { name: "Riot Data Dragon", what: "Champion, item & rune data and icons", url: "https://developer.riotgames.com/docs/lol#data-dragon" },
-];
-
-/** External link. The desktop webview can't open a browser on its own, so there it copies the URL instead. */
-function ExtLink({ href, children, className = "" }: { href: string; children: ReactNode; className?: string }) {
-  return (
-    <a
-      className={`ext-link ${className}`}
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(e) => {
-        if (!isTauri) return;
-        e.preventDefault();
-        void openUrl(href).catch(() =>
-          navigator.clipboard
-            ?.writeText(href)
-            .then(() => toast(tr("Link copied"), "info", { id: "link", detail: `${href} · ${tr("paste it in your browser")}` })),
-        );
-      }}
-    >
-      {children}
-      <Icon name="external" size={12} className="ext-icon" />
-    </a>
-  );
-}
+const openOverlayPage = () => actions.setTab("overlays");
 
 function useAppInfo() {
   const [info, setInfo] = useState<AppInfo | null | undefined>(undefined);
@@ -1076,381 +52,816 @@ function useAppInfo() {
   return info;
 }
 
-function StorageInfo({ info }: { info: AppInfo | null | undefined }) {
-  if (!info) {
-    return (
-      <div className="about-storage">
-        <span className="field-label">
-          <Icon name="folder" size={14} /> {tr("Storage")}
-        </span>
-        <span className="field-hint">{tr("Running in a browser: settings are kept in this browser's local storage.")}</span>
-      </div>
-    );
-  }
+function State({ tone, children }: { tone: "good" | "bad" | "off"; children: string }) {
   return (
-    <div className="about-storage">
-      <span className="field-label">
-        <Icon name="folder" size={14} /> {tr(info.portable ? "Portable storage" : "Fallback storage")}
-      </span>
-      <span className="field-hint">
-        {tr(
-          info.portable
-            ? "Everything (settings, match history, caches) is stored in the data folder next to the app. Delete the folder to remove Nexis completely."
-            : "Nexis couldn't write next to its exe (e.g. it's in Program Files), so data is in your user profile. Move the Nexis folder somewhere writable to keep everything in one place.",
-        )}
-      </span>
-      <code className="about-path mono">{info.dataDir}</code>
-    </div>
+    <span className={`sg-state is-${tone}`}>
+      {tone !== "off" && <Icon name={tone === "good" ? "check" : "warning"} size={16} />}
+      {t(children)}
+    </span>
   );
 }
 
-/** "Your data & safety": what Nexis writes, where, and how settings are protected. */
-function DataSafetyCard({ info }: { info: AppInfo | null | undefined }) {
-  const items = [
-    "Settings, match history and caches live only in Nexis's data folder (shown under App). No registry, no cloud, no account.",
-    "Saves are atomic, and settings.json / history.json keep a backup of the last good version (*.bak.json).",
-    "If a file can't be read, a copy is kept (*.corrupt-<date>.json) and it's never overwritten until you change something. Updates only add new settings, never reset yours.",
-    "Nexis never writes League's game files or config. It only reads them (e.g. to check Borderless mode).",
-    "The only thing Nexis can change in League is opt-in: Import to League creates or replaces just the rune page and item set named “Nexis: …” in the League client.",
-  ];
+function AutostartRow() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    void getAutostart().then(setOn, () => setOn(null));
+  }, []);
+  if (on === null) return null;
   return (
-    <Card title="Your data & safety" icon="shield" className="about-card">
-      {info?.settingsNotice && (
-        <div className="settings-notice" role="status">
-          <Icon name="warning" size={15} />
-          <span>{info.settingsNotice}</span>
-        </div>
-      )}
-      <ul className="safety-list">
-        {items.map((t) => (
-          <li key={t}>
-            <Icon name="check" size={14} />
-            <span>{tr(t)}</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <ToggleRow
+      checked={on}
+      onChange={(v) => void setAutostart(v).then(setOn, (e) => toast(`${t("Couldn't change Launch with Windows")}: ${String(e)}`, "warn"))}
+      title="Launch with Windows"
+      hint="Adds one startup entry to Windows. Turning this off removes it."
+    />
   );
 }
 
-/** Settings → About: manual update check. */
-function UpdateCheck() {
-  const [st, setSt] = useState<"idle" | "checking" | "latest" | "available" | "error" | "dev">("idle");
-  const update = useApp((x) => x.update);
-  const label = { idle: "", checking: "Checking…", latest: "You're on the newest version.", available: "A new version is out: see Update in the top bar.", error: "Couldn't reach GitHub. Try again later.", dev: "Development build: updates aren't checked." }[st];
+const UPDATE_TEXT: Record<UpdateStatus["stage"], string> = {
+  idle: "New versions come from GitHub.",
+  checking: "Looking for a new version…",
+  current: "You have the newest version.",
+  downloading: "Installing version {version}…",
+  ready: "Version {version} is installed. Restart to use it.",
+  manual: "Version {version} is out, but it couldn't be installed in this folder.",
+  failed: "The check didn't work. Try again in a moment.",
+};
+
+function UpdatesGroup() {
+  const autoUpdate = useApp((st) => st.settings.autoUpdate);
+  const known = useApp((st) => st.update);
+  const [checked, setChecked] = useState<UpdateStatus | null>(null);
+  const version = useAppInfo()?.version ?? BUILD.version;
+  const status = known?.stage === "idle" ? (checked ?? known) : known;
+  const stage = status?.stage ?? "idle";
+  const button =
+    stage === "ready"
+      ? { label: "Restart now", run: () => void restartApp() }
+      : stage === "manual"
+        ? { label: "Download", run: () => void openUrl(`${REPO_URL}/releases/latest`) }
+        : { label: "Check for updates", run: () => void checkUpdate().then(setChecked) };
   return (
-    <div className="field-row">
-      <div className="field-text">
-        <span className="field-label">{tr("Updates")}</span>
-        <span className="field-hint">{tr(label) || (update ? tr("A new version is out: see Update in the top bar.") : tr("Nexis checks GitHub for a new version every few hours."))}</span>
-      </div>
-      <button
-        type="button"
-        className="btn btn-sm"
-        disabled={st === "checking"}
-        onClick={() => {
-          setSt("checking");
-          void actions.checkForUpdates().then(setSt);
-        }}
-      >
-        {tr("Check for updates")}
-      </button>
-    </div>
+    <Group title="Updates">
+      <ToggleRow
+        checked={autoUpdate}
+        onChange={(v) => update({ autoUpdate: v })}
+        title="Update automatically"
+        hint="Looks for a new version when Runespike starts and installs it. Your settings and history stay as they are."
+      />
+      <ActionRow
+        title={tf("Version {version}", { version })}
+        hint={tf(UPDATE_TEXT[stage], { version: status?.version ?? "" })}
+        label={button.label}
+        onClick={button.run}
+        disabled={stage === "checking" || stage === "downloading"}
+      />
+    </Group>
   );
 }
 
-function AboutSection() {
+function GeneralSection() {
   const s = useApp((st) => st.settings);
-  const patch = useApp((st) => st.data?.version);
-  const info = useAppInfo();
-  const appVersion = info?.version ? `v${info.version}` : info === undefined ? "…" : tr("Dev build");
+  const [startGold, setStartGold] = useDebounced(s.startGold, (v) => update({ startGold: v }));
   return (
     <>
-      <Card className="about-hero span-2">
-        <div className="about-brand">
-          <span className="about-mark">
-            <LogoMark size={40} />
-          </span>
-          <div className="about-id">
-            <span className="about-name">Nexis Overlay</span>
-            <span className="about-tag">{tx("Free, open-source League of Legends companion")}</span>
-            <span className="about-meta">
-              <Pill tone="teal">{appVersion}</Pill>
-              {patch && (
-                <Pill>
-                  {tr("Game data")} {displayPatch(patch)}
-                </Pill>
-              )}
-              <Pill>{tr("MIT license")}</Pill>
-            </span>
-          </div>
-          <div className="about-hero-actions">
-            <button type="button" className="btn btn-sm" onClick={showOnboarding}>
-              <Icon name="play" size={13} />
-              {tr("Show welcome tour")}
-            </button>
-            <ExtLink href={REPO_URL} className="btn btn-ghost btn-sm">
-              GitHub
-            </ExtLink>
-          </div>
-        </div>
-        <UpdateCheck />
-      </Card>
-      <Card className="about-kofi-card span-2">
-        <div className="kofi-row">
-          <KofiMark size={60} />
-          <div className="kofi-text">
-            <span className="kofi-title">
-              {tx("Support Nexis")} <span className="kofi-x">× Ko-fi</span>
-            </span>
-            <span className="kofi-body">
-              {tx("Nexis is free and always will be. Supporting the project helps with development: new features, updates every patch and quick fixes when stats sites change.")}
-            </span>
-          </div>
-          <ExtLink href={KOFI_URL} className="btn kofi-btn">
-            <span aria-hidden="true">☕</span>
-            {tx("Support on Ko-fi")}
-          </ExtLink>
-        </div>
-      </Card>
-      <Card title="Fair play" icon="shield" className="about-card">
-        <ul className="fair">
-          <li>
-            <Icon name="check" size={14} /> {tr("Read-only: uses Riot's official Live Client Data API.")}
-          </li>
-          <li>
-            <Icon name="check" size={14} /> {tr("Augment detection takes passive screenshots of your own screen.")}
-          </li>
-          <li>
-            <Icon name="check" size={14} /> {tr("No memory reading, injection or automation of any kind.")}
-          </li>
-        </ul>
-        <p className="dim small no-margin">
-          {tr(
-            "Nexis Overlay isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends. League of Legends is a trademark of Riot Games, Inc.",
-          )}
-        </p>
-      </Card>
-      <DataSafetyCard info={info} />
-      <Card title="Keyboard shortcuts" icon="keyboard">
-        <ul className="ref">
-          <li>
-            <span>{tx("Show / hide overlay")}</span>
-            <Kbd>{s.hotkeyToggle}</Kbd>
-          </li>
-          <li>
-            <span>{tx("Scan augments")}</span>
-            <Kbd>{s.hotkeyScan}</Kbd>
-          </li>
-          <li>
-            <span>{tx("Toggle in-game HUD")}</span>
-            <Kbd>{s.hotkeyHud}</Kbd>
-          </li>
-          <li>
-            <span>{tx("Close dialogs, or hide the overlay")}</span>
-            <Kbd>Esc</Kbd>
-          </li>
-        </ul>
-        <p className="dim small no-margin">{tx("Change them in the Hotkeys section.")}</p>
-      </Card>
-      <Card title="Data & credits" icon="heart">
-        <ul className="credits">
-          {CREDITS.map((c) => (
-            <li key={c.name}>
-              <ExtLink href={c.url}>{c.name}</ExtLink>
-              <span className="dim small">{tr(c.what)}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="dim small no-margin">{tx("Stats sites aren't affiliated with Nexis. Thanks for keeping the data public.")}</p>
-      </Card>
-      <Card title="App" icon="power">
-        <p className="dim small no-margin">
-          {tr("Hide the overlay with")} <Kbd>{s.hotkeyToggle}</Kbd> {tr("and Nexis keeps running in the tray. Quitting stops game detection and hotkeys.")}
-        </p>
-        <StorageInfo info={info} />
-        <div>
-          <button type="button" className="btn btn-danger" onClick={actions.quit}>
-            <Icon name="power" size={15} />
-            {tr("Quit Nexis")}
-          </button>
-        </div>
-      </Card>
+      <SectionHead title="General" sub="How this window behaves, your play style and your language." />
+      <Group title="This window">
+        <ToggleRow
+          checked={s.autoHideInGame}
+          onChange={(v) => update({ autoHideInGame: v })}
+          title="Hide when the game starts"
+          hint={
+            s.hotkeyToggle ? (
+              <>
+                {t("Bring it back with")} <Kbd>{s.hotkeyToggle}</Kbd>
+              </>
+            ) : (
+              "Bring it back from the tray icon."
+            )
+          }
+        />
+        <ToggleRow checked={s.alwaysOnTop} onChange={(v) => update({ alwaysOnTop: v })} title="Keep this window on top" hint="It stays above other windows, even when you click them." />
+        <ToggleRow checked={s.startHidden} onChange={(v) => update({ startHidden: v })} title="Start hidden in the tray" hint="Runespike starts without opening this window." />
+        <AutostartRow />
+        <ActionRow title="Quit Runespike" hint="Closing this window keeps Runespike in the tray. Quitting stops the overlay." label="Quit" onClick={actions.quit} />
+      </Group>
+      <UpdatesGroup />
+      <Group title="Builds">
+        <Row title="Play style" hint={`${t(PLAYSTYLES.find((p) => p.value === s.playstyle)?.hint ?? "")}.`}>
+          <Dropdown<Playstyle> label="Play style" value={s.playstyle} align="right" options={PLAYSTYLES} onChange={(playstyle) => update({ playstyle })} />
+        </Row>
+        <Row title="First tab in a live game" hint="Game shows what to buy. Players shows both teams.">
+          <Segmented<Settings["liveOrder"]>
+            size="sm"
+            label={t("First tab in a live game")}
+            value={s.liveOrder}
+            onChange={(liveOrder) => update({ liveOrder })}
+            options={[
+              { value: "build", label: "Game" },
+              { value: "players", label: "Players" },
+            ]}
+          />
+        </Row>
+        <RangeRow
+          title="Starting gold in ARAM modes"
+          hint="Used to suggest starting items. Summoner's Rift always uses 500."
+          value={startGold}
+          min={500}
+          max={3000}
+          step={50}
+          format={gold}
+          onChange={setStartGold}
+        />
+      </Group>
+      <Group title="Language and privacy">
+        <Row title="Language" hint="Champion, item and augment names stay in English.">
+          <Dropdown<Lang> label="Language" value={s.language} align="right" options={LANGUAGES} onChange={(language) => update({ language })} />
+        </Row>
+        <ToggleRow checked={s.streamerMode} onChange={(v) => update({ streamerMode: v })} title="Streamer mode" hint="Hides every player name. Players show as their champion." />
+        <ToggleRow
+          checked={s.hideFromCapture}
+          onChange={(v) => update({ hideFromCapture: v })}
+          title="Hide from recordings"
+          hint="Screenshots, clips and streams leave out this window and the overlay. Needs Windows 10 version 2004 or newer."
+        />
+      </Group>
+      <Group title="Overlay">
+        <ActionRow title="Overlay, pick bar and game summary" hint="What shows in game, where and how big. It has its own page." label="Open Overlay" onClick={openOverlayPage} />
+      </Group>
     </>
   );
 }
 
-// ------------------------------------------------------------------ view
-
-const NAV: Array<{ label: string; items: Array<{ id: SettingsSection; label: string; icon: IconName }> }> = [
-  {
-    label: "App",
-    items: [
-      { id: "general", label: "General", icon: "build" },
-      { id: "hotkeys", label: "Hotkeys", icon: "keyboard" },
-      { id: "appearance", label: "Appearance", icon: "spark" },
-    ],
-  },
-  {
-    label: "In game",
-    items: [
-      { id: "overlay", label: "In-game HUD", icon: "grid" },
-      { id: "detection", label: "Detection & layout", icon: "scan" },
-    ],
-  },
-  {
-    label: "Data & help",
-    items: [
-      { id: "data", label: "Data & sources", icon: "history" },
-      { id: "diagnostics", label: "Diagnostics", icon: "shield" },
-      { id: "about", label: "About", icon: "info" },
-    ],
-  },
-];
-const SECTION_IDS = NAV.flatMap((g) => g.items.map((i) => i.id));
-const isSection = (v: unknown): v is SettingsSection => SECTION_IDS.includes(v as SettingsSection);
-
-/** Settings sections the search goes through (Diagnostics and About hold no settings). */
-const SEARCHABLE: Array<{ id: SettingsSection; el: () => ReactNode }> = [
-  { id: "general", el: () => <GeneralSection /> },
-  { id: "hotkeys", el: () => <HotkeysSection /> },
-  { id: "appearance", el: () => <AppearanceSection /> },
-  { id: "overlay", el: () => <HudSection /> },
-  { id: "detection", el: () => <DetectionSection /> },
-  { id: "data", el: () => <DataSection /> },
-];
-
-export function SettingsView() {
-  const [section, setSection] = useState<SettingsSection>(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("settings");
-    const pending = takePendingSection();
-    // The section opened last (remembered across restarts in ui.json).
-    const last = getState().settingsSection;
-    return isSection(pending) ? pending : isSection(fromUrl) ? fromUrl : isSection(last) ? last : "general";
-  });
-  const errors = useApp((st) => st.hotkeyErrors.length);
-  const [q, setQ] = useState("");
-  const searching = q.trim().length > 0;
-  const results = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const [noMatch, setNoMatch] = useState(false);
-  const pick = (s: SettingsSection) => {
-    actions.setSettingsSection(s);
-    setSection(s);
-    setQ("");
-    body.current?.closest(".content")?.scrollTo({ top: 0 });
-  };
-  // Other views ask for a section with openSettingsSection() while Settings is already open.
-  useEffect(() => onSettingsSection((s) => isSection(s) && pick(s)), []);
-  // Search: every settings section is shown and filtered by text. A group whose title matches stays
-  // whole; otherwise only its matching rows stay. (The results remount per query, so styles start clean.)
-  useEffect(() => {
-    if (!searching || !results.current) return setNoMatch(false);
-    const needle = q.trim().toLowerCase();
-    let any = false;
-    for (const sec of Array.from(results.current.querySelectorAll<HTMLElement>(".sx-sec"))) {
-      let secHit = false;
-      for (const group of Array.from(sec.querySelectorAll<HTMLElement>(".sg-group"))) {
-        const title = group.querySelector(".sg-group-title")?.textContent?.toLowerCase() ?? "";
-        const rows = Array.from(group.querySelectorAll<HTMLElement>(".sg-box > .sg-row, .sg-box > .sg-list > .sg-row, .sg-box > :not(.sg-row):not(.sg-list)"));
-        let hit = false;
-        for (const r of rows) {
-          const text = `${r.textContent ?? ""} ${r.dataset.search ?? ""} ${r.getAttribute("aria-label") ?? ""}`.toLowerCase();
-          const ok = title.includes(needle) || text.includes(needle);
-          r.style.display = ok ? "" : "none";
-          hit ||= ok;
-        }
-        group.style.display = hit ? "" : "none";
-        secHit ||= hit;
-      }
-      sec.style.display = secHit ? "" : "none";
-      any ||= secHit;
-    }
-    setNoMatch(!any);
-  }, [q, searching]);
-  const sectionBody: Record<SettingsSection, ReactNode> = {
-    general: <GeneralSection />,
-    hotkeys: <HotkeysSection />,
-    appearance: <AppearanceSection />,
-    overlay: <HudSection />,
-    detection: <DetectionSection />,
-    data: <DataSection />,
-    diagnostics: (
-      <>
-        <SectionHead title="Diagnostics" sub="Status checks and a log to attach to bug reports." />
-        <div className="settings-cards">
-          <DiagnosticsSection />
-        </div>
-      </>
-    ),
-    about: (
-      <>
-        <SectionHead title="About" sub="Version, fair play, credits and support." />
-        <div className="settings-cards">
-          <AboutSection />
-        </div>
-      </>
-    ),
-  };
-  const label = (id: SettingsSection) => NAV.flatMap((g) => g.items).find((i) => i.id === id)?.label ?? id;
+function ThemeOption({ id, active, onPick }: { id: ThemePreset; active: boolean; onPick: () => void }) {
+  const p = THEME_PRESETS[id];
   return (
-    <GoToSectionCtx.Provider value={pick}>
-      <div className="view view-settings sx">
-        <aside className="sx-nav">
-          <label className="search search-sm sx-search">
-            <Icon name="search" size={14} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("Search settings")} aria-label="Search settings" spellCheck={false} />
-            {searching && (
-              <button type="button" className="sx-search-clear" onClick={() => setQ("")} aria-label={tr("Clear search")}>
-                <Icon name="close" size={12} />
-              </button>
-            )}
-          </label>
-          <div className="sx-nav-list" role="tablist" aria-orientation="vertical" aria-label={tr("Settings sections")}>
-            {NAV.map((g) => (
-              <div key={g.label} className="sx-nav-group" role="presentation">
-                <span className="sx-nav-label">{tr(g.label)}</span>
-                {g.items.map((s) => {
-                  const on = !searching && section === s.id;
-                  return (
-                    <button key={s.id} type="button" role="tab" aria-selected={on} className={`sx-nav-btn ${on ? "active" : ""}`} onClick={() => pick(s.id)} data-section={s.id}>
-                      <Icon name={s.icon} size={15} />
-                      <span className="sx-nav-text">{tr(s.label)}</span>
-                      {s.id === "hotkeys" && errors > 0 && <span className="tab-alert" />}
-                    </button>
-                  );
-                })}
-              </div>
+    <button type="button" className="theme-opt" aria-pressed={active} onClick={onPick}>
+      <span className="theme-chip" style={{ background: `rgb(${p.bg})` }} aria-hidden="true">
+        <i style={{ background: `rgb(${p.panel})`, color: p.text }} />
+        <i style={{ background: p.accent }} />
+      </span>
+      <span className="theme-name">{p.label}</span>
+      {active && <Icon name="check" size={16} />}
+    </button>
+  );
+}
+
+function LookSection() {
+  const s = useApp((st) => st.settings);
+  const theme = s.theme;
+  const preset = THEME_PRESETS[theme.preset];
+  const windowPreset = useWindowPreset();
+  const [scale, setScale] = useDebounced(theme.scale, (v) => updateTheme({ scale: v }));
+  const [radius, setRadius] = useDebounced(theme.radius, (v) => updateTheme({ radius: v }));
+  const [opacity, setOpacity] = useDebounced(s.opacity, (v) => update({ opacity: v }));
+  const [accent, setAccent] = useDebounced(theme.accent || preset.accent, (v) => updateTheme({ accent: v.toLowerCase() === preset.accent.toLowerCase() ? "" : v }), 150);
+
+  return (
+    <>
+      <SectionHead title="Look" sub="Colors and size of this window. The overlay has its own size." />
+      <Group title="Theme">
+        <Block search={`${t("Theme")} ${Object.values(THEME_PRESETS).map((p) => p.label).join(" ")}`}>
+          <div className="themes" role="group" aria-label={t("Theme")}>
+            {(Object.keys(THEME_PRESETS) as ThemePreset[]).map((id) => (
+              <ThemeOption key={id} id={id} active={theme.preset === id} onPick={() => updateTheme({ preset: id })} />
             ))}
           </div>
-        </aside>
-        <div className="sx-body" ref={body}>
-          {searching ? (
-            <SearchingCtx.Provider value={true}>
-              <div className="sx-results" key={`search-${q}`} ref={results}>
-                {SEARCHABLE.map((s) => (
-                  <div key={s.id} className={`sx-sec settings-${s.id}`}>
-                    <button type="button" className="sx-sec-link" onClick={() => pick(s.id)}>
-                      {tr(label(s.id))}
-                      <Icon name="chevron" size={13} />
-                    </button>
-                    {s.el()}
-                  </div>
-                ))}
-                {noMatch && (
-                  <p className="dim sx-nomatch">
-                    {tr("No settings match")} “{q}”.
-                  </p>
-                )}
-              </div>
-            </SearchingCtx.Provider>
-          ) : (
-            <div className={`sx-page settings-${section}`} key={section}>
-              {sectionBody[section]}
-            </div>
+        </Block>
+        <Row title="Accent color" hint={theme.accent ? "Your own color." : tf("The color that comes with {theme}.", { theme: preset.label })}>
+          {theme.accent && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => updateTheme({ accent: "" })}>
+              {t("Use the theme's color")}
+            </button>
           )}
+          <label className="color-pick">
+            <i style={{ background: accent }} />
+            <span className="tnum">{accent.toUpperCase()}</span>
+            <input
+              type="color"
+              value={accent}
+              onChange={(e) => {
+                setVar("--accent", e.target.value);
+                setAccent(e.target.value);
+              }}
+              aria-label={t("Accent color")}
+            />
+          </label>
+        </Row>
+      </Group>
+      <Group title="Size">
+        <RangeRow
+          title="Text and button size"
+          hint="Makes everything in this window bigger or smaller."
+          value={scale}
+          min={0.85}
+          max={1.25}
+          step={0.05}
+          format={pct0}
+          onChange={(v) => {
+            setVar("--ui-scale", String(v));
+            setScale(v);
+          }}
+        />
+        <Row title="Spacing" hint="Compact fits more on screen.">
+          <Segmented<ThemeSettings["density"]>
+            size="sm"
+            label={t("Spacing")}
+            value={theme.density}
+            onChange={(density) => updateTheme({ density })}
+            options={[
+              { value: "comfortable", label: "Comfortable" },
+              { value: "compact", label: "Compact" },
+            ]}
+          />
+        </Row>
+        <RangeRow
+          title="Rounded corners"
+          hint="How round panels and buttons are."
+          value={radius}
+          min={0}
+          max={20}
+          step={1}
+          format={(v) => `${v} px`}
+          onChange={(v) => {
+            setVar("--radius", `${v}px`);
+            setRadius(v);
+          }}
+        />
+      </Group>
+      <Group title="Window">
+        <Row title="Window size" hint="You can also drag the edges. Size and position are remembered.">
+          <Segmented<WindowPreset | "custom">
+            size="sm"
+            label={t("Window size")}
+            value={windowPreset ?? "custom"}
+            onChange={(v) => v !== "custom" && void setWindowPreset(v)}
+            options={WINDOW_PRESETS.map((p) => ({ value: p.id, label: p.label, hint: `${p.w} × ${p.h}` }))}
+          />
+        </Row>
+        <ToggleRow checked={s.windowLocked} onChange={(windowLocked) => update({ windowLocked })} title="Lock the window" hint="Stops you from dragging or resizing it by accident." />
+        <ActionRow title="Center the window" hint="Puts it back in the middle of the screen League is on." label="Center" disabled={!isTauri} onClick={() => void resetWindow()} />
+        <ToggleRow
+          checked={s.seeThroughWindow}
+          onChange={(v) => {
+            void update({ seeThroughWindow: v });
+            toast(t("Restart Runespike to apply"), "info", { detail: t(v ? "The window will be see-through." : "The window will be solid.") });
+          }}
+          title="See-through window"
+          hint="The game shows through this window. Uses more of your graphics card, and needs a restart."
+        />
+        {s.seeThroughWindow && (
+          <RangeRow
+            sub
+            title="Background opacity"
+            hint="Lower lets more of the game show through."
+            value={opacity}
+            min={0.6}
+            max={1}
+            step={0.01}
+            format={pct0}
+            onChange={(v) => {
+              setVar("--opacity", String(v));
+              setOpacity(v);
+            }}
+          />
+        )}
+      </Group>
+      <Group>
+        <ActionRow
+          title="Reset the look"
+          hint="Theme, accent, sizes and corners go back to the defaults."
+          label="Reset"
+          onClick={() => {
+            void actions.updateSettings({ theme: DEFAULT_THEME, opacity: DEFAULT_SETTINGS.opacity });
+            toast(t("The look is back to the defaults"), "good", { id: "appearance" });
+          }}
+        />
+      </Group>
+    </>
+  );
+}
+
+const WINDOW_MODES: Record<string, { tone: "good" | "bad" | "off"; label: string; hint: string }> = {
+  borderless: { tone: "good", label: "Borderless", hint: "The overlay can show over the game." },
+  windowed: { tone: "good", label: "Windowed", hint: "The overlay can show over the game." },
+  fullscreen: { tone: "bad", label: "Fullscreen", hint: "The overlay can't show over it. In League, press Esc and set Video > Window Mode to Borderless." },
+  unknown: { tone: "off", label: "Not found yet", hint: "The overlay needs Borderless. In League, press Esc and set Video > Window Mode." },
+};
+
+function ClientSection() {
+  const s = useApp((st) => st.settings);
+  const connected = useLeagueClientConnected();
+  const mode = WINDOW_MODES[useLeagueWindowMode()?.mode ?? "unknown"];
+  const li = s.leagueImport;
+  const set = (patch: Partial<Settings["leagueImport"]>) => update({ leagueImport: { ...li, ...patch } });
+  return (
+    <>
+      <SectionHead title="League client" sub="What Runespike reads from the client, and what it may change in it." />
+      <Group title="Connection">
+        <Row title="League client" hint="Runespike asks the client on this PC for your champ select, region and recent games.">
+          <State tone={connected ? "good" : "off"}>{connected ? "Connected" : "Not running"}</State>
+        </Row>
+        <Row title="Game window mode" hint={mode.hint}>
+          <State tone={mode.tone}>{mode.label}</State>
+        </Row>
+        <ToggleRow
+          checked={!s.fullscreenNoticeOff}
+          onChange={(on) => update({ fullscreenNoticeOff: !on })}
+          title="Warn when League is in fullscreen"
+          hint="Shows a notice in this window, because the overlay can't show over fullscreen."
+        />
+        <Row title="League folder" hint="Leave empty to find it automatically." stack>
+          <TextSetting label="League folder" value={s.leaguePath} placeholder="C:\Riot Games\League of Legends" onCommit={(v) => update({ leaguePath: v })} />
+        </Row>
+      </Group>
+      <Group
+        title="Import to the client"
+        note="Off until you turn it on. Runespike only replaces rune pages and item sets whose name starts with “Runespike:”. It never changes anything in the game itself."
+      >
+        <ToggleRow checked={li.runes} onChange={(runes) => set({ runes })} title="Import rune pages" hint="Writes one page named “Runespike: Vayne” with the runes from the build." />
+        <ToggleRow checked={li.itemSets} onChange={(itemSets) => set({ itemSets })} title="Import item sets" hint="Your build shows in the shop during the game." />
+        <ToggleRow
+          checked={li.auto}
+          onChange={(auto) => set({ auto })}
+          title="Import by itself in champ select"
+          hint={li.runes || li.itemSets ? "Once per champion, right after you lock in." : "Turn on rune pages or item sets first."}
+        />
+      </Group>
+    </>
+  );
+}
+
+const signedPct = (v: number) => `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+
+function resetArea() {
+  const hud = hudOf(getState().settings);
+  update({ scanRegion: DEFAULT_SETTINGS.scanRegion, hud: { ...hud, layout: { ...hud.layout, badges: { ...hud.layout.badges, dx: 0, dy: 0 } } } });
+}
+
+function ReadingSection() {
+  const s = useApp((st) => st.settings);
+  const [region, setRegion] = useDebounced(s.scanRegion, (scanRegion) => update({ scanRegion }));
+  const [offset, setOffset] = useDebounced(hudOf(s).layout.badges.dy, (dy) => updateBadges({ dy }));
+  const setR = (k: keyof Settings["scanRegion"], v: number) => {
+    const next = { ...region, [k]: v };
+    next.w = Math.min(next.w, 1 - next.x);
+    next.h = Math.min(next.h, 1 - next.y);
+    setRegion(next);
+  };
+  return (
+    <>
+      <SectionHead title="Screen reading" sub="What Runespike looks at on your screen, and how to stop it." />
+      <Group
+        title="What it reads"
+        note="It takes a picture of part of the game, reads the text on this PC with Windows' own text recognition, and throws the picture away. Nothing is saved or sent. It never reads game memory and never clicks or types for you."
+      >
+        <ToggleRow
+          checked={s.autoDetectAugments}
+          onChange={(v) => update({ autoDetectAugments: v })}
+          title="Augment cards"
+          hint="Looks at the middle of the game about twice a second, and more often while cards are up. ARAM: Mayhem and Arena only."
+        />
+        <ToggleRow
+          checked={s.detectPicks}
+          onChange={(v) => update({ detectPicks: v })}
+          title="The augment you take"
+          hint="Notices which card is left on screen, so your build follows it. It never watches your mouse."
+        />
+        <ToggleRow
+          checked={s.shopDetect}
+          onChange={(v) => update({ shopDetect: v })}
+          title="The shop"
+          hint="Notices when the shop is open, once a second. Only used if you let the overlay fade while you play."
+        />
+        <ActionRow title="How the grades look" hint="Their size and place are on the Overlay page." label="Open Overlay" onClick={openOverlayPage} />
+      </Group>
+      <Group title="Try it">
+        <Block search="Test augment detection">
+          <DetectionTest />
+        </Block>
+        <GamePreviewToggle />
+      </Group>
+      <Advanced label="Adjust the area it reads">
+        <Block search="Adjust the area it reads">
+          <div className="scan-area" role="img" aria-label={t("The part of the screen it reads. The three cards mark where augments appear.")}>
+            <i />
+            <i />
+            <i />
+            <span style={{ left: pct0(region.x), top: pct0(region.y), width: pct0(region.w), height: pct0(region.h) }} />
+          </div>
+        </Block>
+        <RangeRow title="Left edge" value={region.x} min={0} max={0.9} step={0.005} format={pct0} onChange={(v) => setR("x", v)} />
+        <RangeRow title="Top edge" value={region.y} min={0} max={0.9} step={0.005} format={pct0} onChange={(v) => setR("y", v)} />
+        <RangeRow title="Width" value={region.w} min={0.1} max={1} step={0.005} format={pct0} onChange={(v) => setR("w", v)} />
+        <RangeRow title="Height" value={region.h} min={0.1} max={1} step={0.005} format={pct0} onChange={(v) => setR("h", v)} />
+        <RangeRow title="Move the grades up or down" hint="For when they cover the cards on your screen." value={offset} min={-0.1} max={0.1} step={0.0025} format={signedPct} onChange={setOffset} />
+        <ActionRow title="Reset the area" hint="Puts the area and the grades back where they started." label="Reset" onClick={resetArea} />
+      </Advanced>
+    </>
+  );
+}
+
+function TextSetting({ value, placeholder, onCommit, label }: { value: string; placeholder: string; onCommit: (v: string) => void; label: string }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => draft.trim() !== value && onCommit(draft.trim());
+  return (
+    <input
+      className="input sg-mono"
+      value={draft}
+      placeholder={placeholder}
+      spellCheck={false}
+      aria-label={t(label)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === "Enter" && commit()}
+    />
+  );
+}
+
+function refreshStats() {
+  const id = toast(t("Refreshing live stats…"), "info", { id: "refresh", duration: 0 });
+  actions.refreshData().then(
+    () => {
+      const { web } = getState();
+      if (web.status === "error") toast(t("Couldn't refresh stats"), "bad", { id, detail: t(friendlyError(web.error)) });
+      else toast(t("Stats refreshed"), "good", { id, detail: web.patch ? tf("Patch {patch}", { patch: displayPatch(web.patch) ?? "" }) : undefined });
+    },
+    (e: unknown) => toast(t("Couldn't refresh stats"), "bad", { id, detail: e instanceof Error ? e.message : String(e) }),
+  );
+}
+
+function StatsRow() {
+  const web = useApp((st) => st.web);
+  const version = useApp((st) => st.data?.version);
+  const loading = web.status === "loading";
+  const time = web.fetchedAt && new Date(web.fetchedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const details = [
+    web.patch && tf("Patch {patch}", { patch: displayPatch(web.patch) ?? "" }),
+    web.dataDate && tf("data from {date}", { date: web.dataDate }),
+    time && tf("checked {time}", { time }),
+    version && web.patch && !version.startsWith(web.patch) && tf("the game is on {patch}, so stats will catch up soon", { patch: displayPatch(version) ?? "" }),
+  ].filter(Boolean);
+  const failed = web.status === "error";
+  return (
+    <Row
+      sub
+      title={failed ? "Couldn't refresh stats" : loading ? "Loading stats" : "Stats are loaded"}
+      hint={failed ? `${t(friendlyError(web.error))} ${t("Builds use saved data until they answer.")}` : details.join(" · ") || "Checked again every 3 hours."}
+    >
+      <button type="button" className="btn btn-sm" disabled={loading} onClick={refreshStats}>
+        {t(loading ? "Refreshing…" : failed ? "Try again" : "Refresh now")}
+      </button>
+    </Row>
+  );
+}
+
+function DatasetRows() {
+  const statsUrl = useApp((st) => st.settings.statsUrl);
+  const stats = useApp((st) => st.stats);
+  const status = useApp((st) => st.statsStatus);
+  const error = useApp((st) => st.statsError);
+  const hint =
+    status === "error"
+      ? (error ?? "")
+      : status === "ok" && stats
+        ? [tf("Patch {patch}", { patch: displayPatch(stats.patch) ?? "" }), `${gold(stats.totalGames)} ${t("games")}`, tf("generated {date}", { date: new Date(stats.generatedAt).toLocaleDateString() })].join(" · ")
+        : "Optional statistics built from Riot's official API.";
+  return (
+    <>
+      <Row title="Statistics file" hint={hint}>
+        <State tone={status === "ok" ? "good" : "off"}>{status === "ok" ? "Loaded" : status === "loading" ? "Loading…" : status === "error" ? "Not available" : "Not set"}</State>
+      </Row>
+      <Row title="Download address" hint="Clear it to stop using the file." stack>
+        <span className="sg-field">
+          <TextSetting label="Download address" value={statsUrl} placeholder="https://…/stats.json" onCommit={(v) => update({ statsUrl: v })} />
+          <button type="button" className="btn" disabled={statsUrl === DEFAULT_SETTINGS.statsUrl} onClick={() => update({ statsUrl: DEFAULT_SETTINGS.statsUrl })}>
+            {t("Use the default")}
+          </button>
+        </span>
+      </Row>
+    </>
+  );
+}
+
+function DataSection() {
+  const webStats = useApp((st) => st.settings.webStats);
+  const info = useAppInfo();
+  return (
+    <>
+      <SectionHead title="Data" sub="Where builds come from, what leaves this PC and what stays on it." />
+      {info?.settingsNotice && (
+        <div className="sg-alert" role="status">
+          <Icon name="warning" size={16} />
+          <span>{info.settingsNotice}</span>
         </div>
+      )}
+      <Group title="Live stats">
+        <ToggleRow
+          checked={webStats}
+          onChange={(v) => update({ webStats: v })}
+          title="Use live stats"
+          hint="Win rates, builds, runes and augments from op.gg and hexmayhem.com. Off: saved data and the builds that ship with the app."
+        />
+        {webStats && <StatsRow />}
+      </Group>
+      <Group title="What leaves this PC" note="No account, no ads, no tracking. Like any website, these can see your IP address.">
+        <Row
+          title="Player lookup on op.gg"
+          hint="In champ select and in game, the Riot ID and region of each player go to op.gg to find their public profile. Hidden names are skipped. Turn off live stats to stop it."
+        >
+          <State tone={webStats ? "good" : "off"}>{webStats ? "On" : "Off"}</State>
+        </Row>
+        <Row title="Champion pages" hint="op.gg and hexmayhem.com see which champions and roles you look up." />
+        <Row title="Game data and pictures" hint="Champions, items, runes and art come from Riot's Data Dragon, Arena augments from CommunityDragon." />
+      </Group>
+      <Group title="What stays on this PC">
+        <Row
+          title="Data folder"
+          hint={
+            info ? (
+              <>
+                {t(info.portable ? "Settings, match history and saved stats. Delete the folder to remove everything." : "Runespike couldn't write next to its own file, so your data is in your user profile.")}
+                <span className="sg-path">{info.dataDir}</span>
+              </>
+            ) : (
+              "Settings, match history and saved stats are kept in this browser."
+            )
+          }
+        >
+          {isTauri && (
+            <button type="button" className="btn btn-sm" onClick={() => void openDataDir().catch((e) => toast(`${t("Couldn't open the folder")}: ${e}`, "bad"))}>
+              {t("Open folder")}
+            </button>
+          )}
+        </Row>
+        <Row title="Backups" hint="Settings and match history keep a copy of the last good version. A damaged file is set aside, never overwritten." />
+        <Row title="League's own files" hint="Runespike reads League's settings file to check the window mode. It never changes League's files." />
+      </Group>
+      <Advanced label="Extra statistics">
+        <DatasetRows />
+      </Advanced>
+    </>
+  );
+}
+
+function TestingGroup() {
+  const recordGames = useApp((st) => st.settings.recordGames);
+  return (
+    <Group title="Testing">
+      <ToggleRow
+        checked={recordGames}
+        onChange={(v) => update({ recordGames: v })}
+        title="Record games for testing"
+        hint="Saves what League reports during a game (champions, items, scores, gold, events) in the data folder on this PC, with names removed. Keeps the last 5 games."
+      />
+      <Row title="Sample game" hint="Walk through champ select, a game and the summary without League.">
+        <DemoStages />
+      </Row>
+    </Group>
+  );
+}
+
+const PROJECT_URL = "https://github.com/exodux-dev/NexisOverlay";
+const RIOT_NOTICE =
+  "Runespike isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.";
+
+const CREDITS: Array<{ name: string; what: string; url: string }> = [
+  { name: "OP.GG", what: "Builds, tier lists and public player profiles.", url: "https://op.gg" },
+  { name: "HexMayhem", what: "ARAM: Mayhem champion and augment stats.", url: "https://hexmayhem.com" },
+  { name: "Riot Data Dragon", what: "Champion, item and rune data and art.", url: "https://developer.riotgames.com/docs/lol#data-dragon" },
+  { name: "CommunityDragon", what: "Arena augment data.", url: "https://communitydragon.org" },
+];
+
+const FAIR_PLAY = [
+  "In game it only reads Riot's official live game data and parts of your own screen. You can turn the screen part off.",
+  "It never reads game memory, never clicks or types for you and never buys items.",
+  "It shows nothing you couldn't see yourself. Enemy armor and magic resist are estimates.",
+];
+
+function LinkButton({ href, label, name }: { href: string; label: string; name: string }) {
+  const open = () =>
+    void openUrl(href).catch(() => navigator.clipboard?.writeText(href).then(() => toast(t("Link copied"), "info", { id: "link", detail: `${href} · ${t("paste it in your browser")}` })));
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={open} aria-label={`${t(label)}: ${name}`}>
+      {t(label)}
+      <Icon name="external" size={14} />
+    </button>
+  );
+}
+
+function AboutSection() {
+  const patch = displayPatch(useApp((st) => st.data?.version));
+  const info = useAppInfo();
+  const version = info?.version ?? BUILD.version;
+  return (
+    <>
+      <header className="about-head">
+        <LogoMark size={48} />
+        <div>
+          <h2 className="sg-head-title">Runespike</h2>
+          <p className="sg-head-sub">{[version ? tf("Version {version}", { version }) : t("Dev build"), patch && tf("Game data {patch}", { patch })].filter(Boolean).join(" · ")}</p>
+        </div>
+      </header>
+      <Group title="Where it comes from">
+        <Row title="Runespike on GitHub" hint="The source code, every version, and the place to report a problem.">
+          <LinkButton href={REPO_URL} label="View on GitHub" name="Runespike" />
+        </Row>
+        <ActionRow title="Introduction" hint="The three pages from the first start." label="Show again" onClick={() => update({ onboarded: false })} />
+        <Row title="Based on NexisOverlay" hint="An open-source project by the Nexis Overlay contributors, under the MIT license.">
+          <LinkButton href={PROJECT_URL} label="View on GitHub" name="NexisOverlay" />
+        </Row>
+        {CREDITS.map((c) => (
+          <Row key={c.name} title={c.name} hint={c.what}>
+            <LinkButton href={c.url} label="Open site" name={c.name} />
+          </Row>
+        ))}
+      </Group>
+      <Group title="Fair play">
+        <Block>
+          <ul className="sg-points">
+            {FAIR_PLAY.map((line) => (
+              <li key={line}>
+                <Icon name="check" size={16} />
+                {t(line)}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      </Group>
+      <Advanced label="License (MIT)">
+        <Block search="License (MIT)">
+          <pre className="about-license">{LICENSE_TEXT.trim()}</pre>
+        </Block>
+      </Advanced>
+      <p className="about-legal">{RIOT_NOTICE}</p>
+    </>
+  );
+}
+
+function OverlayLinks() {
+  return (
+    <Group>
+      {OVERLAYS.map((o) => (
+        <ActionRow key={o.id} title={o.title} hint={o.desc} label="Open Overlay" onClick={openOverlayPage} />
+      ))}
+    </Group>
+  );
+}
+
+const SECTIONS: Array<{ id: Exclude<SettingsSection, "overlay">; label: string; body: () => ReactNode; found?: () => ReactNode }> = [
+  { id: "general", label: "General", body: GeneralSection },
+  { id: "hotkeys", label: "Shortcuts", body: ShortcutsSection },
+  { id: "appearance", label: "Look", body: LookSection },
+  { id: "client", label: "League client", body: ClientSection },
+  { id: "detection", label: "Screen reading", body: ReadingSection },
+  { id: "data", label: "Data", body: DataSection },
+  { id: "diagnostics", label: "Diagnostics", body: () => <DiagnosticsSection testing={<TestingGroup />} />, found: TestingGroup },
+  { id: "about", label: "About", body: AboutSection },
+];
+type SectionId = (typeof SECTIONS)[number]["id"];
+const isSection = (v: unknown): v is SectionId => SECTIONS.some((s) => s.id === v);
+
+function filterRows(root: HTMLElement, needle: string): boolean {
+  let any = false;
+  for (const section of root.querySelectorAll<HTMLElement>(".sx-found")) {
+    let sectionHit = false;
+    for (const group of section.querySelectorAll<HTMLElement>(".sg-group")) {
+      const title = group.querySelector(".sg-group-title")?.textContent?.toLowerCase() ?? "";
+      let groupHit = false;
+      for (const row of group.querySelectorAll<HTMLElement>(".sg-box > *")) {
+        const extra = row.dataset.search ?? "";
+        const text = (extra && row.classList.contains("sg-block") ? extra : `${row.textContent} ${extra}`).toLowerCase();
+        const hit = title.includes(needle) || text.includes(needle);
+        row.hidden = !hit;
+        groupHit ||= hit;
+      }
+      group.hidden = !groupHit;
+      sectionHit ||= groupHit;
+    }
+    section.hidden = !sectionHit;
+    any ||= sectionHit;
+  }
+  return any;
+}
+
+function SearchResults({ query, onOpen, onClear }: { query: string; onOpen: (s: SettingsSection) => void; onClear: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [found, setFound] = useState(true);
+  useEffect(() => {
+    if (root.current) setFound(filterRows(root.current, query.toLowerCase()));
+  }, [query]);
+  const results: Array<{ id: SettingsSection; label: string; body: () => ReactNode }> = [
+    ...SECTIONS.map((s) => ({ ...s, body: s.found ?? s.body })),
+    { id: "overlay", label: "Overlay", body: OverlayLinks },
+  ];
+  return (
+    <SearchingCtx.Provider value={true}>
+      <div className="sx-results" ref={root}>
+        {results.map(({ id, label, body: Body }) => (
+          <div key={id} className="sx-found">
+            <button type="button" className="sx-found-link" onClick={() => onOpen(id)}>
+              {t(label)}
+              <Icon name="chevron" size={16} />
+            </button>
+            <Body />
+          </div>
+        ))}
+        {!found && (
+          <Empty
+            icon="search"
+            title={tf("Nothing matches “{query}”", { query })}
+            action={
+              <button type="button" className="btn" onClick={onClear}>
+                {t("Clear search")}
+              </button>
+            }
+          >
+            Try a shorter word, such as “gold” or “runes”.
+          </Empty>
+        )}
       </div>
-    </GoToSectionCtx.Provider>
+    </SearchingCtx.Provider>
+  );
+}
+
+function SectionList({ current, onPick }: { current: SectionId | null; onPick: (s: SectionId) => void }) {
+  const errors = useApp((st) => st.hotkeyErrors.length);
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
+    const next = (tabs.indexOf(document.activeElement as HTMLElement) + step + tabs.length) % tabs.length;
+    onPick(SECTIONS[next].id);
+    tabs[next].focus();
+  };
+  return (
+    <div className="sx-nav" role="tablist" aria-orientation="vertical" aria-label={t("Settings sections")} onKeyDown={move}>
+      {SECTIONS.map(({ id, label }, i) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={current === id}
+          tabIndex={current === id || (!current && i === 0) ? 0 : -1}
+          className="sx-nav-btn"
+          onClick={() => onPick(id)}
+          data-section={id}
+        >
+          {t(label)}
+          {id === "hotkeys" && errors > 0 && <Icon name="warning" size={16} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SettingsView() {
+  const [section, setSection] = useState<SectionId>(() => {
+    const wanted = [takePendingSection(), new URLSearchParams(window.location.search).get("settings"), getState().settingsSection];
+    return wanted.find(isSection) ?? "general";
+  });
+  const [query, setQuery] = useState("");
+  const view = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const needle = query.trim();
+  const pick = (s: SettingsSection) => {
+    if (s === "overlay") return openOverlayPage();
+    actions.setSettingsSection(s);
+    setSection(s);
+    setQuery("");
+    view.current?.closest(".content")?.scrollTo({ top: 0 });
+  };
+  useEffect(() => onSettingsSection(pick), []);
+  const clear = () => {
+    setQuery("");
+    search.current?.focus();
+  };
+  const Body = SECTIONS.find((s) => s.id === section)!.body;
+  return (
+    <div className="view view-settings" ref={view}>
+      <PageHeader title="Settings">
+        <label className="search sx-search">
+          <Icon name="search" size={16} />
+          <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search settings")} aria-label={t("Search settings")} spellCheck={false} />
+          {query && (
+            <button type="button" className="icon-btn icon-btn-sm" onClick={clear} aria-label={t("Clear search")}>
+              <Icon name="close" size={14} />
+            </button>
+          )}
+        </label>
+      </PageHeader>
+      <div className="sx">
+        <SectionList current={needle ? null : section} onPick={pick} />
+        {needle ? (
+          <SearchResults query={needle} onOpen={pick} onClear={clear} />
+        ) : (
+          <div className={`sx-page settings-${section}`} key={section} role="tabpanel">
+            <Body />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

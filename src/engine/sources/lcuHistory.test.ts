@@ -1,9 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { setLanguage } from "../../i18n";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { loadLanguage, setLanguage } from "../../i18n";
 import { te } from "../../i18nText";
 import type { Champion } from "../types";
 import { lcuPosition, lcuQueue, parseLcuHistory, withLcuHistory } from "./lcuHistory";
 import { scoutTags, type PlayerProfile, type RecentGame } from "./opggProfile";
+
+beforeAll(async () => {
+  await loadLanguage("es");
+  await loadLanguage("pt");
+});
 
 // SYNTHETIC fixture shaped like the League client's match history fetched by puuid (made-up
 // player, made-up numbers): one participant per game, the player itself.
@@ -192,11 +197,11 @@ describe("first blood tag", () => {
     setLanguage("pt");
     expect(te("First blood often")).toBe("Primeiro abate com frequência");
     expect(te("Took first blood in 4 of their last 8 ARAM games (about 1 in 10 is typical).")).toBe("Fez o primeiro abate em 4 das últimas 8 partidas de ARAM (o normal é cerca de 1 em 10).");
-    expect(te("Last game in their match history was 40 days ago — may be rusty.")).toBe("A última partida no histórico foi há 40 dias — pode estar enferrujado.");
+    expect(te("Last game in their match history was 40 days ago, so they may be rusty.")).toBe("A última partida no histórico foi há 40 dias, então pode estar enferrujado.");
   });
   it("inactivity from the client's history says where it comes from", () => {
     const old = fbGames(5, 0).map((g) => ({ ...g, playedAt: new Date(NOW - 40 * 86_400_000).toISOString() }));
     const p = withLcuHistory(undefined, "Player#X", old)!;
-    expect(scoutTags(p, undefined, "CLASSIC", { now: NOW }).find((t) => t.label === "Inactive")?.detail).toBe("Last game in their match history was 40 days ago — may be rusty.");
+    expect(scoutTags(p, undefined, "CLASSIC", { now: NOW }).find((t) => t.label === "Inactive")?.detail).toBe("Last game in their match history was 40 days ago, so they may be rusty.");
   });
 });

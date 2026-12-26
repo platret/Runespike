@@ -1,10 +1,5 @@
-// Settings → Diagnostics: live status of every moving part (League client, Live Client API, window
-// mode, hotkeys, HUD layer, augment OCR, stats sources, storage), the backend's event log and a
-// redacted "Copy diagnostics" report. Also the augment-detection test (a scan with a screenshot
-// preview) and the in-game preview toggle used by Settings → Detection & layout.
-
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { tf, t as tx } from "../i18n";
-import { useEffect, useMemo, useState } from "react";
 import { BUILD, REPO_URL, getState, useApp, type Settings } from "../app/store";
 import {
   getAppInfo,
@@ -13,7 +8,6 @@ import {
   isTauri,
   leagueWindowMode,
   on,
-  openDataDir,
   openUrl,
   setHudPreview,
   testAugmentScan,
@@ -25,9 +19,9 @@ import {
 import { ago, buildReport, capturePrivacyStatus, clientEventsStatus, layerText, providerStatus, scanLoopText, windowModeLevel, type Level, type StatusRow } from "../app/diagnostics";
 import { AUGMENTS } from "../engine/augments";
 import { matchAugments, type OcrMatch } from "../engine/ocrMatch";
-import { Card, Empty } from "../ui/controls";
-import { ToggleRow } from "./settingsUi";
-import { Icon } from "../ui/icons";
+import { Empty } from "../ui/controls";
+import { ActionRow, Group, Row, SectionHead, ToggleRow } from "./settingsUi";
+import { Icon, type IconName } from "../ui/icons";
 import { toast } from "../ui/Toasts";
 import { hudOf } from "./hudSettings";
 import "./diagnostics.css";
@@ -86,8 +80,24 @@ function playerNames(): string[] {
   return [...names].filter((n) => n.length >= 2);
 }
 
-function Dot({ level }: { level: Level }) {
-  return <span className={`diag-dot diag-${level}`} aria-label={level} />;
+const LEVEL_ICON: Record<Level, { icon: IconName; label: string }> = {
+  ok: { icon: "check", label: "Fine" },
+  warn: { icon: "warning", label: "Needs a look" },
+  bad: { icon: "close", label: "Not working" },
+  off: { icon: "info", label: "Not in use" },
+};
+
+function StatusLine({ id, level, label, children }: { id: string; level: Level; label: string; children: ReactNode }) {
+  const { icon, label: meaning } = LEVEL_ICON[level];
+  return (
+    <div className={`diag-row is-${level}`} data-diag={id}>
+      <span role="img" aria-label={tx(meaning)}>
+        <Icon name={icon} size={16} />
+      </span>
+      <span className="diag-label">{tx(label)}</span>
+      <span className="diag-value">{children}</span>
+    </div>
+  );
 }
 
 const WINDOW_LABEL: Record<string, string> = { borderless: "Borderless", windowed: "Windowed", fullscreen: "Fullscreen", unknown: "Unknown" };
@@ -99,7 +109,7 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
   const cards = useApp((s) => s.cards);
   const scan = useApp((s) => s.scan);
   const autoDetect = useApp((s) => s.settings.autoDetectAugments);
-  const desktopOnly = "desktop app only";
+  const desktopOnly = "Desktop app only";
   const rows: StatusRow[] = [];
   const now = Date.now();
 
@@ -114,7 +124,7 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
       label: "League client",
       level: diag.lcu.connected ? "ok" : "warn",
       value: parts.join(" · "),
-      hint: diag.lcu.connected ? undefined : "Start League. If it's running and still not found, set the League folder in General.",
+      hint: diag.lcu.connected ? undefined : "Start League. If it's running and still not found, set its folder in Settings > League client.",
     });
     rows.push(clientEventsStatus(diag.lcu, now));
   }
@@ -124,9 +134,9 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
   else {
     const l = diag.live;
     const last = `last data ${ago(l.lastOk, now)}`;
-    if (l.inGame) rows.push({ id: "live", label: "Live game API", level: live ? "ok" : "warn", value: `In game · ${last}`, hint: live ? undefined : "Data arrives but the app hasn't parsed a game yet." });
+    if (l.inGame) rows.push({ id: "live", label: "Live game API", level: live ? "ok" : "warn", value: `In game · ${last}`, hint: live ? undefined : "Data arrives, but no game was read from it yet." });
     else if (l.reachable)
-      rows.push({ id: "live", label: "Live game API", level: l.lastError ? "warn" : "ok", value: `Answering (loading screen / not spawned)${l.lastError ? ` · ${l.lastError}` : ""} · ${last}` });
+      rows.push({ id: "live", label: "Live game API", level: l.lastError ? "warn" : "ok", value: `Answering, waiting for the game to start${l.lastError ? ` · ${l.lastError}` : ""} · ${last}` });
     else rows.push({ id: "live", label: "Live game API", level: "off", value: `No game running · ${last}${l.lastError ? ` · ${l.lastError}` : ""}` });
   }
 
@@ -137,7 +147,7 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
     label: "Game window mode",
     level: windowModeLevel(m),
     value: m ? `${WINDOW_LABEL[m] ?? m}${mode?.source ? ` (from ${mode.source})` : ""}` : isTauri ? "Unknown (League not found)" : desktopOnly,
-    hint: m === "fullscreen" ? "Overlays can't draw over Fullscreen. In League: Settings → Video → Window Mode → Borderless." : undefined,
+    hint: m === "fullscreen" ? "The overlay can't show over it. In League, press Esc and set Video > Window Mode to Borderless." : undefined,
   });
 
   // Exclusive fullscreen, as seen live from the game window (the row above reads League's settings)
@@ -149,12 +159,12 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
       label: "Fullscreen check",
       level: fs?.exclusive ? "bad" : "ok",
       value: fs?.exclusive ? `League is in exclusive fullscreen${fs.signal ? ` (${fs.signal})` : ""}` : "Not detected",
-      hint: fs?.exclusive ? "Switch to Borderless: in game, Esc → Video → Window Mode → Borderless." : undefined,
+      hint: fs?.exclusive ? "In League, press Esc and set Video > Window Mode to Borderless." : undefined,
     });
   }
 
   // Hotkeys
-  if (!diag) rows.push({ id: "hotkeys", label: "Hotkeys", level: hotkeyErrors.length ? "warn" : "off", value: hotkeyErrors.length ? hotkeyErrors.join("; ") : desktopOnly });
+  if (!diag) rows.push({ id: "hotkeys", label: "Shortcuts", level: hotkeyErrors.length ? "warn" : "off", value: hotkeyErrors.length ? hotkeyErrors.join("; ") : desktopOnly });
   else {
     // A single key with no modifier (the ` toggle) is deliberately left unregistered and read by
     // the key poller only (works while League or Nexis is in front): not a failure.
@@ -165,30 +175,30 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
     const value = !diag.hotkeys.length
       ? "None set"
       : failed.length
-        ? `${diag.hotkeys.length - failed.length}/${diag.hotkeys.length} registered · ${failed.map((h) => `${h.combo} ${h.polled ? "(key poller only)" : "(not working)"}`).join(", ")}`
+        ? `${diag.hotkeys.length - failed.length} of ${diag.hotkeys.length} work · ${failed.map((h) => `${h.combo} ${h.polled ? "(only while League is in front)" : "(not working)"}`).join(", ")}`
         : pollOnly.length
-          ? `All ${diag.hotkeys.length} working · ${pollOnly.map((h) => h.combo).join(", ")} while League or Nexis is in front`
-          : `All ${diag.hotkeys.length} registered${diag.pollerFallback ? " + key poller (works while League is focused)" : ""}`;
+          ? `All ${diag.hotkeys.length} working · ${pollOnly.map((h) => h.combo).join(", ")} while League or Runespike is in front`
+          : `All ${diag.hotkeys.length} working`;
     rows.push({
       id: "hotkeys",
-      label: "Hotkeys",
+      label: "Shortcuts",
       level,
       value,
-      hint: failed.length ? "Another app owns that combo. It may still work in game via the poller; pick another combo in Hotkeys to be sure." : undefined,
+      hint: failed.length ? "Another app already uses those keys. They may still work in game. Pick others in Settings > Shortcuts to be sure." : undefined,
     });
   }
 
   // HUD layer
-  if (!diag) rows.push({ id: "hud", label: "In-game HUD layer", level: "off", value: desktopOnly });
+  if (!diag) rows.push({ id: "hud", label: "Overlay", level: "off", value: desktopOnly });
   else {
     const h = diag.hud;
     const stuck = !h.editing && !h.clickThrough;
     rows.push({
       id: "hud",
-      label: "In-game HUD layer",
+      label: "Overlay",
       level: stuck ? "bad" : h.editing || h.preview ? "warn" : "ok",
-      value: [h.visible ? "Visible" : h.suspended ? "Hidden (suspended)" : "Hidden", h.editing ? "edit mode (takes the mouse)" : "click-through", h.enabled ? "HUD on" : "HUD off", h.preview ? "calibration preview on" : "", layerText(diag)].filter(Boolean).join(" · "),
-      hint: h.visible ? undefined : "Shown automatically in game (or while editing / previewing).",
+      value: [h.visible ? "Visible" : "Hidden", h.editing ? "being moved, so it takes the mouse" : "clicks go to the game", h.enabled ? "turned on" : "turned off", h.preview ? "preview on" : "", layerText(diag)].filter(Boolean).join(" · "),
+      hint: h.visible ? undefined : "It shows by itself in game.",
     });
   }
 
@@ -197,11 +207,11 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
 
   // Augment auto-detect
   const matched = (cards.length ? cards : (scan.matches ?? [])).map((c) => c.augment.name);
-  if (!diag) rows.push({ id: "ocr", label: "Augment auto-detect", level: "off", value: desktopOnly });
+  if (!diag) rows.push({ id: "ocr", label: "Screen reading", level: "off", value: desktopOnly });
   else {
     const a = diag.augment;
     const sc = diag.scan;
-    const waiting = !a.autoDetect ? "off in settings" : !a.inGame ? "waiting for a game" : !a.modeHasAugments ? "paused: this mode has no augments" : !a.gameInFront ? "paused: League isn't in front" : "scanning every ~1.2 s";
+    const waiting = !a.autoDetect ? "turned off" : !a.inGame ? "waiting for a game" : !a.modeHasAugments ? "paused: this mode has no augments" : !a.gameInFront ? "paused: League isn't in front" : "reading";
     const last = sc.lastAt ? `last scan ${ago(sc.lastAt, now)} · ${sc.lines} lines · ${sc.millis} ms` : "no scan yet";
     const errNewer = sc.lastError && (sc.lastErrorAt ?? 0) >= (sc.lastAt ?? 0);
     const augmentLoop = scanLoopText(diag.scanLoops?.augment, now);
@@ -209,28 +219,28 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
     const paused = [diag.scanLoops?.augment, diag.scanLoops?.shop].some((l) => (l?.pausedUntil ?? 0) > now);
     rows.push({
       id: "ocr",
-      label: "Augment auto-detect",
+      label: "Screen reading",
       level: !a.ocrAvailable ? "bad" : errNewer ? "bad" : paused ? "warn" : !autoDetect ? "off" : "ok",
       value: `${waiting} · ${last}${matched.length ? ` · matched: ${matched.join(", ")}` : ""}${errNewer ? ` · error: ${sc.lastError}` : ""}${augmentLoop ? ` · augment scans ${augmentLoop}` : ""}${shopLoop ? ` · shop scans ${shopLoop}` : ""}`,
       hint: !a.ocrAvailable
-        ? "Screen OCR uses Windows' built-in engine (Windows only)."
+        ? "It needs Windows' own text recognition."
         : paused
           ? "Scans kept failing, so they pause and retry (5 s at first, up to every 2 min). One scan that works ends the pause."
           : errNewer
-            ? "Use Test augment detection below to see what the scan reads."
+            ? "Settings > Screen reading has a test that shows what it reads."
             : undefined,
     });
   }
 
   // Storage
-  if (info === null || !diag) rows.push({ id: "data", label: "Data folder", level: "off", value: "browser local storage (dev)" });
+  if (info === null || !diag) rows.push({ id: "data", label: "Data folder", level: "off", value: "Kept in this browser" });
   else if (info) {
     rows.push({
       id: "data",
       label: "Data folder",
       level: !diag.storage.writable ? "bad" : info.portable ? "ok" : "warn",
       value: `${info.dataDir} · ${diag.storage.writable ? "writable" : "NOT writable"} · ${info.portable ? "portable" : "fallback (user profile)"}`,
-      hint: !diag.storage.writable ? "Nexis can't save settings. Move the Nexis folder somewhere you can write to." : info.portable ? undefined : "The folder next to the exe isn't writable, so data went to your user profile.",
+      hint: !diag.storage.writable ? "Runespike can't save settings. Move its folder somewhere you can write to." : info.portable ? undefined : "The folder next to the app isn't writable, so your data is in your user profile.",
     });
   }
 
@@ -238,24 +248,25 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
     id: "version",
     label: "App version",
     level: "ok",
-    value: `${info?.version ? `v${info.version}` : "dev"} · build ${BUILD.sha.slice(0, 7)}${BUILD.date ? ` · ${BUILD.date.slice(0, 10)}` : ""}${diag ? ` · ${diag.platform}` : ""}`,
+    value: `${info?.version ?? (BUILD.version || "dev")} · build ${BUILD.sha.slice(0, 7)}${BUILD.date ? ` · ${BUILD.date.slice(0, 10)}` : ""}${diag ? ` · ${diag.platform}` : ""}`,
   });
   return rows;
 }
 
-export function DiagnosticsSection() {
+export function DiagnosticsSection({ testing }: { testing: ReactNode }) {
   const { diag, mode, info, refresh } = useDiagnostics();
   const rows = useRows(diag, mode, info);
   const providers = useMemo(() => providerStatus(diag?.fetch ?? {}), [diag]);
   const webStatus = useApp((s) => s.web.status);
   const webError = useApp((s) => s.web.error);
+  const problems = rows.filter((r) => r.level === "bad" || r.level === "warn").length;
 
   const copy = async () => {
     const s = getState();
     const extra = [
       `Mode setting: ${s.settings.mode} (last ${s.settings.lastMode}) · queue ${s.clientInfo?.queueId ?? "–"} · gameMode ${s.clientInfo?.gameMode ?? s.live?.gameMode ?? "–"}`,
       `Scan region: x ${s.settings.scanRegion.x} y ${s.settings.scanRegion.y} w ${s.settings.scanRegion.w} h ${s.settings.scanRegion.h} · badge shift ${JSON.stringify(hudOf(s.settings).layout.badges)}`,
-      `Hotkeys: ${diag?.hotkeys.map((h) => `${h.action}=${h.combo}${h.registered ? "" : ` [${h.error ?? "not registered"}${h.polled ? ", polled" : ""}]`}`).join(" | ") ?? "–"}`,
+      `Shortcuts: ${diag?.hotkeys.map((h) => `${h.action}=${h.combo}${h.registered ? "" : ` [${h.error ?? "not registered"}${h.polled ? ", polled" : ""}]`}`).join(" | ") ?? "–"}`,
       `Web stats: ${s.settings.webStats ? webStatus : "off"}${webError ? ` (${webError})` : ""} · game data ${s.data?.version ?? "–"}`,
       `Window: ${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio} · screen ${screen.width}x${screen.height}`,
       `Game window: ${diag ? layerText(diag) : "–"}`,
@@ -282,10 +293,11 @@ export function DiagnosticsSection() {
       return false;
     }
   };
-  /** Copies the (redacted) report and opens a pre-filled GitHub issue to paste it into. */
   const report = async () => {
     const copied = await copy();
     const body = [
+      "**App:** Runespike (based on NexisOverlay)",
+      "",
       "**What happened?**",
       "",
       "",
@@ -293,95 +305,81 @@ export function DiagnosticsSection() {
       "",
       "",
       "**Diagnostics**",
-      copied ? "<!-- Diagnostics are on your clipboard: paste them below (Ctrl+V). -->" : "<!-- Settings → Diagnostics → Copy diagnostics, then paste below. -->",
+      copied ? "<!-- Your report is on the clipboard: paste it below (Ctrl+V). -->" : "<!-- Settings > Diagnostics > Copy report, then paste it below. -->",
       "",
     ].join("\n");
     void openUrl(`${REPO_URL}/issues/new?title=${encodeURIComponent("Bug: ")}&body=${encodeURIComponent(body)}`);
   };
+  const summary = !diag ? "These checks run in the desktop app." : problems === 0 ? "Everything looks fine." : problems === 1 ? "One thing needs a look." : tf("{n} things need a look.", { n: problems });
 
   return (
     <>
-      <Card
+      <SectionHead title="Diagnostics" sub={summary} />
+      <Group
         title="Status"
-        icon="info"
-        className="span-2 diag-card"
         extra={
-          <div className="diag-actions">
-            <button type="button" className="btn btn-sm" onClick={copy}>
-              {tx("Copy diagnostics")}
-            </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => void report()} title={tx("Copies diagnostics and opens a GitHub issue to paste them into")}>
-              {tx("Report a problem")}
-            </button>
-            {isTauri && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openDataDir().catch((e) => toast(`${tx("Couldn't open the folder")}: ${e}`, "bad"))}>
-                <Icon name="folder" size={13} />
-                {tx("Open data folder")}
-              </button>
-            )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={refresh} aria-label={tx("Refresh")} title={tx("Refresh")}>
-              <Icon name="refresh" size={13} />
-            </button>
-          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={refresh}>
+            <Icon name="refresh" size={16} />
+            {tx("Check again")}
+          </button>
         }
       >
-        {!isTauri && !diag && <p className="dim small no-margin">{tx("Running in a browser: backend checks are only available in the desktop app.")}</p>}
-        <ul className="diag-rows">
-          {rows.map((r) => (
-            <li key={r.id} className="diag-row" data-diag={r.id}>
-              <Dot level={r.level} />
-              <span className="diag-label">{tx(r.label)}</span>
-              <span className="diag-value">
-                {tx(r.value)}
-                {r.hint && <span className="diag-hint">{tx(r.hint)}</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <Card title="Stats sources" icon="tiers" className="diag-card">
-        <ul className="diag-rows diag-rows-compact">
-          {providers.map((p) => (
-            <li key={p.id} className="diag-row">
-              <Dot level={p.level} />
-              <span className="diag-label">{p.label}</span>
-              <span className="diag-value">{p.value}</span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <LogCard diag={diag} />
+        {rows.map((r) => (
+          <StatusLine key={r.id} id={r.id} level={r.level} label={r.label}>
+            {tx(r.value)}
+            {r.hint && <span className="diag-hint">{tx(r.hint)}</span>}
+          </StatusLine>
+        ))}
+      </Group>
+      <Group title="Stats sites">
+        {providers.map((p) => (
+          <StatusLine key={p.id} id={p.id} level={p.level} label={p.label}>
+            {tx(p.value)}
+          </StatusLine>
+        ))}
+      </Group>
+      <Group title="Help with a problem">
+        <ActionRow title="Copy a report" hint="The checks above and the log, without player names or Riot IDs." label="Copy report" onClick={() => void copy()} />
+        <ActionRow
+          title="Report a problem"
+          hint="Copies the report and opens the issue page of the project Runespike is based on."
+          label="Open GitHub"
+          onClick={() => void report()}
+        />
+      </Group>
+      {testing}
+      <EventLog diag={diag} />
     </>
   );
 }
 
-function LogCard({ diag }: { diag: Diagnostics | null | undefined }) {
+function EventLog({ diag }: { diag: Diagnostics | null | undefined }) {
   const entries = [...(diag?.log ?? [])].reverse();
   return (
-    <Card title="Event log" icon="history" className="diag-card" extra={<span className="dim small">{diag ? `${diag.log.length} / 200` : ""}</span>}>
+    <Group title="Event log" note={diag?.logFile ? tf("Also saved to {file}", { file: diag.logFile }) : undefined}>
       {entries.length ? (
-        <ol className="diag-log mono">
+        <ol className="diag-log" tabIndex={0} aria-label={tx("Event log")}>
           {entries.map((e, i) => (
-            <li key={`${e.t}-${i}`} className={`diag-log-${e.level}`}>
+            <li key={`${e.t}-${i}`} className={`is-${e.level}`}>
               <time>{new Date(e.t).toLocaleTimeString()}</time>
-              <span className="diag-log-area">{e.area}</span>
+              <span>{e.area}</span>
               <span className="diag-log-msg">{e.msg}</span>
             </li>
           ))}
         </ol>
       ) : (
-        <Empty compact icon="history" title={diag ? "Nothing logged yet" : "Desktop app only"}>
-          {tx(diag ? "Connection changes, fetch errors and scans show up here as they happen." : "The event log is recorded by the desktop app, not the browser preview.")}
-        </Empty>
+        <div>
+          <Empty compact icon="history" title={diag ? "Nothing logged yet" : "Desktop app only"}>
+            {diag ? "Connections, failed downloads and scans show up here." : "The browser preview keeps no log."}
+          </Empty>
+        </div>
       )}
-      {diag?.logFile && <p className="dim small no-margin">{tf("Also saved to {file} (512 KB, rotated).", { file: diag.logFile })}</p>}
-    </Card>
+    </Group>
   );
 }
 
-// ------------------------------------------------------------------ augment calibration
-
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+const regionStyle = (r: { x: number; y: number; w: number; h: number }) => ({ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` });
 
 interface TestResult {
   payload: ScanDebugPayload;
@@ -392,10 +390,6 @@ interface TestResult {
   at: number;
 }
 
-/**
- * Settings → Detection: a one-off augment scan with the captured screen, the region it read and
- * what matched. The scan region itself is edited with the sliders under Advanced.
- */
 export function DetectionTest() {
   const region = useApp((s) => s.settings.scanRegion);
   const [busy, setBusy] = useState(false);
@@ -418,75 +412,58 @@ export function DetectionTest() {
   };
 
   const scan = result?.payload.scan;
-  const lineHit = (i: number) => result?.lineHits[i];
-  const shown = result?.region ?? region;
+  const hits = result?.lineHits ?? [];
+  const done = result?.payload.ok && scan ? `${tf("{n} lines in {ms} ms", { n: scan.lines.length, ms: scan.millis })} · ${new Date(result.at).toLocaleTimeString()}` : undefined;
 
   return (
-    <div className="diag-calib-view">
-      <div className="diag-calib-buttons">
+    <div className="diag-test">
+      <Row title="Test augment detection" hint={done ?? "Open an augment choice in game first. Takes one picture and keeps nothing."}>
         <button type="button" className="btn btn-sm" onClick={test} disabled={busy}>
-          <Icon name="scan" size={13} />
-          {tx(busy ? "Scanning…" : "Test augment detection")}
+          {tx(busy ? "Reading…" : "Run test")}
         </button>
-        <span className="dim small">
-          {result && result.payload.ok && scan
-            ? `${tf("{n} lines in {ms} ms", { n: scan.lines.length, ms: scan.millis })} · ${new Date(result.at).toLocaleTimeString()}`
-            : tx("Open an augment choice in game first. One capture, nothing is kept.")}
-        </span>
-      </div>
-      <div className="diag-shot" style={scan?.screen ? { aspectRatio: `${scan.screen[0]} / ${scan.screen[1]}` } : undefined}>
-        {scan?.preview ? <img src={scan.preview} alt={tx("Captured screen (downscaled)")} /> : <div className="diag-shot-empty">{tx(busy ? "Capturing…" : "No capture yet")}</div>}
-        <div className="diag-shot-region" style={{ left: pct(shown.x), top: pct(shown.y), width: pct(shown.w), height: pct(shown.h) }}>
-          {scan?.lines.map((l, i) => (
-            <span
-              key={i}
-              className={`diag-ocr-box ${lineHit(i) ? "hit" : ""}`}
-              title={lineHit(i) ? `${l.text} → ${lineHit(i)}` : l.text}
-              style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, width: `${l.w * 100}%`, height: `${l.h * 100}%` }}
-            />
-          ))}
-        </div>
-        {result && <div className="diag-shot-current" style={{ left: pct(region.x), top: pct(region.y), width: pct(region.w), height: pct(region.h) }} title={tx("Region after your changes")} />}
-      </div>
+      </Row>
       {result && !result.payload.ok && (
-        <div className="settings-notice" role="alert">
-          <Icon name="warning" size={15} />
-          <span>{result.payload.error}</span>
+        <div className="sg-alert" role="alert">
+          <Icon name="warning" size={16} />
+          <span>{tx(result.payload.error ?? "")}</span>
         </div>
       )}
-      {result?.payload.ok && (
-        <div className="diag-ocr">
-          <div className="diag-matched">
-            <span className="field-label">{tx("Matched augments")}</span>
-            {result.matches.length ? (
-              result.matches.map((m) => (
-                <span key={m.augment.name} className="pill pill-teal">
-                  {m.augment.name} · {Math.round(m.confidence * 100)}%
-                </span>
-              ))
-            ) : (
-              <span className="dim small">
-                {tx("None.")} {tx(scan?.lines.length ? "Text was read but no augment name matched; check the region covers the card titles." : "No text read; the region may be off the cards.")}
-              </span>
-            )}
-          </div>
-          {!!scan?.lines.length && (
-            <ol className="diag-lines mono">
+      {result && scan && (
+        <>
+          <div className="diag-shot" style={scan.screen && { aspectRatio: `${scan.screen[0]} / ${scan.screen[1]}` }}>
+            {scan.preview && <img src={scan.preview} alt={tx("Captured screen (downscaled)")} />}
+            <div className="diag-shot-region" style={regionStyle(result.region)}>
               {scan.lines.map((l, i) => (
-                <li key={i} className={lineHit(i) ? "hit" : ""}>
+                <span key={i} className={hits[i] ? "is-hit" : ""} title={hits[i] ? `${l.text} → ${hits[i]}` : l.text} style={regionStyle(l)} />
+              ))}
+            </div>
+            {region !== result.region && <div className="diag-shot-current" style={regionStyle(region)} title={tx("Region after your changes")} />}
+          </div>
+          <p className="diag-found">
+            {result.matches.length ? (
+              <>
+                <strong>{tx("Augments found:")}</strong> {result.matches.map((m) => `${m.augment.name} (${pct(m.confidence)})`).join(", ")}
+              </>
+            ) : (
+              tx(scan.lines.length ? "It read some text, but no augment name. Check that the area covers the card titles." : "It read no text. The area may be off the cards.")
+            )}
+          </p>
+          {scan.lines.length > 0 && (
+            <ol className="diag-lines">
+              {scan.lines.map((l, i) => (
+                <li key={i} className={hits[i] ? "is-hit" : ""}>
                   {l.text}
-                  {lineHit(i) && <span className="diag-line-hit"> → {lineHit(i)}</span>}
+                  {hits[i] && ` → ${hits[i]}`}
                 </li>
               ))}
             </ol>
           )}
-        </div>
+        </>
       )}
     </div>
   );
 }
 
-/** Draws the scan region and sample badges on the in-game layer; always off again when Settings closes. */
 export function GamePreviewToggle() {
   const [preview, setPreview] = useState(false);
   useEffect(() => {
@@ -507,9 +484,8 @@ export function GamePreviewToggle() {
         setPreview(v);
         void setHudPreview(v);
       }}
-      title="Preview on the game screen"
-      hint="Shows the scan region and sample badges in game"
-      tip="Draws the region and sample badges on the in-game layer (click-through, turns off after 3 min)"
+      title="Show the area in game"
+      hint="Draws the area and sample grades over the game. Turns off after 3 minutes."
     />
   );
 }

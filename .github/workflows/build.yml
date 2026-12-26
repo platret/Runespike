@@ -2,150 +2,46 @@ name: Build
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
-  workflow_dispatch:
-    inputs:
-      replace_release:
-        description: "Rebuild from main and replace the release for the current package.json version (moves its tag)"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npx vite build
-
   windows:
-    needs: check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check that the tag matches the version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: src-tauri }
       - run: npm ci
-      - run: npx tauri build --no-bundle
-      - name: Check the exe's icon, version info and manifest
-        shell: pwsh
-        run: |
-          $exe = (Resolve-Path "src-tauri/target/release/nexis-overlay.exe").Path
-          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          $info = (Get-Item $exe).VersionInfo
-          if (-not $info.ProductVersion.StartsWith($version)) { throw "Version info '$($info.ProductVersion)' doesn't match $version" }
-          Add-Type -Namespace Win32 -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);'
-          $icons = [Win32.Shell]::ExtractIconEx($exe, -1, $null, $null, 0)
-          if ($icons -lt 1) { throw "The exe has no icon" }
-          $text = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($exe))
-          if (-not $text.Contains("Microsoft.Windows.Common-Controls")) { throw "The exe has no Common Controls manifest" }
-          "Version $($info.ProductVersion), $icons icon(s), manifest embedded"
-      - name: Package portable build
-        shell: pwsh
-        run: |
-          $dir = "NexisOverlay-portable"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          Copy-Item "src-tauri/target/release/nexis-overlay.exe" "$dir/Nexis Overlay.exe"
-          @"
-          Nexis Overlay - portable build
-
-          Run "Nexis Overlay.exe". Everything (settings, match history, caches) is saved in the
-          "data" folder created next to it - nothing is written to AppData.
-          To uninstall, close Nexis from the tray and delete this folder.
-
-          Requires the Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11).
-          Set League to Borderless (Settings > Video > Window Mode). Open the overlay with the ` key (under Esc).
-          "@ | Set-Content -Path "$dir/README.txt" -Encoding utf8
-          Compress-Archive -Path "$dir/*" -DestinationPath "NexisOverlay-portable.zip" -Force
-      - name: Upload portable build
-        uses: actions/upload-artifact@v4
-        with:
-          name: NexisOverlay-portable
-          path: NexisOverlay-portable/
-          if-no-files-found: error
-      # Releases publish themselves: bump the version in package.json and add
-      # docs/releases/v<version>.md. The first push to main with that version (and no release
-      # yet) creates the tag and the release, with those notes and this build's zip.
-      # Pushing a v* tag by hand still works too.
-      - name: Release check
-        id: rel
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $tag = "v$v"
-          if ("${{ github.ref }}".StartsWith("refs/tags/v") -and "${{ github.ref_name }}" -ne $tag) {
-            # The in-app updater compares the release tag with the app's own version: a mismatch
-            # would offer the same build forever.
-            Write-Error "Tag ${{ github.ref_name }} doesn't match package.json version $v (expected $tag)."
-            exit 1
-          }
-          $notes = Test-Path "docs/releases/$tag.md"
-          gh release view $tag --repo "${{ github.repository }}" *> $null
-          $exists = ($LASTEXITCODE -eq 0)
-          $isTag = "${{ github.ref }}".StartsWith("refs/tags/v")
-          $isMain = "${{ github.ref }}" -eq "refs/heads/main" -and "${{ github.event_name }}" -eq "push"
-          $replace = "${{ inputs.replace_release }}" -eq "true" -and "${{ github.ref }}" -eq "refs/heads/main"
-          $publish = $notes -and ($isTag -or ($isMain -and -not $exists) -or $replace)
-          "tag=$tag" >> $env:GITHUB_OUTPUT
-          "publish=$($publish.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          "replace=$(($replace -and $exists).ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "version $tag | notes: $notes | release exists: $exists | publish: $publish"
-          exit 0
-      # "Replace release" (manual run): point the existing tag at this build's commit, then the
-      # publish step below updates that release's notes and files in place.
-      - name: Move release tag (replace)
-        if: steps.rel.outputs.replace == 'true'
+      - run: npm test
+      - run: npm run app:build
+      - run: cargo test --release --lib
+        working-directory: src-tauri
+      - name: Pack
         shell: bash
         run: |
-          git tag -f "${{ steps.rel.outputs.tag }}" "$GITHUB_SHA"
-          git push -f origin "refs/tags/${{ steps.rel.outputs.tag }}"
-          # Only the zip is published (the in-app updater reads the exe out of it).
-          gh release delete-asset "${{ steps.rel.outputs.tag }}" NexisOverlay.exe --yes --repo "${{ github.repository }}" || true
-        env:
-          GH_TOKEN: ${{ github.token }}
-      # The notes plus a "Verify the download" section: SHA-256 of the zip and the exe, with
-      # VirusTotal links (scripts/release-verify.py; release-notes.yml keeps it on notes edits).
-      - name: Release notes with checksums
-        if: steps.rel.outputs.publish == 'true'
-        shell: pwsh
-        run: |
-          $notes = Get-Content "docs/releases/${{ steps.rel.outputs.tag }}.md" -Raw -Encoding utf8
-          $verify = (python scripts/release-verify.py NexisOverlay-portable.zip) -join "`n"
-          Set-Content -Path release-body.md -Value ($notes.TrimEnd() + "`n" + $verify) -Encoding utf8
-      - name: Publish release
-        if: steps.rel.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
+          mkdir -p out/Runespike
+          cp src-tauri/target/release/Runespike.exe LICENSE out/Runespike/
+          cp src-tauri/target/release/Runespike.exe out/
+          cd out && 7z a Runespike.zip Runespike
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ steps.rel.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: Nexis Overlay ${{ steps.rel.outputs.tag }}
-          body_path: release-body.md
-          overwrite_files: true
-          files: NexisOverlay-portable.zip
-      # Optional: with a VirusTotal API key saved as the VT_API_KEY repository secret, the zip and
-      # the exe are sent for scanning, so the VirusTotal links in the notes show results right away.
-      - name: Send the release to VirusTotal
-        if: steps.rel.outputs.publish == 'true'
+          name: Runespike
+          path: out/Runespike/
+      - name: Release
+        if: github.ref_type == 'tag'
         shell: bash
         env:
-          VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: |
-          if [ -z "$VT_API_KEY" ]; then echo "No VT_API_KEY secret: skipped"; exit 0; fi
-          for f in "NexisOverlay-portable.zip" "NexisOverlay-portable/Nexis Overlay.exe"; do
-            curl -sS --fail -H "x-apikey: $VT_API_KEY" -F "file=@$f" https://www.virustotal.com/api/v3/files > /dev/null \
-              && echo "sent $f" || echo "::warning::VirusTotal upload failed for $f"
-          done
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/Runespike.zip out/Runespike.exe --verify-tag --title "Runespike ${GITHUB_REF_NAME#v}" --generate-notes

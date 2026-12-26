@@ -38,6 +38,7 @@ export function LoadingTags() {
           >
             {p.tags.map((t) => (
               <span key={t.label} className={`nl-lt-tag nl-lt-${t.tone}`}>
+                <i />
                 {te(t.label)}
               </span>
             ))}

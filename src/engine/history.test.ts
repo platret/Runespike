@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HISTORY_TIMELINES, currentStreak, itemStats, parseHistoryImport, rollingWinRate, trimHistory, withValidTimeline } from "./history";
+import { HISTORY_TIMELINES, itemStats, parseHistoryImport, trimHistory } from "./history";
 import type { MatchRecord } from "./types";
 
 const rec = (result: "Win" | "Lose", extra: Partial<MatchRecord> = {}): MatchRecord => ({
@@ -19,17 +19,6 @@ const rec = (result: "Win" | "Lose", extra: Partial<MatchRecord> = {}): MatchRec
 });
 
 describe("history helpers", () => {
-  it("counts the current streak from the newest game", () => {
-    expect(currentStreak([])).toBeUndefined();
-    expect(currentStreak([rec("Lose"), rec("Win"), rec("Win")])).toEqual({ result: "Win", count: 2 });
-    expect(currentStreak([rec("Win"), rec("Lose")])).toEqual({ result: "Lose", count: 1 });
-  });
-
-  it("computes a trailing rolling win rate", () => {
-    const r = rollingWinRate([rec("Win"), rec("Lose"), rec("Win"), rec("Win")], 2);
-    expect(r).toEqual([1, 0.5, 0.5, 1]);
-  });
-
   it("counts each item once per game", () => {
     const s = itemStats([rec("Win", { items: [1, 1, 2] }), rec("Lose", { items: [1] }), rec("Win", { champion: "Lux", items: [1] })], "Ahri");
     expect(s["1"]).toEqual({ games: 2, wins: 1 });
@@ -63,7 +52,8 @@ describe("stored history", () => {
 
   it("drops a malformed stored timeline instead of crashing the views", () => {
     const bad = { ...rec("Win"), timeline: { samples: null } } as unknown as MatchRecord;
-    expect("timeline" in withValidTimeline(bad)).toBe(false);
-    expect(withValidTimeline(rec("Win", { timeline })).timeline).toEqual(timeline);
+    const [first, second] = parseHistoryImport([bad, rec("Win", { timeline })]).records;
+    expect("timeline" in first!).toBe(false);
+    expect(second!.timeline).toEqual(timeline);
   });
 });

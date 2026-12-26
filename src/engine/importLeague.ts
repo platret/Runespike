@@ -68,7 +68,7 @@ export function buildRunePage(champion: Champion, stats: ChampionStats | undefin
   // Some sources append the shards to `perks`.
   const shards = page.shards ?? (perks.length >= 9 ? perks.slice(6, 9) : undefined);
   return {
-    name: `Nexis: ${champion.name}`,
+    name: `Runespike: ${champion.name}`,
     primary: page.primary,
     sub: page.sub,
     perks: [...perks.slice(0, 6), ...normalizeShards(shards, family ?? FAMILY[champion.archetype] ?? "ap")],
@@ -102,5 +102,5 @@ export function buildItemSetBlocks(plan: BuildPlan, opts: { enemiesKnown?: boole
 }
 
 export function itemSetTitle(champion: Champion, modeLabel?: string): string {
-  return `Nexis: ${champion.name}${modeLabel ? ` (${modeLabel})` : ""}`;
+  return `Runespike: ${champion.name}${modeLabel ? ` (${modeLabel})` : ""}`;
 }

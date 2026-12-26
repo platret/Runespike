@@ -196,7 +196,7 @@ pub fn describe_error(status: u16, body: &str, method: &str, path: &str) -> Stri
         .and_then(|v| v.get("message").and_then(Value::as_str).map(str::to_string))
         .filter(|m| !m.trim().is_empty());
     let what = match status {
-        401 | 403 => "The League client refused the request (not authorised). Restart Nexis after the client has fully started.".to_string(),
+        401 | 403 => "The League client refused the request (not authorised). Restart Runespike after the client has fully started.".to_string(),
         404 => "The League client doesn't offer this right now (are you logged in?).".to_string(),
         _ => format!("The League client returned an error ({status}) for {method} {path}."),
     };

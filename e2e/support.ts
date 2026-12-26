@@ -56,7 +56,9 @@ function resolve(url: URL): Reply {
       // ARAM: Mayhem rune pages (real, trimmed Yasuo page) fill HexMayhem's missing runes.
       if (/^\/lol\/modes\/aram-mayhem\/[a-z0-9]+\/runes$/.test(p)) return html("opgg-mayhem-yasuo-runes.html");
       const sr = /^\/lol\/champions\/[a-z0-9]+\/(build|items|runes)(\/[a-z]+)?$/.exec(p);
+      if (sr && url.searchParams.has("target_champion")) return html("opgg-sr-missfortune-vs-draven.html");
       if (sr) return html(`opgg-sr-ahri-${sr[1]}.html`);
+      if (/^\/lol\/champions\/[a-z0-9]+\/counters\/[a-z]+$/.test(p)) return html("opgg-sr-caitlyn-counters.html");
       if (/^\/lol\/modes\/arena\/[a-z0-9]+\/synergies$/.test(p)) return html("opgg-arena-jinx-synergies.html");
       if (/^\/lol\/champions\/[a-z0-9]+\/synergies$/.test(p)) return html("opgg-sr-jinx-synergies.html");
       const arena = /^\/lol\/modes\/arena\/[a-z0-9]+\/(augments|build|items)$/.exec(p);
@@ -67,7 +69,7 @@ function resolve(url: URL): Reply {
       if (p === "/latest/cdragon/arena/en_us.json") return json("cdragon-arena.json");
       return null;
     default:
-      return null; // github (stats dataset / update check) and anything else: 404
+      return null; // github (stats dataset) and anything else: 404
   }
 }
 
@@ -95,7 +97,7 @@ function installDiagnosticsMock() {
   const now = Date.now();
   (window as unknown as { __NEXIS_DIAG__: () => unknown }).__NEXIS_DIAG__ = () => ({
     log: [
-      { t: now - 60_000, level: "info", area: "app", msg: "Nexis started (e2e)" },
+      { t: now - 60_000, level: "info", area: "app", msg: "Runespike started (e2e)" },
       { t: now - 30_000, level: "warn", area: "fetch", msg: "op.gg: HTTP 403 (using cached copy)" },
     ],
     live: { lastOk: now - 1500, lastInGame: now - 1500, reachable: true, inGame: false, lastError: null },
@@ -155,9 +157,7 @@ export const test = base.extend<Fixtures>({
           if (!sessionStorage.getItem("nexis-e2e")) {
             sessionStorage.setItem("nexis-e2e", "1");
             localStorage.clear();
-            localStorage.setItem("nexis:onboarding.json", JSON.stringify({ done: true, version: 1 }));
-            if (!(s as { __whatsNew?: boolean } | null)?.__whatsNew) localStorage.setItem("nexis:whatsnew.json", JSON.stringify({ seen: "9999" }));
-            if (s) localStorage.setItem("nexis:settings.json", JSON.stringify(s));
+            localStorage.setItem("nexis:settings.json", JSON.stringify({ onboarded: true, ...s }));
           }
           new Function(`(${diag})()`)();
         },
@@ -166,7 +166,7 @@ export const test = base.extend<Fixtures>({
       // E2E_SLOW=6: run every test on a throttled CPU to shake out timing races.
       if (process.env.E2E_SLOW) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
       await page.goto(path);
-      if (waitReady) await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+      if (waitReady) await ready(page);
       return page;
     });
     if (unexpected.length) await testInfo.attach("unmatched-external-requests", { body: [...new Set(unexpected)].join("\n") });
@@ -175,16 +175,49 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
-/** Settings flags of an install that already ran the one-time migrations (store.ts normalizeSettings),
- *  so test settings like a HUD look are kept as given. */
-export const MIGRATED = { hudV2: true, hudV3: true, hudV4: true, hudV5: true, hudV6: true, hotkeysV2: true, themeV2: true, hotkeysMigrated: true } as const;
-
-/** The Live game page with the players section first (the default is your build first). */
-export const PLAYERS_FIRST = { liveV2: true, liveOrder: "players" } as const;
+export const PLAYERS_FIRST = { liveOrder: "players" } as const;
 
 // ------------------------------------------------------------------ app drivers
 
 type NexisWindow = Window & { __nexis: { actions: Record<string, (...a: unknown[]) => unknown>; getState: () => Record<string, unknown> } };
+
+export const ready = (page: Page) => page.waitForFunction(() => (window as Partial<NexisWindow>).__nexis?.getState().status === "ready");
+
+export async function openHud(context: BrowserContext): Promise<Page> {
+  const hud = await context.newPage();
+  await hud.goto("/?view=hud");
+  await ready(hud);
+  return hud;
+}
+
+export const nav = (page: Page, name: "Play" | "Champions" | "Matches" | "Overlay" | "Settings") => page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name });
+
+export const expectPage = (page: Page, name: Parameters<typeof nav>[1]) => expect(nav(page, name)).toHaveAttribute("aria-current", "page");
+
+async function choose(page: Page, label: string, name: string) {
+  const trigger = page.getByRole("button", { name: new RegExp(`^${label}:`) });
+  await trigger.click();
+  await page.getByRole("listbox", { name: label }).getByRole("option").filter({ has: page.getByText(name, { exact: true }) }).click();
+  return trigger;
+}
+
+export const pickOption = async (page: Page, label: string, name: string) => expect(await choose(page, label, name)).toContainText(name);
+
+export async function openSettings(page: Page, section: string) {
+  await nav(page, "Settings").click();
+  await page.getByRole("tab", { name: section }).click();
+}
+
+export async function sampleStage(page: Page, name: string) {
+  await openSettings(page, "Diagnostics");
+  await choose(page, "Stage", name);
+}
+
+export async function runCommand(page: Page, query: string) {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("textbox", { name: "Search commands" }).fill(query);
+  await page.keyboard.press("Enter");
+}
 
 /** Fire a backend event (`nexis:<name>`), as the Tauri bridge's browser fallback listens for. */
 export const emit = (page: Page, name: string, detail: unknown) =>
@@ -200,6 +233,18 @@ export const storeValue = <T>(page: Page, fn: string) => page.evaluate((f) => ne
 /** Live Client API snapshot (`/liveclientdata/allgamedata`) — Mayhem game, 12:22 in, you are Ahri. */
 export const liveGame = () => fixtureJson<Record<string, unknown> & { gameData: { gameMode: string; gameTime: number } }>("live-game.json");
 
+const LANE: Record<string, string> = {
+  Ahri: "MIDDLE", Jinx: "BOTTOM", Leona: "UTILITY", Lux: "JUNGLE", Darius: "TOP",
+  Soraka: "UTILITY", Aatrox: "TOP", Vladimir: "JUNGLE", Zed: "MIDDLE", Malphite: "BOTTOM",
+};
+
+export function riftGame() {
+  const game = liveGame() as ReturnType<typeof liveGame> & { activePlayer: { currentGold: number }; allPlayers: Array<{ championName: string; position?: string }> };
+  game.gameData.gameMode = "CLASSIC";
+  for (const p of game.allPlayers) p.position = LANE[p.championName];
+  return game;
+}
+
 /** Champ select session as the LCU reports it: you on Ahri, a bench to swap with. */
 export const champSelect = {
   localPlayerCellId: 0,
@@ -213,3 +258,61 @@ export const champSelect = {
   benchChampions: [{ championId: 238 }, { championId: 16 }, { championId: 86 }],
   benchEnabled: true,
 };
+
+export const CLIENT_CHAMPIONS = [67, 21, 67, 81, 21, 67, 222, 21, 67, 21, 81, 67, 21, 67, 81, 21, 67, 895, 21, 67, 81, 21, 67, 21, 895, 67];
+const LOST = new Set([1, 4, 5, 8, 11, 12, 14, 18, 20, 23]);
+
+function clientGames() {
+  const now = Date.now();
+  return CLIENT_CHAMPIONS.map((championId, i) => ({
+    gameId: 9000 - i,
+    gameCreation: now - (i * 5 + 1) * 3_600_000,
+    gameDuration: 1500 + ((i * 137) % 900),
+    gameMode: "CLASSIC",
+    gameVersion: "16.24.1",
+    queueId: i % 4 === 3 ? 440 : 420,
+    participants: [
+      {
+        participantId: 1,
+        championId,
+        stats: {
+          win: !LOST.has(i),
+          kills: LOST.has(i) ? 4 : 9,
+          deaths: LOST.has(i) ? 8 : 3,
+          assists: 6 + (i % 5),
+          totalMinionsKilled: 170 + ((i * 13) % 60) + (i < 10 ? 30 : 0),
+          neutralMinionsKilled: 8,
+          item0: 3031,
+          item1: 6672,
+          item2: 3006,
+          item3: 3094,
+          item4: i % 2 ? 3036 : 3072,
+        },
+      },
+    ],
+    participantIdentities: [{ participantId: 1, player: {} }],
+  }));
+}
+
+export async function signIn(context: BrowserContext) {
+  await context.addInitScript((games) => {
+    const queue = (queueType: string, tier: string, division: string, leaguePoints: number, wins: number, losses: number) => ({ queueType, tier, division, leaguePoints, wins, losses });
+    const mock = {
+      name: "Test Player",
+      wait: 0,
+    };
+    (window as unknown as { __NEXIS_LCU__: unknown }).__NEXIS_LCU__ = {
+      mock,
+      status: () => ({ connected: true }),
+      me: () => ({
+        summoner: { gameName: mock.name, tagLine: "EUW1", summonerLevel: 214, profileIconId: 29 },
+        ranked: { queues: [queue("RANKED_SOLO_5x5", "GOLD", "II", 45, 64, 58), queue("RANKED_FLEX_SR", "", "NA", 0, 0, 0)] },
+      }),
+      matchHistory: async ({ beg, end }: { beg: number; end: number }) => {
+        await new Promise((r) => setTimeout(r, mock.wait));
+        const own = mock.name === "Test Player" ? games : games.slice(0, 3).map((g) => ({ ...g, gameId: g.gameId + 5000, gameCreation: g.gameCreation - 600_000 }));
+        return { games: { games: own.slice(beg, end + 1) } };
+      },
+    };
+  }, clientGames());
+}

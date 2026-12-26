@@ -7,35 +7,43 @@ import { patchOf } from "../engine/profile";
 import { findChampion, findItem } from "../engine/staticData";
 import type { PlayerProfile, RecentGame } from "../engine/sources/opggProfile";
 import type { StatCard } from "../engine/statPicks";
-import type { GameTimeline } from "../engine/timeline";
+import type { GameTimeline, TimelineSample } from "../engine/timeline";
 import type { GameSnapshot, MatchPlayer, MatchRecord, PlayerItem, PlayerState, StaticData } from "../engine/types";
-import type { ChampSelectRaw, DemoKit, DemoPick, DemoStage } from "./store";
+import { demoMode, type ChampSelectRaw, type DemoKit, type DemoPick, type DemoStage } from "./store";
 
 interface DemoPlayer {
   champ: string;
-  /** Riot ID game name (the tag is always DEMO). */
   name: string;
+  position: string;
   level: number;
   items: string[];
   kda: [number, number, number];
 }
 
 const TAG = "DEMO";
-const ME: DemoPlayer = { champ: "Ahri", name: "You", level: 11, items: ["Luden's Echo", "Sorcerer's Shoes", "Fiendish Codex"], kda: [4, 2, 9] };
+const ME: DemoPlayer = { champ: "Vayne", name: "You", position: "BOTTOM", level: 12, items: ["Blade of The Ruined King", "Guinsoo's Rageblade", "Berserker's Greaves"], kda: [5, 2, 4] };
 
 const ALLIES: DemoPlayer[] = [
-  { champ: "Jinx", name: "Powder", level: 11, items: ["Infinity Edge", "Berserker's Greaves"], kda: [6, 3, 5] },
-  { champ: "Leona", name: "Dawnbringer", level: 10, items: ["Locket of the Iron Solari", "Plated Steelcaps"], kda: [1, 4, 14] },
-  { champ: "Darius", name: "Noxus Hand", level: 12, items: ["Stridebreaker", "Plated Steelcaps"], kda: [5, 4, 6] },
-  { champ: "Lux", name: "LadyOfLight", level: 10, items: ["Luden's Echo", "Sorcerer's Shoes"], kda: [3, 3, 11] },
+  { champ: "Ornn", name: "Forge Friend", position: "TOP", level: 13, items: ["Sunfire Aegis", "Plated Steelcaps"], kda: [1, 4, 8] },
+  { champ: "LeeSin", name: "Blind Ambition", position: "JUNGLE", level: 12, items: ["Black Cleaver", "Boots of Swiftness"], kda: [4, 3, 7] },
+  { champ: "Ahri", name: "Nine Tales", position: "MIDDLE", level: 13, items: ["Luden's Echo", "Sorcerer's Shoes"], kda: [4, 4, 5] },
+  { champ: "Lulu", name: "Pix Please", position: "UTILITY", level: 10, items: ["Moonstone Renewer", "Ionian Boots of Lucidity"], kda: [1, 3, 12] },
 ];
 
 const ENEMIES: DemoPlayer[] = [
-  { champ: "Soraka", name: "Starchild", level: 10, items: ["Moonstone Renewer", "Ionian Boots of Lucidity"], kda: [0, 3, 12] },
-  { champ: "Aatrox", name: "Darkin Blade", level: 12, items: ["Sundered Sky", "Plated Steelcaps"], kda: [5, 4, 4] },
-  { champ: "Vladimir", name: "Crimson Reaper", level: 11, items: ["Riftmaker", "Sorcerer's Shoes"], kda: [4, 3, 5] },
-  { champ: "Zed", name: "Shadow Master", level: 11, items: ["Youmuu's Ghostblade", "Edge of Night"], kda: [6, 5, 2] },
-  { champ: "Malphite", name: "Rock Solid", level: 11, items: ["Sunfire Aegis", "Thornmail"], kda: [1, 4, 8] },
+  { champ: "Mordekaiser", name: "Death Metal", position: "TOP", level: 13, items: ["Rylai's Crystal Scepter", "Plated Steelcaps"], kda: [3, 3, 2] },
+  { champ: "Vi", name: "Piltover Punch", position: "JUNGLE", level: 12, items: ["Sundered Sky", "Mercury's Treads"], kda: [2, 3, 6] },
+  { champ: "Syndra", name: "Dark Sovereign", position: "MIDDLE", level: 14, items: ["Luden's Echo", "Shadowflame", "Sorcerer's Shoes"], kda: [7, 1, 3] },
+  { champ: "Jinx", name: "Powder", position: "BOTTOM", level: 11, items: ["Yun Tal Wildarrows", "Berserker's Greaves"], kda: [3, 4, 3] },
+  { champ: "Nautilus", name: "Deep Dive", position: "UTILITY", level: 10, items: ["Locket of the Iron Solari", "Plated Steelcaps"], kda: [0, 4, 9] },
+];
+
+const DEMO_EVENTS: NonNullable<GameSnapshot["events"]> = [
+  { kind: "dragon", time: 402, team: "ORDER" },
+  { kind: "grubs", time: 541, team: "CHAOS" },
+  { kind: "dragon", time: 744, team: "CHAOS" },
+  { kind: "herald", time: 963, team: "ORDER" },
+  { kind: "dragon", time: 1068, team: "ORDER" },
 ];
 
 const riotId = (p: DemoPlayer) => `${p.name}#${TAG}`;
@@ -54,6 +62,7 @@ function player(data: StaticData, p: DemoPlayer, team: "ORDER" | "CHAOS", isMe: 
     champion,
     riotId: riotId(p),
     team,
+    position: p.position,
     level: loading ? 1 : p.level,
     items: loading ? [] : items(data, p.items),
     kills: loading ? 0 : p.kda[0],
@@ -63,21 +72,20 @@ function player(data: StaticData, p: DemoPlayer, team: "ORDER" | "CHAOS", isMe: 
   };
 }
 
-/** The sample game for a stage: the loading screen (everyone level 1, no items), dead, or mid-game. */
 export function demoGame(data: StaticData, stage: DemoStage = "game"): GameSnapshot {
   const loading = stage === "loading";
   const me = player(data, ME, "ORDER", true, loading);
   const dead = stage === "dead";
   return {
     source: "demo",
-    gameMode: "KIWI",
-    gameTime: loading ? 0 : 742,
-    gold: loading ? 1400 : dead ? 2350 : 1850,
-    me: dead ? { ...me, dead: true, slot: 0 } : { ...me, slot: 0 },
-    allies: ALLIES.map((p, i) => ({ ...player(data, p, "ORDER", false, loading), slot: i + 1 })),
+    ...(demoMode(stage) === "mayhem" ? { gameMode: "KIWI" } : { gameMode: "CLASSIC", mapNumber: 11 }),
+    gameTime: loading ? 0 : DEMO_CLOCK,
+    gold: loading ? 500 : dead ? 2350 : 1450,
+    me: dead ? { ...me, dead: true, slot: 3 } : { ...me, slot: 3 },
+    allies: ALLIES.map((p, i) => ({ ...player(data, p, "ORDER", false, loading), slot: i < 3 ? i : i + 1 })),
     enemies: ENEMIES.map((p, i) => ({ ...player(data, p, "CHAOS", false, loading), slot: i })),
-    ...(loading ? { loading: true } : {}),
-    ...(dead ? { respawnIn: 14 } : {}),
+    ...(loading ? { loading: true } : { events: DEMO_EVENTS }),
+    ...(dead ? { respawnIn: 24 } : {}),
   };
 }
 
@@ -95,7 +103,7 @@ function demoChampSelect(data: StaticData, pick: DemoPick = {}): ChampSelectRaw 
     cellId,
     championId: locked ? key(p.champ) : 0,
     ...(locked ? {} : { championPickIntent: key(p.champ) }),
-    assignedPosition: "",
+    assignedPosition: p.position.toLowerCase(),
     gameName: p.name,
     tagLine: TAG,
     nameVisibilityType: "VISIBLE",
@@ -106,9 +114,22 @@ function demoChampSelect(data: StaticData, pick: DemoPick = {}): ChampSelectRaw 
     localPlayerCellId: 0,
     // Teammates: two locked in, two still hovering.
     myTeam: [me, mate(ALLIES[0], 1, true), mate(ALLIES[1], 2, true), mate(ALLIES[2], 3, false), mate(ALLIES[3], 4, false)],
-    benchChampions: ["Ezreal", "Garen", "Sona"].map((n) => ({ championId: key(n) })),
-    benchEnabled: true,
+    benchEnabled: false,
+    theirTeam: ENEMIES.map((p, i) => ({ cellId: 5 + i, championId: i === 0 ? 0 : key(p.champ), assignedPosition: "" })),
+    bans: { myTeamBans: ["Draven", "Zed", "Yuumi", "Yone", "Shaco"].map(key), theirTeamBans: ["Kaisa", "Yasuo", "Blitzcrank", "Teemo", "Katarina"].map(key) },
   };
+}
+
+const DEMO_CLOCK = 1184;
+
+function demoTimeline(stage: DemoStage): TimelineSample[] {
+  if (stage === "loading") return [];
+  return Array.from({ length: Math.floor(DEMO_CLOCK / 30) }, (_, i) => {
+    const t = (i + 1) * 30;
+    const team = 500 + t * 6.4;
+    const lead = Math.sin(t / 170) * 220 + (t - 420) * 0.35;
+    return { t, level: Math.min(12, 1 + Math.floor(t / 100)), cs: Math.round(t * 0.12), kills: Math.floor(t / 240), deaths: Math.floor(t / 600), assists: Math.floor(t / 300), itemGold: team, teamItemGold: team + lead / 2, enemyItemGold: team - lead / 2 };
+  });
 }
 
 // ------------------------------------------------------------------ OP.GG-like profiles
@@ -126,16 +147,16 @@ interface SampleProfile {
 }
 
 const PROFILES: SampleProfile[] = [
-  { p: ME, level: 212, rank: ["Gold", 2, 44, 61, 55], form: "WLWWLWLWWL", champs: ["Ahri", "Lux", "Ahri", "Syndra"], kda: [8, 5, 18], op: 6.4 },
-  { p: ALLIES[0], level: 341, rank: ["Platinum", 4, 12, 88, 70], form: "WWWWLWWLWW", champs: ["Jinx"], kda: [11, 5, 14], op: 7.6 },
-  { p: ALLIES[1], level: 156, rank: ["Silver", 1, 78, 40, 44], form: "LLLLWLWLLW", champs: ["Leona", "Nautilus", "Thresh"], kda: [2, 9, 20], op: 4.2 },
-  { p: ALLIES[2], level: 89, rank: ["Gold", 4, 5, 22, 9], form: "WWLWWWLWWW", champs: ["Garen", "Sett", "Mordekaiser"], kda: [9, 6, 8], op: 6.8 },
-  { p: ALLIES[3], level: 420, rank: ["Gold", 3, 60, 70, 69], form: "WLWLWLWLWL", champs: ["Lux", "Morgana", "Lux", "Xerath"], kda: [6, 5, 21], op: 5.9 },
-  { p: ENEMIES[0], level: 277, rank: ["Platinum", 2, 33, 95, 80], form: "WWWLWWLWLW", champs: ["Soraka"], kda: [1, 4, 26], op: 6.6 },
-  { p: ENEMIES[1], level: 64, rank: ["Gold", 1, 90, 30, 12], form: "WWWWWLWWLW", champs: ["Aatrox", "Darius", "Aatrox"], kda: [10, 6, 7], op: 7.4 },
-  { p: ENEMIES[2], level: 198, rank: ["Silver", 2, 20, 50, 66], form: "LLLWLLWLLL", champs: ["Swain", "Vladimir", "Swain"], kda: [5, 10, 9], op: 4.0 },
-  { p: ENEMIES[3], level: 305, rank: ["Emerald", 4, 51, 120, 104], form: "LWWLWWLWLW", champs: ["Zed", "Talon", "Qiyana"], kda: [12, 8, 5], op: 6.1 },
-  { p: ENEMIES[4], level: 131, rank: ["Gold", 3, 27, 48, 47], form: "WLLWWLWLWL", champs: ["Malphite", "Ornn", "Sion"], kda: [4, 6, 15], op: 5.5 },
+  { p: ME, level: 212, rank: ["Gold", 2, 44, 61, 55], form: "WLWWLWLWWL", champs: ["Vayne", "MissFortune", "Vayne", "Ezreal"], kda: [8, 5, 7], op: 6.4 },
+  { p: ALLIES[0], level: 156, rank: ["Silver", 1, 78, 40, 44], form: "LLLLWLWLLW", champs: ["Ornn", "Malphite", "Sion"], kda: [2, 9, 10], op: 4.2 },
+  { p: ALLIES[1], level: 89, rank: ["Gold", 4, 5, 22, 9], form: "WWLWWWLWWW", champs: ["Viego", "XinZhao", "JarvanIV"], kda: [9, 6, 8], op: 6.8 },
+  { p: ALLIES[2], level: 420, rank: ["Gold", 3, 60, 70, 69], form: "WLWLWLWLWL", champs: ["Ahri", "Lux", "Ahri", "Orianna"], kda: [6, 5, 8], op: 5.9 },
+  { p: ALLIES[3], level: 341, rank: ["Platinum", 4, 12, 88, 70], form: "WWWWLWWLWW", champs: ["Lulu"], kda: [1, 5, 16], op: 7.6 },
+  { p: ENEMIES[0], level: 198, rank: ["Silver", 2, 20, 50, 66], form: "LLLWLLWLLL", champs: ["Garen", "Mordekaiser", "Garen"], kda: [5, 10, 4], op: 4.0 },
+  { p: ENEMIES[1], level: 305, rank: ["Emerald", 4, 51, 120, 104], form: "LWWLWWLWLW", champs: ["Vi", "LeeSin", "Viego"], kda: [7, 6, 9], op: 6.1 },
+  { p: ENEMIES[2], level: 64, rank: ["Gold", 1, 90, 30, 12], form: "WWWWWLWWLW", champs: ["Syndra", "Orianna", "Syndra"], kda: [10, 4, 7], op: 7.4 },
+  { p: ENEMIES[3], level: 277, rank: ["Platinum", 2, 33, 95, 80], form: "WWWLWWLWLW", champs: ["Jinx"], kda: [9, 5, 8], op: 6.6 },
+  { p: ENEMIES[4], level: 131, rank: ["Gold", 3, 27, 48, 47], form: "WLLWWLWLWL", champs: ["Nautilus", "Leona", "Thresh"], kda: [2, 6, 15], op: 5.5 },
 ];
 
 const HOUR = 3_600_000;
@@ -152,8 +173,9 @@ function profile(data: StaticData, s: SampleProfile, now: number): PlayerProfile
       kills: s.kda[0] + ((i * 3) % 4) - 1,
       deaths: s.kda[1] + ((i * 5) % 3) - 1,
       assists: s.kda[2] + ((i * 7) % 5) - 2,
-      queue: "ARAM",
-      queueName: "ARAM",
+      queue: "SOLORANKED",
+      queueName: "Ranked Solo/Duo",
+      position: s.p.position,
       opScore: s.op,
       playedAt: new Date(now - (i + 1) * 2 * HOUR).toISOString(),
     };
@@ -211,17 +233,16 @@ export const DEMO_RECORD_ID = "demo-postgame";
  * the final scores, with damage, gold… made up per role.
  */
 const DEMO_STATS: Array<Omit<MatchPlayer, "ch" | "n" | "t" | "me">> = [
-  // You (Ahri), then your team, then the enemy team (same order as ALLIES / ENEMIES).
-  { k: 9, d: 3, a: 14, dmg: 38_420, taken: 21_310, heal: 4_120, gold: 14_350, cs: 96, vision: 14, cc: 21, multi: 3, level: 18 },
-  { k: 11, d: 5, a: 9, dmg: 41_950, taken: 18_720, heal: 6_840, gold: 15_120, cs: 112, vision: 11, cc: 4, multi: 2, level: 18 },
-  { k: 2, d: 6, a: 24, dmg: 12_380, taken: 44_910, heal: 2_210, shield: 9_640, gold: 10_980, cs: 31, vision: 22, cc: 64, multi: 1, level: 17 },
-  { k: 7, d: 7, a: 11, dmg: 30_110, taken: 47_380, heal: 12_570, gold: 13_420, cs: 88, vision: 9, cc: 28, multi: 2, level: 18 },
-  { k: 1, d: 4, a: 21, dmg: 26_740, taken: 14_060, heal: 1_380, shield: 14_210, gold: 11_640, cs: 54, vision: 18, cc: 47, multi: 1, level: 17 },
-  { k: 0, d: 5, a: 15, dmg: 9_870, taken: 19_440, heal: 24_310, gold: 9_920, cs: 28, vision: 19, cc: 33, multi: 0, level: 16 },
-  { k: 8, d: 7, a: 6, dmg: 33_260, taken: 49_830, heal: 15_920, gold: 13_870, cs: 91, vision: 8, cc: 12, multi: 2, level: 18 },
-  { k: 6, d: 6, a: 7, dmg: 35_410, taken: 31_640, heal: 18_770, gold: 13_190, cs: 84, vision: 10, cc: 6, multi: 2, level: 18 },
-  { k: 9, d: 8, a: 3, dmg: 29_880, taken: 24_150, heal: 2_640, gold: 13_560, cs: 79, vision: 12, cc: 0, multi: 2, level: 18 },
-  { k: 2, d: 6, a: 13, dmg: 18_330, taken: 52_270, heal: 3_480, gold: 11_210, cs: 47, vision: 15, cc: 71, multi: 1, level: 17 },
+  { k: 11, d: 3, a: 7, dmg: 31_420, taken: 17_310, heal: 4_120, gold: 15_350, cs: 218, vision: 21, cc: 11, multi: 3, level: 17 },
+  { k: 2, d: 6, a: 14, dmg: 15_380, taken: 44_910, heal: 2_210, gold: 11_980, cs: 171, vision: 18, cc: 64, multi: 1, level: 17 },
+  { k: 7, d: 5, a: 11, dmg: 18_110, taken: 33_380, heal: 9_570, gold: 13_120, cs: 152, vision: 29, cc: 28, multi: 2, level: 16 },
+  { k: 8, d: 5, a: 9, dmg: 26_740, taken: 18_060, heal: 1_380, gold: 13_640, cs: 189, vision: 19, cc: 37, multi: 2, level: 17 },
+  { k: 2, d: 4, a: 21, dmg: 7_950, taken: 13_720, heal: 6_840, shield: 9_640, gold: 9_120, cs: 24, vision: 58, cc: 31, multi: 1, level: 14 },
+  { k: 5, d: 7, a: 4, dmg: 21_870, taken: 38_440, heal: 8_310, gold: 12_420, cs: 176, vision: 14, cc: 22, multi: 1, level: 16 },
+  { k: 3, d: 7, a: 9, dmg: 13_260, taken: 35_830, heal: 3_920, gold: 10_870, cs: 138, vision: 24, cc: 41, multi: 1, level: 15 },
+  { k: 10, d: 5, a: 5, dmg: 29_410, taken: 16_640, heal: 770, gold: 14_190, cs: 197, vision: 20, cc: 26, multi: 2, level: 17 },
+  { k: 4, d: 6, a: 6, dmg: 19_880, taken: 17_150, heal: 1_640, gold: 12_060, cs: 201, vision: 13, cc: 8, multi: 1, level: 15 },
+  { k: 1, d: 5, a: 14, dmg: 6_330, taken: 29_270, heal: 480, shield: 4_100, gold: 8_010, cs: 31, vision: 49, cc: 52, multi: 1, level: 13 },
 ];
 
 function demoPlayers(data: StaticData): MatchPlayer[] {
@@ -232,39 +253,39 @@ function demoPlayers(data: StaticData): MatchPlayer[] {
 
 /** A finished game for the post-game summary (shown only, never added to History). */
 function demoPostGame(data: StaticData): MatchRecord {
-  const final = ["Luden's Echo", "Sorcerer's Shoes", "Shadowflame", "Rabadon's Deathcap", "Zhonya's Hourglass"];
+  const final = ["Blade of The Ruined King", "Berserker's Greaves", "Guinsoo's Rageblade", "Terminus", "Wit's End"];
   const ids = items(data, final).map((i) => i.id);
-  const duration = 1124;
+  const duration = 1712;
   const timeline: GameTimeline = { samples: [], items: [], levels: [] };
   for (let t = 30; t <= duration; t += 30) {
     const f = t / duration;
     timeline.samples.push({
       t,
-      level: Math.min(18, 3 + Math.floor(f * 15)),
-      cs: Math.round(f * 96),
-      kills: Math.round(f * 9),
+      level: Math.min(17, 1 + Math.floor(f * 17)),
+      cs: Math.round(f * 218),
+      kills: Math.round(f * 11),
       deaths: Math.round(f * 3),
-      assists: Math.round(f * 14),
-      itemGold: Math.round(1400 + f * 12600),
-      teamItemGold: Math.round(1400 + f * 11800),
-      enemyItemGold: Math.round(1400 + f * 11000),
+      assists: Math.round(f * 7),
+      itemGold: Math.round(500 + f * 13400),
+      teamItemGold: Math.round(500 + f * 11600),
+      enemyItemGold: Math.round(500 + f * 10700),
     });
   }
-  ids.forEach((itemId, i) => timeline.items.push({ t: 180 + i * 200, itemId }));
-  timeline.levels.push({ t: 250, level: 6 }, { t: 610, level: 11 }, { t: 980, level: 16 });
+  ids.forEach((itemId, i) => timeline.items.push({ t: 540 + i * 270, itemId }));
+  timeline.levels.push({ t: 470, level: 6 }, { t: 980, level: 11 }, { t: 1520, level: 16 });
   return {
     id: DEMO_RECORD_ID,
     date: new Date().toISOString(),
     champion: findChampion(data, ME.champ)?.id ?? ME.champ,
     result: "Win",
-    kills: 9,
+    kills: 11,
     deaths: 3,
-    assists: 14,
+    assists: 7,
     durationSec: duration,
     items: ids,
-    augments: [...OWNED, ...OFFERED.slice(0, 2)],
+    augments: [],
     enemies: ENEMIES.map((p) => findChampion(data, p.champ)?.id ?? p.champ),
-    gameMode: "KIWI",
+    gameMode: "CLASSIC",
     teamKills: 30,
     players: demoPlayers(data),
     ...(patchOf(data.version) ? { patch: patchOf(data.version) } : {}),
@@ -281,5 +302,6 @@ export const demoKit: DemoKit = {
   owned: OWNED,
   statCards: STAT_CARDS,
   postGame: demoPostGame,
+  timeline: demoTimeline,
   recordId: DEMO_RECORD_ID,
 };

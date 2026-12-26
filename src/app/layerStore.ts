@@ -5,7 +5,7 @@
 
 import { useSyncExternalStore } from "react";
 import * as bridge from "../bridge";
-import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, layerSettingsOf, type HudViewMessage, type LayerSettings, type LayerTheme, type LayerView } from "../views/layerView";
+import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, layerSettingsOf, type HudViewMessage, type LayerSettings, type LayerView } from "../views/layerView";
 import type { HudSettings } from "../views/hudSettings";
 
 export interface LayerState {
@@ -46,15 +46,6 @@ function keepSame<T>(prev: T | undefined, next: T): T {
 let pendingHud: { json: string; at: number } | null = null;
 const PENDING_MS = 3000;
 
-function applyTheme(theme: LayerTheme | null | undefined) {
-  if (!theme) return;
-  const root = document.documentElement;
-  for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty(k, v);
-  root.classList.remove("nx-solid");
-  root.dataset.theme = theme.preset;
-  root.dataset.density = theme.density;
-}
-
 function onView(msg: HudViewMessage) {
   if (!msg?.view) return;
   const prev = state.view;
@@ -69,7 +60,6 @@ function onView(msg: HudViewMessage) {
     if (JSON.stringify(settings.hud) === pendingHud.json || Date.now() - pendingHud.at > PENDING_MS) pendingHud = null;
     else settings = { ...settings, hud: state.settings.hud };
   }
-  if ("theme" in msg.view) applyTheme(msg.view.theme);
   set({ view: view as unknown as LayerView, settings: keepSame(state.settings, settings), status: "ready" });
 }
 
@@ -80,6 +70,11 @@ export const layerActions = {
     set({ settings: { ...state.settings, hud: patch.hud } });
     // Only the changed key, merged by the backend: the main window may have saved meanwhile.
     await bridge.saveSettingsRaw({ hud: patch.hud }, false, true);
+  },
+  async hideOverlay() {
+    set({ settings: { ...state.settings, hudEnabled: false } });
+    await bridge.saveSettingsRaw({ hudEnabled: false }, false, true);
+    await bridge.setHudEdit(false);
   },
 };
 

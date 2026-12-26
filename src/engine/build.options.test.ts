@@ -69,7 +69,7 @@ describe("core build options", () => {
     expect(core.items.map((i) => Number(i.id)).filter((id) => [MAL, LICH, CAP].includes(id))).toEqual([MAL, LICH, CAP]);
   });
 
-  it("labels an explicit pick as the user's even when it is the first (untagged) option", () => {
+  it("calls the first option the most played build, picked or not", () => {
     // No build has 3% of games: no "best" auto pick, options are the most played.
     const thin = stats({
       builds: [
@@ -80,7 +80,7 @@ describe("core build options", () => {
     const p = plan({ stats: thin, choice: { core: `${MAL},${SF},${ZH}` } });
     expect(p.coreOptions[0].tag).toBe("popular");
     expect(p.coreIndex).toBe(0);
-    expect(p.sourceLabel).toMatch(/^Your core build pick/);
+    expect(p.sourceLabel).toMatch(/^OP\.GG most played build/);
   });
 
   it("ignores a stale pick and has no options without stats builds or for another build style", () => {
@@ -159,7 +159,7 @@ describe("boots options", () => {
     const p = plan({ choice: { boots: String(MERC) } });
     expect(p.bootsIndex).toBe(2);
     expect(p.boots?.item.id).toBe(MERC);
-    expect(p.boots?.reasons[0]).toMatch(/^Your pick · 49\.5% WR/);
+    expect(p.boots?.reasons[0]).toMatch(/^Your pick · 49\.5% win rate/);
     expect(p.order.some((r) => r.item.id === MERC)).toBe(true);
     // The automatic pick stays available as the first alternative.
     expect(p.bootsAlternatives[0].item.id).toBe(auto.boots!.item.id);

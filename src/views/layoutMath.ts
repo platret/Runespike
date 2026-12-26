@@ -160,6 +160,64 @@ export function resizeElement(id: HudElementId, base: HudSettings, factor: numbe
   }
 }
 
+export const BIG = { width: 30.4, minWidth: 20, base: 31, enemy: 3.05 };
+const SMALL = { width: 18, minWidth: 208, height: 10 };
+const SCOREBOARD = 8 / 9;
+const SCOREBOARD_GAP = 8;
+const SAFE = { top: 0.07, bottom: 0.74 };
+
+export const hudUnit = (screen: Size) => clamp(Math.min(screen.width * 0.0072, screen.height * 0.0128), 12, 24);
+
+export interface BigFit {
+  side: "left" | "right";
+  edge: "top" | "bottom";
+  sideGap: number;
+  edgeGap: number;
+  width: number;
+  font: number;
+  enemies: number;
+}
+
+export function bigFit(screen: Size, panel: { x: number; y: number; scale: number }, enemies = 5): BigFit | null {
+  const unit = hudUnit(screen);
+  const free = (screen.width - screen.height * SCOREBOARD) / 2 - SCOREBOARD_GAP - EDGE_MARGIN;
+  if (free < BIG.minWidth * unit) return null;
+  const scale = panel.scale > 1 ? clamp(free / (BIG.width * unit), 1, panel.scale) : panel.scale;
+  const font = unit * scale;
+  const width = Math.min(BIG.width * font, free);
+  const right = panel.x >= 0.5;
+  const bottom = panel.y > 0.5;
+  const smallWidth = Math.max(SMALL.width * unit * panel.scale, SMALL.minWidth);
+  const smallHeight = SMALL.height * unit * panel.scale;
+  const inset = (right ? 1 - panel.x : panel.x) * (screen.width - 2 * EDGE_MARGIN - smallWidth);
+  const top = EDGE_MARGIN + panel.y * (screen.height - 2 * EDGE_MARGIN - smallHeight);
+  const highest = Math.min(screen.height * SAFE.top, bottom ? Infinity : top);
+  const lowest = Math.max(screen.height * SAFE.bottom, bottom ? top + smallHeight : 0);
+  const lines = clamp(Math.floor((lowest - highest - BIG.base * font) / (BIG.enemy * font)), 0, enemies);
+  const height = Math.min((BIG.base + lines * BIG.enemy) * font, lowest - highest);
+  return {
+    side: right ? "right" : "left",
+    edge: bottom ? "bottom" : "top",
+    sideGap: Math.round(EDGE_MARGIN + clamp(inset, 0, free - width)),
+    edgeGap: Math.round(bottom ? screen.height - clamp(top + smallHeight, highest + height, lowest) : clamp(top, highest, lowest - height)),
+    width: Math.floor(width),
+    font: round(font, 2),
+    enemies: lines,
+  };
+}
+
+const TIPS_SCALE = 0.85;
+
+export function fullFit(screen: Size, panel: { x: number; y: number; scale: number }, enemies: number, tipRows: number): { fit: BigFit; tips: boolean } | null {
+  const plain = bigFit(screen, panel, enemies);
+  if (!plain || !tipRows) return plain && { fit: plain, tips: false };
+  for (const scale of [panel.scale, Math.min(panel.scale, TIPS_SCALE)]) {
+    const fit = bigFit(screen, { ...panel, scale }, enemies + tipRows);
+    if (fit && fit.enemies - tipRows >= plain.enemies) return { fit: { ...fit, enemies: fit.enemies - tipRows }, tips: true };
+  }
+  return { fit: plain, tips: false };
+}
+
 /** Arrow-key nudge: 1 px, 10 px with Shift. */
 export function nudgeStep(key: string, shift: boolean): { dx: number; dy: number } | null {
   const n = shift ? 10 : 1;

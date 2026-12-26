@@ -100,13 +100,13 @@ describe("recommendBuild in Arena", () => {
     const stats = arenaStats({ bestBuild: [byName("Infinity Edge").id, byName("Phantom Dancer")?.id ?? 3046, byName("Lord Dominik's Regards")?.id ?? 3036] });
     const plan = recommendBuild({ data, champion: jinx, threat, mode: "arena", stats });
     expect(plan.sourceLabel).toMatch(/top 4/);
-    expect(plan.sourceLabel).not.toMatch(/WR/);
+    expect(plan.sourceLabel).not.toMatch(/win rate/);
     const ie = plan.order.find((r) => r.item.name === "Infinity Edge");
     expect(ie?.winRate?.metric).toBe("top4");
 
     // Same stats outside Arena keep the win wording.
     const sr = recommendBuild({ data, champion: jinx, threat, mode: "aram", stats: { ...stats, mode: undefined } });
-    expect(sr.sourceLabel).toMatch(/WR/);
+    expect(sr.sourceLabel).toMatch(/win rate/);
     expect(sr.order.find((r) => r.item.name === "Infinity Edge")?.winRate?.metric).toBeUndefined();
   });
 
@@ -169,6 +169,6 @@ describe("Arena wording in augments and the skill guide", () => {
   it("labels the stats skill order with top 4 in Arena", () => {
     const stats = { games: 1000, wins: 500, items: {}, skillOrders: [{ order: "QWE", games: 400, wins: 220 }] } as unknown as ChampionStats;
     expect(skillPlanFor(jinx, undefined, { ...stats, mode: "arena" }).note).toMatch(/55\.0% top 4 over 400 games/);
-    expect(skillPlanFor(jinx, undefined, stats).note).toMatch(/55\.0% WR/);
+    expect(skillPlanFor(jinx, undefined, stats).note).toMatch(/55\.0% win rate/);
   });
 });

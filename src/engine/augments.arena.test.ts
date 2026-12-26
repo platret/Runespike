@@ -6,7 +6,6 @@ import {
   augmentTierLetter,
   augmentsInPool,
   findAugment,
-  isArenaAugment,
   rankAugments,
   registerArenaAugments,
   registerAugments,
@@ -36,8 +35,6 @@ describe("Arena augment pool", () => {
     expect(findAugment("Warmup Routine")?.desc).toBe("Gain the Warmup Routine Summoner Spell. Up to ?% damage.");
     expect(findAugment("Fan the Hammer")?.rarity).toBe("prismatic");
     expect(findAugment("Fan the Hammer")?.desc).toBe("Fire bolts that apply your On-Hit and True Damage.");
-    expect(isArenaAugment("deft")).toBe(true);
-    expect(isArenaAugment("Warmup Routine")).toBe(true);
   });
 
   it("ranks only the Arena pool in Arena and hides Arena-only augments elsewhere", () => {

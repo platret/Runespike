@@ -5,7 +5,7 @@
 //!
 //! Endpoints used:
 //!   GET    /lol-perks/v1/pages, /lol-perks/v1/inventory
-//!   DELETE /lol-perks/v1/pages/{id}            (only pages Nexis created: name "Nexis: …")
+//!   DELETE /lol-perks/v1/pages/{id}            (only pages Nexis created: name "Runespike: …")
 //!   POST   /lol-perks/v1/pages
 //!   GET    /lol-summoner/v1/current-summoner
 //!   GET    /lol-match-history/v1/products/lol/current-summoner/matches   (History → Import past games)
@@ -18,12 +18,12 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 /// Prefix that marks rune pages / item sets created by Nexis (only those are ever replaced).
-pub const PREFIX: &str = "Nexis:";
+pub const PREFIX: &str = "Runespike:";
 
 // ---------------------------------------------------------------- pure payload builders
 
-/// Ensure the name starts with "Nexis:" and fits the client's limits.
-pub fn nexis_name(name: &str) -> String {
+/// Ensure the name starts with "Runespike:" and fits the client's limits.
+pub fn prefixed_name(name: &str) -> String {
     let n = name.trim();
     let full = if n.starts_with(PREFIX) {
         n.to_string()
@@ -35,7 +35,7 @@ pub fn nexis_name(name: &str) -> String {
     full.chars().take(50).collect()
 }
 
-fn is_nexis(title: Option<&str>) -> bool {
+fn is_ours(title: Option<&str>) -> bool {
     title.map(|t| t.trim_start().starts_with(PREFIX)).unwrap_or(false)
 }
 
@@ -61,7 +61,7 @@ pub fn validate_runes(primary: u32, sub: u32, perks: &[u32]) -> Result<(), Strin
 
 pub fn rune_page_payload(name: &str, primary: u32, sub: u32, perks: &[u32]) -> Value {
     json!({
-        "name": nexis_name(name),
+        "name": prefixed_name(name),
         "primaryStyleId": primary,
         "subStyleId": sub,
         "selectedPerkIds": perks,
@@ -77,7 +77,7 @@ pub fn rune_pages_to_replace(pages: &Value, owned: Option<u64>) -> Result<Vec<u6
     let custom: Vec<&Value> = list.iter().filter(|p| p.get("isDeletable").and_then(Value::as_bool).unwrap_or(false)).collect();
     let ours: Vec<u64> = custom
         .iter()
-        .filter(|p| is_nexis(p.get("name").and_then(Value::as_str)))
+        .filter(|p| is_ours(p.get("name").and_then(Value::as_str)))
         .filter_map(|p| p.get("id").and_then(Value::as_u64))
         .collect();
     if !ours.is_empty() {
@@ -86,7 +86,7 @@ pub fn rune_pages_to_replace(pages: &Value, owned: Option<u64>) -> Result<Vec<u6
     if let Some(limit) = owned {
         if custom.len() as u64 >= limit {
             return Err(format!(
-                "No free rune page — delete one or let Nexis replace one named '{PREFIX} …' (rename any page to start with \"{PREFIX}\")."
+                "No free rune page — delete one or let Runespike replace one named '{PREFIX} …' (rename any page to start with \"{PREFIX}\")."
             ));
         }
     }
@@ -130,7 +130,7 @@ pub fn parse_blocks(blocks_json: &str) -> Result<Value, String> {
 
 pub fn item_set_entry(champion_key: u32, title: &str, blocks: Value, uid: &str) -> Value {
     json!({
-        "title": nexis_name(title),
+        "title": prefixed_name(title),
         "type": "custom",
         "map": "any",
         "mode": "any",
@@ -156,7 +156,7 @@ pub fn merge_item_sets(mut existing: Value, entry: Value) -> Result<Value, Strin
         .ok_or("The League client didn't return your item sets; nothing was changed.")?;
     let mut sets: Vec<Value> = current
         .into_iter()
-        .filter(|s| !is_nexis(s.get("title").and_then(Value::as_str)))
+        .filter(|s| !is_ours(s.get("title").and_then(Value::as_str)))
         .collect();
     sets.push(entry);
     existing["itemSets"] = Value::Array(sets);
@@ -212,7 +212,7 @@ pub(crate) async fn api(app: &AppHandle, discover: bool) -> Result<lcu::LcuApi, 
             if let (Some(c), Ok(mut slot)) = (&found, state.lcu_creds.lock()) {
                 *slot = Some(c.clone());
             }
-            found.ok_or("The League client isn't running (or Nexis couldn't find it — set the League folder in Settings).")?
+            found.ok_or("The League client isn't running (or Runespike couldn't find it — set the League folder in Settings).")?
         }
     };
     Ok(lcu::LcuApi::new(live::local_client(), creds))
@@ -282,10 +282,10 @@ mod tests {
 
     #[test]
     fn names_are_prefixed_and_capped() {
-        assert_eq!(nexis_name("Ahri"), "Nexis: Ahri");
-        assert_eq!(nexis_name("Nexis: Ahri"), "Nexis: Ahri");
-        assert_eq!(nexis_name(""), "Nexis: Recommended");
-        assert!(nexis_name(&"x".repeat(200)).chars().count() <= 50);
+        assert_eq!(prefixed_name("Ahri"), "Runespike: Ahri");
+        assert_eq!(prefixed_name("Runespike: Ahri"), "Runespike: Ahri");
+        assert_eq!(prefixed_name(""), "Runespike: Recommended");
+        assert!(prefixed_name(&"x".repeat(200)).chars().count() <= 50);
     }
 
     #[test]
@@ -296,18 +296,18 @@ mod tests {
         assert!(validate_runes(8100, 8200, &ok[..6]).unwrap_err().contains("9 runes"));
         assert!(validate_runes(0, 8200, &ok).is_err());
         let p = rune_page_payload("Ahri", 8100, 8200, &ok);
-        assert_eq!(p["name"], "Nexis: Ahri");
+        assert_eq!(p["name"], "Runespike: Ahri");
         assert_eq!(p["selectedPerkIds"].as_array().unwrap().len(), 9);
         assert_eq!(p["current"], true);
         assert_eq!(p["primaryStyleId"], 8100);
     }
 
     #[test]
-    fn replaces_only_nexis_pages() {
+    fn replaces_only_our_pages() {
         let pages = json!([
             { "id": 1, "name": "Domination", "isDeletable": false },
             { "id": 50, "name": "My page", "isDeletable": true },
-            { "id": 51, "name": "Nexis: Lux", "isDeletable": true },
+            { "id": 51, "name": "Runespike: Lux", "isDeletable": true },
         ]);
         assert_eq!(rune_pages_to_replace(&pages, Some(2)).unwrap(), vec![51]);
         let full = json!([{ "id": 50, "name": "My page", "isDeletable": true }, { "id": 52, "name": "Other", "isDeletable": true }]);
@@ -331,7 +331,7 @@ mod tests {
         let existing = json!({
             "accountId": 7,
             "timestamp": 1,
-            "itemSets": [{ "title": "Nexis: old", "uid": "a" }, { "title": "Mine", "uid": "b" }],
+            "itemSets": [{ "title": "Runespike: old", "uid": "a" }, { "title": "Mine", "uid": "b" }],
         });
         let blocks = parse_blocks(r#"[{"type":"Core build","items":[{"id":"3089"}]}]"#).unwrap();
         let entry = item_set_entry(103, "Ahri", blocks, "uid-1");
@@ -341,12 +341,12 @@ mod tests {
         let sets = merged["itemSets"].as_array().unwrap();
         assert_eq!(sets.len(), 2);
         assert_eq!(sets[0]["title"], "Mine");
-        assert_eq!(sets[1]["title"], "Nexis: Ahri");
+        assert_eq!(sets[1]["title"], "Runespike: Ahri");
         assert_eq!(merged["accountId"], 7);
         // Unexpected GET responses never turn into a PUT that would wipe the user's sets.
-        assert!(merge_item_sets(Value::Null, json!({"title":"Nexis: x"})).is_err());
-        assert!(merge_item_sets(json!({"accountId": 7}), json!({"title":"Nexis: x"})).is_err());
-        let empty = merge_item_sets(json!({"accountId": 7, "itemSets": []}), json!({"title":"Nexis: x"})).unwrap();
+        assert!(merge_item_sets(Value::Null, json!({"title":"Runespike: x"})).is_err());
+        assert!(merge_item_sets(json!({"accountId": 7}), json!({"title":"Runespike: x"})).is_err());
+        let empty = merge_item_sets(json!({"accountId": 7, "itemSets": []}), json!({"title":"Runespike: x"})).unwrap();
         assert_eq!(empty["itemSets"].as_array().unwrap().len(), 1);
     }
 

@@ -1,55 +1,22 @@
-/* Nexis in-game layer (hud window). Full-monitor, transparent, click-through.
-   Everything is scoped under html.nexis-layer / .nl-* so it can't leak into the main window. */
-
-/* HUD palette. Defaults = the League ("Classic") look; the Nexis theme swaps in graphite +
-   violet + teal. Gold stays for gold (costs). Defined on :root so the Settings preview gets it too. */
-:root {
-  --nl-hl: 200, 170, 110;
-  --nl-tx: 240, 230, 210;
-  --nl-deep: 1, 10, 19;
-  --nl-deep2: 1, 9, 17;
-  --nl-deep3: 1, 6, 12;
-  --nl-navy: 10, 21, 38;
-  --nl-navy2: 9, 20, 40;
-  --nl-ok-rgb: 10, 200, 185;
-  --nl-cream: #f0e6d2;
-  --nl-text2: #cdbe91;
-  --nl-muted2: #a09b8c;
-  --nl-gold-hi: #c8aa6e;
-  --nl-frame: #785a28;
-  --nl-frame-lo: #a07c3e;
-  --nl-line: #463714;
-  --nl-ok: #0ac8b9;
-  --nl-ok-hi: #a5fff4;
-  --nl-ok-lo: #068a80;
-  --nl-money: #c8aa6e;
-  --nl-radius: 2px;
-}
-:root[data-theme="nexis"] {
-  --nl-hl: 139, 124, 255;
-  --nl-tx: 236, 238, 243;
-  --nl-deep: 12, 13, 17;
-  --nl-deep2: 12, 13, 17;
-  --nl-deep3: 8, 9, 12;
-  --nl-navy: 26, 28, 37;
-  --nl-navy2: 26, 28, 37;
-  --nl-ok-rgb: 45, 212, 191;
-  --nl-cream: #eceef3;
-  --nl-text2: #c4c8d4;
-  --nl-muted2: #8a90a2;
-  --nl-gold-hi: #8b7cff;
-  --nl-frame: #3b3e52;
-  --nl-frame-lo: #5b4fd6;
-  --nl-line: #2a2c38;
-  --nl-ok: #2dd4bf;
-  --nl-ok-hi: #99f6e4;
-  --nl-ok-lo: #0f9488;
-  --nl-money: #f3c969;
-  --nl-radius: 10px;
-}
-:root[data-theme="nexis"] .nl-hud::before,
-:root[data-theme="nexis"] .nl-hud::after {
-  display: none;
+.nl-root,
+.nl-tokens {
+  --u-base: clamp(12px, min(0.72vw, 1.28vh), 24px);
+  --u: calc(var(--u-base) * var(--badge-scale, 1));
+  --nl-plate: 6, 13, 20;
+  --nl-font: "Cinzel Variable", "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --text: #f1ead9;
+  --text-2: #c3cccf;
+  --muted: #a7b3b8;
+  --gold: #e2b75e;
+  --on-gold: #1a1305;
+  --ok: #5cc79a;
+  --bad: #ee7070;
+  --ad: #f08a5d;
+  --ap: #7fa6ff;
+  --tru: #d6dde0;
+  --line: rgba(255, 255, 255, 0.13);
+  --tier: #94a1a7;
+  color: var(--text);
 }
 
 html.nexis-layer,
@@ -63,110 +30,77 @@ html.nexis-layer #root {
   pointer-events: none;
   user-select: none;
 }
-
-.nl-root,
-.nl-tokens {
-  /* One unit that scales 1080p -> 4K: ~14px @1920, ~18px @2560, 24px max. */
-  --u-base: clamp(12px, 0.72vw, 24px);
-  --u: calc(var(--u-base) * var(--badge-scale, 1));
-  /* League client / in-game tooltip palette */
-  --glass: linear-gradient(180deg, rgba(var(--nl-navy2), 0.94), rgba(var(--nl-deep), 0.94));
-  --line: var(--nl-line);
-  --frame: var(--nl-frame);
-  --frame-hi: var(--nl-gold-hi);
-  --text: var(--nl-cream);
-  --muted: var(--nl-muted2);
-  --gold: var(--nl-gold-hi);
-  --display: var(--nx-display);
-  --ok: var(--nl-ok);
-  --tier: #8b9bb4;
-}
 .nl-root {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  font-family: var(--nx-sans);
+  font-family: var(--nl-font);
   font-size: var(--u);
-  font-weight: 500;
-  line-height: 1.25;
-  color: var(--text);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  font-weight: 600;
+  line-height: 1.3;
 }
 .nl-root * {
   pointer-events: none !important;
   box-sizing: border-box;
 }
+.nl-root .tnum,
+.nl-tokens .tnum {
+  font-variant-numeric: tabular-nums;
+}
 
-/* ------------------------------------------------------------- augment badges */
+.nl-icon {
+  flex: none;
+  display: block;
+  width: 2.6em;
+  height: 2.6em;
+  border-radius: 0.43em;
+  object-fit: cover;
+  background: #1b2328;
+}
+.nl-icon-fallback {
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+  color: var(--text-2);
+}
 
 .nl-badges {
   position: absolute;
   inset: 0;
-  transition: opacity 320ms ease, transform 320ms ease;
+  transition: opacity 120ms ease;
 }
 .nl-badges.nl-out {
   opacity: 0;
-  transform: translateY(-0.4em);
 }
-
 .nl-badge-pos {
   position: absolute;
-  width: 20em;
-  transform: translateX(-50%);
-  animation: nl-pop 420ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
-}
-.nl-badge-pos {
-  /* --nl-shift: -100% when the badge sits above the cards (anchored by its bottom edge). */
+  width: 22em;
   transform: translateX(-50%) translateY(var(--nl-shift, 0%));
 }
-@keyframes nl-pop {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(calc(var(--nl-shift, 0%) - 0.8em)) scale(0.86);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(var(--nl-shift, 0%)) scale(1);
-  }
-}
-
 .nl-badge {
   position: relative;
   display: flex;
   align-items: stretch;
   gap: 0.75em;
-  padding: 0.6em 0.8em 0.65em 0.6em;
-  border-radius: var(--nl-radius);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--tier) 10%, transparent), transparent 55%),
-    var(--glass);
-  border: 1px solid var(--frame);
-  box-shadow:
-    0 0.5em 1.4em rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(var(--nl-deep), 0.85),
-    inset 0 1px 0 rgba(var(--nl-hl), 0.25);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  padding: 0.6em 0.8em 0.6em 0.6em;
+  border-radius: 4px;
+  background: rgba(var(--nl-plate), 0.92);
 }
-.nl-badge::before {
-  /* tier accent strip */
-  content: "";
-  position: absolute;
-  left: 0.9em;
-  right: 0.9em;
-  top: -1px;
-  height: 2px;
-  border-radius: var(--nl-radius);
-  background: var(--tier-grad, var(--tier));
-  opacity: 0.9;
+.nl-g-s {
+  --tier: #e2b75e;
 }
-
-.nl-g-s { --tier: #fb8c55; --tier-grad: linear-gradient(90deg, #ff6b6b, #f59e0b); }
-.nl-g-a { --tier: #f59e0b; }
-.nl-g-b { --tier: #3b82f6; }
-.nl-g-c { --tier: #8b9bb4; }
-.nl-g-d { --tier: #5b6475; }
-
+.nl-g-a {
+  --tier: #5cc79a;
+}
+.nl-g-b {
+  --tier: #7fa6ff;
+}
+.nl-g-c {
+  --tier: #a9b6bb;
+}
+.nl-g-d {
+  --tier: #84929a;
+}
 .nl-grade {
   flex: none;
   align-self: center;
@@ -174,381 +108,66 @@ html.nexis-layer #root {
   height: 1.4em;
   display: grid;
   place-items: center;
-  border-radius: var(--nl-radius);
-  font-family: var(--display);
-  font-weight: 700;
+  border-radius: 3px;
+  font-weight: 680;
   font-size: 2.1em;
   line-height: 1;
-  letter-spacing: -0.02em;
   color: var(--tier);
-  background: color-mix(in srgb, var(--tier) 14%, rgba(0, 0, 0, 0.35));
-  border: 1px solid color-mix(in srgb, var(--tier) 38%, transparent);
-  text-shadow: 0 0 0.4em color-mix(in srgb, var(--tier) 55%, transparent), 0 2px 3px rgba(0, 0, 0, 0.8);
+  background: color-mix(in srgb, var(--tier) 16%, transparent);
 }
-.nl-g-s .nl-grade {
-  background-image: linear-gradient(160deg, #ff6b6b 15%, #f59e0b 85%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: none;
-  filter: drop-shadow(0 0 0.18em rgba(255, 120, 80, 0.55)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
-  /* keep the tile behind the gradient text */
-  box-shadow: inset 0 0 0 100em rgba(255, 107, 107, 0.12);
-}
-
 .nl-body {
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.22em;
+  gap: 0.15em;
   justify-content: center;
 }
 .nl-name {
-  font-family: var(--display);
-  font-size: 0.86em;
+  font-size: 0.95em;
   font-weight: 600;
-  color: var(--gold);
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .nl-stat {
-  font-size: 0.95em;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.95em;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 0.95em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .nl-stat small {
-  font-size: 0.82em;
-  font-weight: 500;
+  margin-left: -0.65em;
+  font-size: 0.92em;
+  font-weight: 600;
   color: var(--muted);
 }
 .nl-reason {
-  font-size: 0.8em;
-  line-height: 1.3;
-  color: var(--nl-text2);
+  font-size: 0.87em;
+  color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-
-/* #1 pick */
 .nl-best {
-  border-color: var(--frame-hi);
-  box-shadow:
-    0 0 0 1px rgba(var(--nl-deep), 0.85),
-    0 0 1.2em rgba(var(--nl-hl), 0.35),
-    0 0.5em 1.4em rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(var(--nl-tx), 0.3);
+  box-shadow: inset 0 0 0 2px var(--gold);
   padding-top: 0.85em;
 }
 .nl-ribbon {
   position: absolute;
   top: 0;
   left: 50%;
-  transform: translate(-50%, -58%);
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  padding: 0.18em 0.7em 0.18em 0.55em;
-  border-radius: var(--nl-radius);
-  font-family: var(--display);
-  font-size: 0.72em;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  color: #1e2328;
-  text-shadow: none;
-  background: linear-gradient(180deg, var(--nl-cream), var(--nl-gold-hi) 55%, var(--nl-frame));
-  border: 1px solid var(--nl-cream);
-  box-shadow: 0 0.2em 0.6em rgba(0, 0, 0, 0.6), 0 0 0.8em rgba(var(--nl-hl), 0.45);
-}
-.nl-crown {
-  width: 1.15em;
-  height: 1.15em;
-}
-
-/* The mini HUD itself lives in minihud.css. */
-
-/* ------------------------------------------------------------- settings: HUD layout editor */
-/* Lives here so it ships with HudCard (Settings imports MiniHud.tsx, which imports this file). Drawn on a game-like
-   backdrop regardless of the app theme, since it depicts the game screen. */
-
-.hudset {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  gap: 18px 22px;
-  align-items: start;
-}
-.hudset-col {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-.hudset.is-off .hudset-screen,
-.hudset.is-off .hudset-stage {
-  filter: grayscale(0.8) brightness(0.75);
-}
-
-.hudset-screen {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--r-sm, 4px);
-  overflow: hidden;
-  border: 1px solid var(--border-2);
-  background:
-    radial-gradient(120% 90% at 50% 45%, rgba(40, 70, 60, 0.55), transparent 70%),
-    radial-gradient(60% 50% at 30% 70%, rgba(60, 50, 30, 0.5), transparent 70%),
-    linear-gradient(160deg, #13261f, #0b1512 55%, #070d10);
-  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.55);
-}
-/* sketch of League's own HUD so the anchors make sense */
-.hudset-game {
-  position: absolute;
-  background: rgba(var(--nl-deep), 0.82);
-  border: 1px solid rgba(120, 90, 40, 0.65);
-  border-radius: var(--nl-radius);
-}
-.hudset-game.g-bar {
-  left: 33%;
-  width: 34%;
-  bottom: 1.5%;
-  height: 12%;
-}
-.hudset-game.g-map {
-  right: 0.8%;
-  bottom: 1.5%;
-  width: 15%;
-  aspect-ratio: 1;
-}
-.hudset-game.g-score {
-  right: 0.8%;
-  top: 1.2%;
-  width: 17%;
-  height: 4%;
-}
-.hudset-game.g-chat {
-  left: 0.8%;
-  bottom: 14%;
-  width: 22%;
-  height: 12%;
-  background: rgba(var(--nl-deep), 0.4);
-  border-style: dashed;
-  border-color: rgba(120, 90, 40, 0.35);
-}
-.hudset-label {
-  position: absolute;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(var(--nl-tx), 0.35);
-}
-
-.hudset-spot {
-  position: absolute;
-  /* overridden inline: width in % of the screen, follows the scale slider */
-  width: 18%;
-  aspect-ratio: 21.5 / 15;
-  padding: 0;
-  border: 1px dashed rgba(var(--nl-hl), 0.45);
+  transform: translate(-50%, -55%);
+  padding: 0.15em 0.7em;
   border-radius: 3px;
-  background: rgba(var(--nl-deep), 0.25);
-  color: rgba(var(--nl-tx), 0.75);
-  font: 600 10px/1.2 var(--font-body, system-ui);
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s, opacity 0.12s;
+  font-size: 0.87em;
+  font-weight: 680;
+  white-space: nowrap;
+  color: var(--on-gold);
+  background: var(--gold);
 }
-.hudset-spot:hover {
-  background: rgba(var(--nl-hl), 0.14);
-  border-color: rgba(var(--nl-hl), 0.85);
-}
-.hudset-spot:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.hudset-spot span {
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.hudset-spot:hover span,
-.hudset-spot:focus-visible span {
-  opacity: 1;
-}
-.hudset-spot.active {
-  cursor: default;
-  border: 1px solid var(--nl-gold-hi);
-  background: linear-gradient(180deg, rgba(var(--nl-navy2), var(--hud-a, 0.94)), rgba(var(--nl-deep), var(--hud-a, 0.94)));
-  box-shadow: 0 0 0 1px rgba(var(--nl-deep), 0.85), 0 0 14px rgba(var(--nl-hl), 0.35);
-}
-.hudset-skel {
-  position: absolute;
-  inset: 9% 7%;
-  display: flex;
-  flex-direction: column;
-  gap: 8%;
-  opacity: 1 !important;
-}
-/* mini skeleton of the HUD inside the active spot */
-.hudset-skel i {
-  display: block;
-  flex: 1 1 0;
-  min-height: 2px;
-  border-radius: 1px;
-  background: rgba(var(--nl-hl), 0.55);
-}
-.hudset-skel i:nth-child(1) {
-  width: 35%;
-  flex-grow: 0.6;
-}
-.hudset-skel i:nth-child(2) {
-  flex-grow: 2.4;
-  background: linear-gradient(90deg, rgba(var(--nl-hl), 0.8) 0 22%, transparent 22% 28%, rgba(var(--nl-tx), 0.35) 28%);
-}
-.hudset-skel i:nth-child(3) {
-  background: repeating-linear-gradient(90deg, rgba(var(--nl-hl), 0.55) 0 13%, transparent 13% 17.4%);
-}
-.hudset-skel i:nth-child(4) {
-  width: 70%;
-  background: rgba(var(--nl-ok-rgb), 0.45);
-}
-/* --fx / --fy: same free-space fractions as the real HUD (hudSettings.ts), 1.2% margin. */
-.hudset-spot {
-  left: calc(1.2% + var(--fx, 1) * 97.6%);
-  top: calc(2% + var(--fy, 0.1) * 96%);
-  translate: calc(var(--fx, 1) * -100%) calc(var(--fy, 0.1) * -100%);
-}
-.hudset-spot.is-pill {
-  aspect-ratio: 4 / 1;
-}
-.hudset-spot.is-pill .hudset-skel i:not(:first-child) {
-  display: none;
-}
-.hudset-preset {
-  opacity: 0.55;
-  border-color: rgba(var(--nl-hl), 0.3);
-}
-.hudset-preset:hover,
-.hudset-preset:focus-visible {
-  opacity: 1;
-}
-.hudset-edit {
-  display: flex;
-  align-items: center;
-  gap: 10px 12px;
-  flex-wrap: wrap;
-}
-.hudset-edit .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.hudset-edit .dim {
-  flex: 1 1 220px;
-  line-height: 1.5;
-}
-.hudset-mod {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.hudset-mod > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-.hudset-order {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: none;
-}
-.hudset-order .btn {
-  width: 24px;
-  height: 18px;
-  min-height: 0;
-  padding: 0;
-  font-size: 8px;
-  line-height: 1;
-  display: grid;
-  place-items: center;
-}
-.hudset-order .btn:disabled {
-  opacity: 0.3;
-}
-
-.hudset-hint {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.hudset-stage {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 230px;
-  padding: 36px 16px 22px;
-  border-radius: var(--r-sm, 4px);
-  border: 1px solid var(--border-2);
-  overflow: hidden;
-  background:
-    linear-gradient(rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.55)),
-    radial-gradient(80% 70% at 30% 30%, rgba(70, 110, 90, 0.6), transparent 70%),
-    radial-gradient(70% 60% at 80% 80%, rgba(120, 80, 40, 0.5), transparent 70%),
-    linear-gradient(160deg, #1d3a2f, #0d1a15 60%, #081013);
-}
-.hudset-stage-tag {
-  position: absolute;
-  top: 8px;
-  left: 10px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(var(--nl-tx), 0.55);
-}
-.hudset-empty {
-  font-size: 12px;
-  color: rgba(var(--nl-tx), 0.7);
-  text-align: center;
-  max-width: 220px;
-}
-.hudset-mods {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.hudset-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-@media (max-width: 860px) {
-  .hudset {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nl-badge-pos,
-  .nl-hud {
-    animation-duration: 1ms;
-  }
-  .nl-badges {
-    transition-duration: 1ms;
-  }
-}
-
-/* Top-center notices (pick reminder, "Consider a reroll"): one row, so they never stack down into
-   the tier badges above the cards (tight at 720p, where --u stops shrinking). */
 .nl-top-notices {
   position: absolute;
   top: 0.5vh;
@@ -558,62 +177,52 @@ html.nexis-layer #root {
   align-items: center;
   gap: 0.5em;
   max-width: 96vw;
+  font-size: var(--u-base);
 }
 .nl-top-notice {
   min-width: 0;
 }
-.nl-reroll {
-  position: relative;
+.nl-reroll,
+.nl-pick-reminder {
   display: flex;
   align-items: center;
   gap: 0.45em;
-  padding: 0.32em 0.85em 0.32em 0.6em;
-  border-radius: 999px;
-  font-family: var(--display);
-  font-size: 0.82em;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  padding: 0.45em 0.9em;
+  border-radius: 4px;
+  font-size: 0.94em;
+  font-weight: 600;
   white-space: nowrap;
-  color: #fed7aa;
-  background: var(--glass);
-  border: 1px solid rgba(251, 146, 60, 0.7);
-  box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.6), 0 0 0.9em rgba(251, 146, 60, 0.25);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-  animation: nl-reroll-in 420ms 200ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
-  transition: opacity 320ms ease;
+  background: rgba(var(--nl-plate), 0.92);
+  transition: opacity 120ms ease;
 }
-.nl-reroll.nl-out {
+.nl-pick-reminder {
+  gap: 0.3em;
+}
+.nl-reroll.nl-out,
+.nl-pick-reminder.nl-out {
   opacity: 0;
 }
 .nl-reroll small {
+  font-size: 0.93em;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 500;
-  letter-spacing: 0;
+  font-weight: 600;
   color: var(--muted);
 }
 .nl-reroll-ico {
   width: 1.15em;
   height: 1.15em;
-  color: #fb923c;
+  color: var(--ad);
 }
-@keyframes nl-reroll-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.4em);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.nl-pick-reminder b {
+  font-weight: 680;
 }
-@media (prefers-reduced-motion: reduce) {
-  .nl-reroll {
-    animation-duration: 1ms;
-  }
+.nl-picked svg {
+  width: 1.05em;
+  height: 1.05em;
+  color: var(--ok);
 }
 
-/* Settings → Diagnostics "Preview on HUD": scan region outline + sample badges (click-through). */
 .nl-calib {
   position: fixed;
   inset: 0;
@@ -621,56 +230,21 @@ html.nexis-layer #root {
 }
 .nl-calib-region {
   position: absolute;
-  border: 2px dashed rgba(var(--nl-ok-rgb), 0.9);
-  background: rgba(var(--nl-ok-rgb), 0.06);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+  border: 2px dashed var(--gold);
   border-radius: 4px;
 }
 .nl-calib-region span {
   position: absolute;
-  top: -1.9em;
-  left: 0;
-  padding: 0.2em 0.6em;
-  border-radius: 4px;
-  background: rgba(var(--nl-deep), 0.85);
-  color: var(--nl-ok);
+  bottom: 8px;
+  left: 8px;
+  padding: 0.3em 0.7em;
+  border-radius: 3px;
+  background: rgba(var(--nl-plate), 0.92);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
 
-/* "Mark your pick" reminder under the augment badges (~8 s per new offer). */
-.nl-pick-reminder {
-  position: relative;
-  white-space: nowrap;
-  padding: 0.45em 0.95em;
-  border-radius: 999px;
-  font-family: var(--display);
-  font-size: 0.82em;
-  font-weight: 600;
-  text-align: center;
-  color: #f1e6c8;
-  background: var(--glass);
-  border: 1px solid rgba(var(--nl-hl), 0.6);
-  box-shadow: 0 0.3em 0.9em rgba(0, 0, 0, 0.6);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
-  transition: opacity 320ms ease;
-}
-.nl-pick-reminder b {
-  color: #f0c46c;
-}
-.nl-pick-reminder.nl-out {
-  opacity: 0;
-}
-
-.nl-pick-reminder.nl-picked {
-  border-color: color-mix(in srgb, var(--nl-ok) 70%, transparent);
-}
-.nl-pick-reminder.nl-picked b {
-  color: var(--nl-ok);
-}
-
-/* Level-up arrow over League's ability bar (centered on the slot; the chevron floats above it). */
 .nl-lvl-arrow {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -680,10 +254,8 @@ html.nexis-layer #root {
   position: absolute;
   inset: 0;
   border-radius: 22%;
-  border: 2px solid var(--nl-ok);
-  outline: 1px solid rgba(0, 0, 0, 0.55);
-  box-shadow: 0 0 0.6em rgba(var(--nl-ok-rgb), 0.8), inset 0 0 0.6em rgba(var(--nl-ok-rgb), 0.45);
-  animation: nl-lvl-glow 1.2s ease-in-out infinite;
+  border: max(3px, 0.22em) solid var(--gold);
+  outline: 1px solid rgba(0, 0, 0, 0.7);
 }
 .nl-lvl-chevron {
   position: absolute;
@@ -692,45 +264,35 @@ html.nexis-layer #root {
   width: 70%;
   margin-bottom: 0.2em;
   transform: translateX(-50%);
+  overflow: visible;
   fill: none;
-  stroke: var(--nl-ok-hi);
-  stroke-width: 3.2;
+  stroke: var(--gold);
+  stroke-width: 4;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 0.35em rgba(var(--nl-ok-rgb), 0.9));
-  animation: nl-lvl-bob 0.9s ease-in-out infinite;
+  paint-order: stroke;
+  filter: drop-shadow(0 0 1px #000);
 }
-@keyframes nl-lvl-glow {
-  50% {
-    box-shadow: 0 0 1.1em rgba(var(--nl-ok-rgb), 1), inset 0 0 0.9em rgba(var(--nl-ok-rgb), 0.6);
-  }
-}
-@keyframes nl-lvl-bob {
-  50% {
-    transform: translate(-50%, -0.35em);
-  }
-}
-/* Calibration preview: all four slots, dashed, with their letter. */
 .nl-lvl-sample .nl-lvl-ring {
   border-style: dashed;
-  animation: none;
-}
-.nl-lvl-sample .nl-lvl-chevron {
-  animation: none;
-  opacity: 0.6;
 }
 .nl-lvl-key {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  font-weight: 800;
-  color: var(--nl-ok-hi);
-  text-shadow: 0 1px 3px #000;
+  font-weight: 680;
+  color: var(--gold);
+  text-shadow: 0 1px 2px #000;
 }
+.nl-lvl-arrow.nl-lvl-idle .nl-lvl-ring {
+  border-color: rgba(226, 183, 94, 0.55);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .nl-lvl-ring,
-  .nl-lvl-chevron {
-    animation: none;
+  .nl-badges,
+  .nl-reroll,
+  .nl-pick-reminder {
+    transition: none;
   }
 }

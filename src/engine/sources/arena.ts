@@ -34,7 +34,6 @@ import { decodeRsc } from "./hexmayhem";
 import { OPGG_SITE, flattenHtml, opggSlug, parseOpggChampionPage, type Skill } from "./opgg";
 
 export const ARENA_CDRAGON_URL = "https://raw.communitydragon.org/latest/cdragon/arena/en_us.json";
-export const ARENA_TIER_URL = `${OPGG_SITE}/lol/modes/arena`;
 export type ArenaPage = "augments" | "build" | "items";
 
 export function arenaChampionUrl(championId: string, page: ArenaPage = "augments"): string {
@@ -329,28 +328,6 @@ export function deriveAugmentTier(a: ArenaAugmentStat, championWinRate = 0.5): n
   return lift >= 3 ? 0 : lift >= 1.5 ? 1 : lift >= 0.4 ? 2 : lift >= -0.6 ? 3 : lift >= -2 ? 4 : 5;
 }
 
-const lastTiers = new Map<string, Record<string, number>>();
-let lastChampion: string | undefined;
-
-/** Remember a champion's Arena augment tiers (done by the stats provider). */
-export function rememberArenaAugmentTiers(championId: string, tiers: Record<string, number>) {
-  lastTiers.set(championId, tiers);
-  lastChampion = championId;
-}
-
-/**
- * OP.GG Arena tier (0 best .. 5) of an augment for a champion (default: the champion loaded last),
- * or undefined when unknown.
- */
-export function arenaAugmentTier(name: string, championId?: string): number | undefined {
-  const tiers = lastTiers.get(championId ?? lastChampion ?? "");
-  if (!tiers) return undefined;
-  if (tiers[name] !== undefined) return tiers[name];
-  const k = norm(name);
-  for (const [n, t] of Object.entries(tiers)) if (norm(n) === k) return t;
-  return undefined;
-}
-
 // ---------------------------------------------------------------- engine conversion
 
 /** Arena copy id → regular item id (223031 → 3031) when the regular item exists; Prismatic ids kept. */
@@ -480,8 +457,6 @@ export function arenaStatsProvider(fetchText: FetchText, fetchJson: FetchJson, r
     const merged = mergeArenaChampion(augs, build, items);
     if (!merged) return undefined;
     register(merged.augments.map((a) => ({ name: a.name, rarity: a.rarity, desc: a.desc })));
-    const stats = arenaToChampionStats(merged, data);
-    if (stats.augmentTiers) rememberArenaAugmentTiers(championId, stats.augmentTiers);
-    return stats;
+    return arenaToChampionStats(merged, data);
   };
 }

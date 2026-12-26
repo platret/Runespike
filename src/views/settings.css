@@ -1,735 +1,518 @@
-/* Settings view: left menu + one section at a time, settings as rows in boxed groups
-   (loaded after theme / polish / fresh). */
-
-/* ------------------------------------------------------------------ layout */
-
-.view-settings.sx {
+.view-settings {
+  max-width: 980px;
+  margin-left: max(0px, calc((100% - 1280px) / 2));
+}
+.sx-search {
+  width: 240px;
+  padding-right: 4px;
+}
+.sx {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 0 calc(26px * var(--d));
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 32px;
   align-items: start;
 }
-@media (max-width: 960px) {
-  .view-settings.sx {
-    grid-template-columns: 172px minmax(0, 1fr);
-    gap: 0 18px;
-  }
-}
-
-/* ------------------------------------------------------------------ left menu */
-
 .sx-nav {
   position: sticky;
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  max-height: calc(100vh - 140px);
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-.view-settings .sx-search {
-  position: relative;
-  flex: none;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-}
-.sx-search input {
-  min-width: 0;
-}
-.sx-search-clear {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-right: -4px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--panel-3);
-  color: var(--muted);
-  cursor: pointer;
-  flex: none;
-}
-.sx-search-clear:hover {
-  color: var(--text);
-}
-.sx-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sx-nav-group {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
 }
-.sx-nav-label {
-  padding: 0 10px 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  opacity: 0.85;
-}
 .sx-nav-btn {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  padding: 0 10px;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: var(--r-md, 8px);
+  border-radius: var(--r-control);
   background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  color: var(--muted);
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
   text-align: left;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition: background-color var(--t-press), color var(--t-press);
+}
+.sx-nav-btn:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.sx-nav-btn[aria-selected="true"] {
+  background: var(--hover);
+  color: var(--text);
 }
 .sx-nav-btn svg {
   flex: none;
-  color: var(--muted);
-}
-.sx-nav-text {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 0;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-.sx-nav-btn:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-.sx-nav-btn.active {
-  background: var(--fr-accent-soft);
-  color: var(--text);
-}
-.sx-nav-btn.active svg {
-  color: var(--accent);
-}
-.sx-nav-btn.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
-}
-.sx-nav-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-/* ------------------------------------------------------------------ section page */
-
-.sx-body {
-  min-width: 0;
+  color: var(--ad);
 }
 .sx-page,
 .sx-results {
   display: flex;
   flex-direction: column;
-  gap: calc(22px * var(--d));
+  gap: var(--section-gap);
   min-width: 0;
 }
-.sx-page:not(.settings-diagnostics):not(.settings-about),
-.sx-results {
-  max-width: 780px;
-}
-.sg-head {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: -4px;
-}
+
 .sg-head-title {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text);
+  font-size: var(--fs-title);
 }
 .sg-head-sub {
-  margin: 0;
-  font-size: 13px;
+  margin: 4px 0 0;
   color: var(--muted);
 }
-
-/* ------------------------------------------------------------------ groups + rows */
-
 .sg-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
 .sg-group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 20px;
-  padding: 0 4px;
+  gap: 12px;
+  min-height: 24px;
 }
 .sg-group-title {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: var(--fs-lead);
+}
+.sg-group-head .btn {
+  margin: -4px -12px -4px 0;
 }
 .sg-box {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--fr-r, 12px);
-  box-shadow: var(--fr-shadow);
+}
+.sg-box > * {
+  padding: calc(12px * var(--density)) 16px;
+}
+.sg-box > :not([hidden]) ~ * {
+  border-top: 1px solid var(--line);
 }
 .sg-note {
+  max-width: 76ch;
   margin: 0;
-  padding: 0 4px;
-  font-size: 11.5px;
-  line-height: 1.6;
   color: var(--muted);
-}
-.sg-note-tip[title] {
-  cursor: help;
+  font-size: var(--fs-small);
 }
 
-/* Every direct child of a box is a row (also the shared Window settings controls). */
-.sg-box > *,
-.sg-list > .sg-row {
-  padding: calc(12px * var(--d)) 16px;
-}
-.sg-box > * + *,
-.sg-list > .sg-row + .sg-row {
-  border-top: 1px solid var(--border);
-}
-.sg-list {
-  display: flex;
-  flex-direction: column;
-  padding: 0 !important;
-}
 .sg-row {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 18px;
-  min-width: 0;
-}
-.sg-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 220px;
-  min-width: 0;
-}
-.sg-title {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  font-weight: 650;
-  color: var(--text);
-}
-.sg-hint {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-.sg-hint .kbd,
-.sg-title .kbd {
-  font-size: 10.5px;
-}
-.sg-hint .err {
-  color: var(--red);
-}
-.sg-tip {
-  display: inline-grid;
-  place-items: center;
-  color: var(--muted);
-  opacity: 0.7;
-  cursor: help;
-}
-.sg-tip:hover,
-.sg-tip:focus-visible {
-  opacity: 1;
-  color: var(--accent);
-}
-.sg-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  max-width: 100%;
-  margin-left: auto;
-}
-.sg-row.is-stack {
-  flex-direction: column;
-  align-items: stretch;
-}
-.sg-row.is-stack > .sg-text {
-  flex: none;
-}
-.sg-row.is-stack > .sg-control {
-  margin-left: 0;
-}
-.sg-row.is-stack > .sg-control > .input {
-  width: 100%;
-}
-.sg-row.is-stack .seg {
-  flex-wrap: wrap;
-}
-/* A row that only applies while the one above is on: indented, joined to its parent. */
-.sg-box > .sg-row.is-sub {
-  padding-left: 40px;
-  border-top-style: dashed;
+  gap: 8px 24px;
+  min-width: 0;
+  min-height: calc(56px * var(--density));
 }
 .sg-toggle {
   cursor: pointer;
 }
-.sg-block {
-  display: block;
-}
-.sg-input {
-  width: 230px;
-  max-width: 100%;
-}
-
-/* Sliders: track + value in the row's control slot. */
-.slider.sg-range {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 12px;
-  width: 230px;
-  max-width: 100%;
-}
-.sg-range input[type="range"] {
-  flex: 1;
+.sg-text {
+  flex: 1 1 200px;
   min-width: 0;
 }
-.sg-range-val {
-  min-width: 46px;
-  text-align: right;
+.sg-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--fw-strong);
+}
+.sg-hint {
+  display: block;
+  max-width: 72ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  text-wrap: pretty;
+}
+.sg-warn {
+  color: var(--ad);
+}
+.sg-tip {
+  display: inline-grid;
+  color: var(--muted);
+  cursor: help;
+}
+.sg-tip:hover {
+  color: var(--text);
+}
+.sg-control {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+  margin-left: auto;
+}
+.sg-control > .btn-ghost:last-child {
+  margin-right: -12px;
+}
+.sg-row.is-stack {
+  display: block;
+}
+.is-stack > .sg-control {
+  justify-content: stretch;
+  margin-top: 8px;
+}
+.sg-field {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.sg-row.is-sub {
+  padding-left: 32px;
+}
+.sg-block {
+  display: block;
+  min-height: 0;
+}
+.sg-mono,
+.sg-path {
+  font: 12px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+.sg-path {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sg-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--fw-strong);
+}
+.sg-state.is-good svg {
+  color: var(--good);
+}
+.sg-state.is-bad svg {
+  color: var(--ad);
+}
+.sg-state.is-off {
+  color: var(--muted);
+}
+.sg-alert {
+  display: flex;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+.sg-alert svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ad);
 }
 
-/* ------------------------------------------------------------------ advanced + reset */
+.sg-range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 232px;
+}
+.sg-range input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  border-radius: 16px;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+.sg-range input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--text-2) var(--fill), var(--pressed) var(--fill));
+}
+.sg-range input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--text);
+  appearance: none;
+}
+.sg-range-val {
+  min-width: 48px;
+  font-weight: var(--fw-strong);
+  text-align: right;
+}
 
 .sg-adv-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   align-self: flex-start;
-  height: 28px;
-  padding: 0 10px 0 6px;
-  border: 1px solid transparent;
-  border-radius: 99px;
+  gap: 8px;
+  height: 36px;
+  margin-left: -8px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
   background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 650;
-  cursor: pointer;
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+  transition: background-color var(--t-press), color var(--t-press);
 }
-.sg-adv-btn:hover:not(:disabled) {
+.sg-adv-btn:hover:enabled {
+  background: var(--panel);
   color: var(--text);
-  background: var(--panel-2);
 }
 .sg-adv-btn:disabled {
   cursor: default;
 }
-.sg-adv-btn:focus-visible {
-  outline: 2px solid var(--accent);
-}
 .sg-adv-chev {
+  color: var(--muted);
   transform: rotate(-90deg);
-  transition: transform 0.15s;
+  transition: transform var(--t-press);
 }
-.sg-adv.is-open .sg-adv-chev {
+.is-open > .sg-adv-btn > .sg-adv-chev {
   transform: none;
 }
 
-.sg-reset {
-  margin-top: 6px;
-  padding-top: calc(18px * var(--d));
-  border-top: 1px solid var(--border);
-}
-.sg-reset .sg-box {
-  background: transparent;
-  box-shadow: none;
-  border-color: color-mix(in srgb, var(--red) 28%, var(--border));
-}
-.sg-reset .sg-title {
-  font-weight: 600;
-}
-.view-settings .sg-reset .btn {
-  color: var(--red);
-}
-.view-settings .sg-reset .btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--red) 55%, transparent);
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-}
-
-/* ------------------------------------------------------------------ search */
-
-.sx-results .sg-head,
-.sx-results .sg-note {
-  display: none;
-}
-.sx-sec {
+.sx-found {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
-.sx-sec + .sx-sec {
-  padding-top: 8px;
-}
-.sx-sec-link {
+.sx-found-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   align-self: flex-start;
+  gap: 4px;
   padding: 0;
   border: 0;
+  border-radius: 4px;
   background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
 }
-.sx-sec-link:hover {
-  color: var(--accent);
+.sx-found-link svg {
+  color: var(--muted);
 }
-.sx-results .sg-reset {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-.sx-nomatch {
-  margin: 0;
-}
-
-/* ------------------------------------------------------------------ controls */
-
-/* Language picker (themed dropdown) sized like the other settings controls. */
-.view-settings .settings-dd .dd-trigger {
-  min-width: 150px;
-  height: 30px;
-  justify-content: space-between;
-}
-.view-settings .input {
-  text-overflow: ellipsis;
-}
-.view-settings .seg {
-  max-width: 100%;
-}
-
-/* One secondary style for every non-primary action in Settings: bordered, normal text contrast. */
-.view-settings .btn-ghost:not(.btn-xs),
-.view-settings .btn.ext-link {
-  border-color: var(--fr-line-2);
-  background: var(--fr-surface-2);
-  color: var(--text);
-}
-.view-settings .btn-ghost:not(.btn-xs):hover:not(:disabled),
-.view-settings .btn.ext-link:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: var(--fr-accent-soft);
-}
-.view-settings .btn:disabled {
-  opacity: 0.55;
-}
-.view-settings .sg-control .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-/* ------------------------------------------------------------------ appearance */
-
-.sg-box .swatches {
-  margin: 0;
-}
-.view-settings .win-preset {
-  color: var(--text);
-  border-color: var(--border-2);
-}
-.view-settings .win-preset:disabled {
-  opacity: 0.8;
-}
-.view-settings .win-preset-size {
+.sx-found-link:hover {
   color: var(--text-2);
 }
-.view-settings .win-preset.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-  background: var(--teal-bg);
-}
-.view-settings .win-preset.active .win-preset-label {
-  color: var(--teal-2);
-}
-.view-settings .win-preset.active .win-preset-glyph {
-  opacity: 1;
-  color: var(--accent);
-}
-/* The shared Window settings use the older toggle / field rows: match the row look. */
-.sg-window .toggle-label,
-.sg-window .field-label {
-  font-size: 13.5px;
-  font-weight: 650;
-}
-.sg-window .toggle-sub,
-.sg-window .field-hint {
-  font-size: 12px;
-}
-.sg-window .field-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-}
-.sg-window .field-row > .field-text {
-  flex: 1 1 220px;
+.sx-found :is(.sg-head, .sg-note, .about-head, .about-legal),
+.sx-results [hidden] {
+  display: none;
 }
 
-.sg-box > .display-note {
-  margin: 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--fr-r, 12px) var(--fr-r, 12px);
-}
-
-/* ------------------------------------------------------------------ in-game HUD + detection */
-
-.sg-block .hudset-stage {
-  min-height: 200px;
-}
-.sg-block.is-off .hudset-stage,
-.sg-block.is-off .hudset-screen {
-  filter: grayscale(0.8) brightness(0.75);
-}
-.sg-block .hudset-screen {
-  max-width: 400px;
-  margin: 0 auto;
-}
-.sg-control .hudset-order {
-  flex-direction: row;
-  gap: 2px;
-}
-.sg-control .hudset-order .btn {
-  width: 24px;
-  height: 24px;
-  font-size: 9px;
-}
-.sg-region {
-  display: grid;
-  grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-}
-@media (max-width: 960px) {
-  .sg-region {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .sg-region .screen {
-    max-width: 280px;
-  }
-}
-.sg-block .diag-calib-view {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sg-block .diag-calib-buttons {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.sg-block .diag-shot {
-  width: 100%;
-  max-width: 440px;
-}
-
-/* ------------------------------------------------------------------ hotkeys */
-
-.sg-row .kb-btn {
-  min-width: 170px;
-}
-.sg-block .ref {
-  margin-top: 6px;
-}
-/* The backtick is a hairline glyph: draw it larger and centred so "`" doesn't look like an empty key. */
-.kbd.kbd-tick {
+.kb-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 2em;
+  min-width: 148px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  transition: border-color var(--t-press);
 }
-.kbd-tick-glyph {
-  font-size: 1.7em;
-  font-weight: 800;
-  line-height: 0;
-  position: relative;
-  top: 0.32em;
+.kb-btn:hover {
+  border-color: var(--faint);
 }
-
-/* ------------------------------------------------------------------ diagnostics + about (cards) */
-
-.settings-cards {
-  container-type: inline-size;
+.kb-btn.recording {
+  border-color: var(--gold);
 }
-/* Two independent column stacks (masonry-like); full-width cards (.span-2) span both columns. */
-.view-settings .settings-cards {
-  display: block;
+.kb-rec {
+  color: var(--gold-text);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+}
+.sg-pairs {
   columns: 2;
-  column-gap: calc(14px * var(--d));
+  column-gap: 32px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
 }
-.view-settings .settings-cards > * {
+.sg-pairs li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  padding: 2px 0;
+  color: var(--text-2);
+  line-height: 1.4;
   break-inside: avoid;
-  margin: 0 0 calc(14px * var(--d));
 }
-.view-settings .settings-cards > .span-2 {
-  column-span: all;
+.sg-pairs li > :first-child {
+  flex: none;
+  min-width: 116px;
 }
-.view-settings .settings-cards > :not(.span-2) + .span-2 {
-  margin-top: calc(14px * var(--d));
+.sg-pairs .is-hit {
+  color: var(--ad);
+  font-weight: var(--fw-strong);
 }
-.view-settings .settings-cards .card {
+
+.themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(184px, 1fr));
+  gap: 8px;
+}
+.theme-opt {
   display: flex;
-  flex-direction: column;
-  gap: calc(14px * var(--d));
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+  text-align: left;
+  transition: background-color var(--t-press);
 }
-@media (max-width: 1100px) {
-  .view-settings .settings-cards {
-    columns: 1;
-  }
+.theme-opt:hover {
+  background: var(--raised);
 }
-
-/* Same label column in Status and Stats sources so the values line up. */
-.view-settings .diag-row,
-.view-settings .diag-rows-compact .diag-row {
-  grid-template-columns: 12px 170px minmax(0, 1fr);
+.theme-opt[aria-pressed="true"] {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--text);
 }
-/* Dot sits on the first text line, also on two-line rows. */
-.view-settings .diag-dot {
-  align-self: start;
-  margin-top: calc(0.5lh - 5px);
+.theme-opt > svg {
+  flex: none;
 }
-/* Event log: fixed time / source columns so the messages start at the same x. */
-.view-settings .diag-log li {
-  grid-template-columns: 11.5ch 7ch minmax(0, 1fr);
-}
-.view-settings .diag-log time {
-  white-space: nowrap;
-}
-@media (max-width: 960px) {
-  .view-settings .diag-row,
-  .view-settings .diag-rows-compact .diag-row {
-    grid-template-columns: 12px 130px minmax(0, 1fr);
-  }
-}
-
-.view-settings .credits li {
-  border-bottom-color: var(--border);
-}
-.view-settings .about-storage {
-  border-color: var(--border);
-}
-
-/* In-game HUD: a live preview beside the settings that stays in view while you scroll (wide
-   windows); on narrower ones it sits inline at the top instead. */
-.hudset-aside { display: none; }
-.hudset-main {
-  display: flex;
-  flex-direction: column;
-  gap: calc(22px * var(--d));
+.theme-name {
+  flex: 1;
   min-width: 0;
 }
-@media (min-width: 1320px) {
-  .sx-page.settings-overlay:not(:has(.sx-results)) { max-width: none; }
-  .hudset-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 780px) minmax(260px, 340px);
-    gap: calc(24px * var(--d));
-    align-items: start;
-  }
-  .hudset-inline { display: none; }
-  .hudset-aside {
-    position: sticky;
-    top: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 58px;
-  }
-  .hudset-aside .hudset-stage { min-height: 260px; }
-  .hudset-aside.is-off .hudset-stage { filter: grayscale(0.8) brightness(0.75); }
-  .hudset-aside-title {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .hudset-aside-note { font-size: 11.5px; color: var(--muted); }
-}
-
-/* "Also on the Overlays page" under the In-game HUD and Detection & layout headings. */
-.sg-also {
+.theme-chip {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--fr-r, 12px);
-  border: 1px dashed var(--border-2);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-.sg-also > svg {
   flex: none;
-  color: var(--accent);
+  align-items: center;
+  justify-content: space-between;
+  width: 52px;
+  height: 32px;
+  padding: 5px 8px 5px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
 }
-.sg-also-link {
+.theme-chip i {
+  width: 22px;
+  height: 100%;
+  border-left: 2px solid;
+  border-radius: 3px;
+}
+.theme-chip i + i {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+}
+.color-pick {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  font-weight: 650;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
   cursor: pointer;
 }
-.sg-also-link:hover {
-  color: var(--teal-2);
+.color-pick:hover {
+  background: var(--hover);
 }
-.sg-also-link:focus-visible {
-  outline: 2px solid var(--accent);
+.color-pick:focus-within {
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.sx-results .sg-also {
-  display: none;
+.color-pick i {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+.color-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.scan-area {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  width: 320px;
+  height: 180px;
+  margin: 4px auto;
+  padding: 32px 56px 52px;
+  overflow: hidden;
+  border-radius: var(--r-icon);
+  background: var(--bg);
+}
+.scan-area i {
+  flex: 1;
+  border-radius: 4px;
+  background: var(--pressed);
+}
+.scan-area span {
+  position: absolute;
+  border: 2px solid var(--text-2);
+  border-radius: 3px;
+}
+
+.sg-points {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+}
+.sg-points li {
+  display: flex;
+  gap: 10px;
+}
+.sg-points svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--good);
+}
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.about-license {
+  margin: 0;
+  color: var(--text-2);
+  font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.about-legal {
+  max-width: 88ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 1039px) {
+  .sx {
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 24px;
+  }
+  .sg-pairs {
+    columns: 1;
+  }
 }

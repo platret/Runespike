@@ -9,7 +9,7 @@
 
 import { keyLabel } from "../ui/keyLabel";
 import { t as tx } from "../i18n";
-import { setLanguage, t } from "../i18n";
+import { getLanguage, OVERLAY_PARTS, t, tf, useLanguage } from "../i18n";
 import { te } from "../i18nText";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getLayerState, layerActions, useLayer } from "../app/layerStore";
@@ -17,9 +17,10 @@ import { MiniHud, useHudEditing } from "./MiniHud";
 import { abilitySlotCss, type HudLayout } from "./hudSettings";
 import * as bridge from "../bridge";
 import { collectMask } from "./captureMask";
-import { AbilityArrow, Badge, RerollIcon, SAMPLE_CARDS, badgeStyle, noticesStyle } from "./layerParts";
+import { AbilityArrow, Badge, CheckIcon, RerollIcon, SAMPLE_CARDS, badgeStyle, noticesStyle } from "./layerParts";
 import type { LayerBadge } from "./layerView";
 import { LayoutEditor } from "./LayoutEditor";
+import "../ui/fonts.css";
 import "./layer.css";
 import { LoadingTags } from "./LoadingTags";
 
@@ -47,11 +48,10 @@ export default function Layer() {
     return () => root.classList.remove("nexis-layer");
   }, []);
 
-  // The HUD window has its own copy of the settings: follow the language too (remount on change).
-  const lang = useLayer((s) => s.settings.language);
+  const lang = useLanguage(useLayer((s) => (s.status === "loading" ? getLanguage() : s.settings.language)), OVERLAY_PARTS);
   const layout = useLayer((s) => s.settings.hud.layout);
   const editing = useHudEditing();
-  setLanguage(lang);
+  const big = useHudBig();
   // Badge size (and the notices, which share its unit) comes from the HUD layout.
   const rootStyle = { "--badge-scale": String(layout.badges.scale) } as CSSProperties;
   return (
@@ -72,11 +72,25 @@ export default function Layer() {
           <LevelUpArrow />
           <LoadingTags />
           <CalibrationPreview />
-          <MiniHud />
+          <MiniHud big={big} />
         </>
       )}
     </div>
   );
+}
+
+function useHudBig(): boolean {
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let alive = true;
+    void bridge.on<boolean>("hud-big", (on) => setBig(!!on)).then((u) => (alive ? (off = u) : u()));
+    return () => {
+      alive = false;
+      off?.();
+    };
+  }, []);
+  return big;
 }
 
 /** Tells the backend where we draw (a few times a second, only when it changed). */
@@ -145,8 +159,8 @@ function AugmentBadges() {
   if (!shown) return null;
   return (
     <div key={shown.map((b) => b.name).join("|")} className={`nl-badges ${visible ? "nl-in" : "nl-out"}`}>
-      {shown.map((b, i) => (
-        <Badge key={b.name} name={b.name} data={b} best={b.best} style={{ ...badgeStyle(region, b.x, badges, placement), animationDelay: `${i * 70}ms` }} />
+      {shown.map((b) => (
+        <Badge key={b.name} name={b.name} data={b} best={b.best} style={badgeStyle(region, b.x, badges, placement)} />
       ))}
     </div>
   );
@@ -164,8 +178,8 @@ function StatBadges() {
   if (!shown) return null;
   return (
     <div key={shown.map((b) => b.name).join("|")} className={`nl-badges nl-stat-badges ${visible ? "nl-in" : "nl-out"}`}>
-      {shown.map((b, i) => (
-        <Badge key={b.name} name={b.name} data={b} best={b.best} style={{ ...badgeStyle(region, b.x, badges, placement), animationDelay: `${i * 70}ms` }} />
+      {shown.map((b) => (
+        <Badge key={b.name} name={b.name} data={b} best={b.best} style={badgeStyle(region, b.x, badges, placement)} />
       ))}
     </div>
   );
@@ -200,7 +214,7 @@ function RerollNotice() {
       <div className={`nl-reroll ${visible ? "nl-in" : "nl-out"}`}>
         <RerollIcon />
         {t("Consider a reroll")}
-        <small>{te(shown.replace(/ — consider rerolling\.$| — a reroll will likely do better\.$/, ""))}</small>
+        <small>{te(shown).replace(/\. [^.]*\.$/, "")}</small>
       </div>
     </TopNotice>
   );
@@ -209,10 +223,10 @@ function RerollNotice() {
 // ------------------------------------------------------------------ pick reminder
 
 /** How long the "mark your pick" reminder stays up after an augment offer is detected. */
-export const PICK_REMINDER_MS = 8000;
+const PICK_REMINDER_MS = 8000;
 
 /**
- * Nexis can't see which card you click (that would mean watching your mouse), so a new offer
+ * The app can't see which card you click (that would mean watching your mouse), so a new offer
  * shows a short reminder to mark the pick in the app. Once per offer (a reroll is a new offer).
  */
 function PickReminder() {
@@ -241,7 +255,7 @@ function PickReminder() {
   return (
     <TopNotice>
       <div className={`nl-pick-reminder ${visible ? "nl-in" : "nl-out"}`} role="status">
-        {t("Mark your augment pick in Nexis")} · <b>{keyLabel(hotkey)}</b>
+        {t("Mark your augment pick")} · <b>{keyLabel(hotkey)}</b>
       </div>
     </TopNotice>
   );
@@ -272,7 +286,8 @@ function PickedNotice() {
   return (
     <TopNotice>
       <div className="nl-pick-reminder nl-picked nl-in" role="status">
-        ✓ {t("Picked")} <b>{name}</b>
+        <CheckIcon />
+        {t("Picked")} <b>{name}</b>
       </div>
     </TopNotice>
   );
@@ -322,14 +337,14 @@ function CalibrationPreview() {
   return (
     <div className="nl-calib">
       <div className="nl-calib-region" style={{ left: `${region.x * 100}vw`, top: `${region.y * 100}vh`, width: `${region.w * 100}vw`, height: `${region.h * 100}vh` }}>
-        <span>{tx("Nexis scan region \u2014 augment names must be inside")}</span>
+        <span>{tx("Scan region: augment names must be inside")}</span>
       </div>
       {(["Q", "W", "E", "R"] as const).map((k) => (
         <AbilityArrow key={k} slot={abilitySlotCss(hud, k)} label={k} sample />
       ))}
       {!realCards &&
         SAMPLE_CARDS.map((x, i) => (
-          <Badge key={i} name={`Sample augment ${i + 1}`} best={false} style={badgeStyle(region, x, badges, placement)} />
+          <Badge key={i} name={tf("Sample augment {n}", { n: i + 1 })} best={false} style={badgeStyle(region, x, badges, placement)} />
         ))}
     </div>
   );

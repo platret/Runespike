@@ -2,7 +2,7 @@
 // game data or runs the engine itself.
 
 import type { Page } from "@playwright/test";
-import { MIGRATED, act, emit, expect, liveGame, storeValue, test } from "./support";
+import { act, emit, expect, liveGame, nav, openHud, ready, riftGame, storeValue, test } from "./support";
 
 /** Every request the page makes (external hosts and dev-server modules). */
 function recordRequests(page: Page): string[] {
@@ -14,11 +14,13 @@ function recordRequests(page: Page): string[] {
 const ENGINE = /\/src\/(app\/store|engine\/(staticData|augments|build|threat|ocrMatch|statPicks)|app\/demo)\.ts/;
 const GAME_DATA = /ddragon\.leagueoflegends\.com|communitydragon\.org|hexmayhem\.com|op\.gg/;
 
+const EXTRAS = { hud: { showStats: true, levelArrows: true } };
+
 test("HUD layer renders a pushed view without loading game data or the engine", async ({ start }) => {
-  const page = await start({ path: "/?view=hud" });
+  const page = await start({ path: "/?view=hud", settings: EXTRAS });
   const urls = recordRequests(page);
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
   const settings = await storeValue<Record<string, unknown>>(page, "(s) => s.settings");
   const model = {
     path: [],
@@ -31,7 +33,7 @@ test("HUD layer renders a pushed view without loading game data or the engine", 
   };
   const view = {
     settings,
-    theme: null,
+    augments: true,
     live: { loading: false },
     game: { dead: false },
     demo: false,
@@ -63,7 +65,7 @@ test("HUD layer renders a pushed view without loading game data or the engine", 
 });
 
 test("main window sends the HUD only what changed, from events alone (no timers or frames)", async ({ start, context }) => {
-  const page = await start();
+  const page = await start({ settings: EXTRAS });
   const hud = await context.newPage();
   await hud.goto("/?view=hud");
   await hud.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string; view: unknown } } }).__nexis?.getState().view != null);
@@ -91,7 +93,7 @@ test("main window sends the HUD only what changed, from events alone (no timers 
   expect(before).toBeGreaterThan(0);
   await emit(page, "live-game", game);
   await emit(page, "shop-open", true);
-  await expect(hud.locator(".nl-stats")).toContainText("BUY");
+  await expect(hud.locator(".nl-stats")).toContainText("Buy");
   const sent = await hud.evaluate(() => (window as unknown as { __got: string[][] }).__got);
   // Only the shop state (and what depends on it) changed: never the sample or the settings.
   const after = sent.slice(before).flat();
@@ -105,7 +107,7 @@ test("main window sends the HUD only what changed, from events alone (no timers 
 });
 
 test("a reloaded HUD layer asks for the whole view again", async ({ start, context }) => {
-  const page = await start();
+  const page = await start({ settings: EXTRAS });
   await emit(page, "live-game", liveGame());
   const hud = await context.newPage();
   await hud.goto("/?view=hud");
@@ -115,15 +117,15 @@ test("a reloaded HUD layer asks for the whole view again", async ({ start, conte
 });
 
 test("stats box options: only the stats switched on are sent, in the chosen detail, labelled", async ({ start, context }) => {
-  const hudSettings = { idleDim: false, bench: { mode: "detailed", gpm: false, vis: true, compare: "champion" } };
-  const page = await start({ settings: { ...MIGRATED, hud: hudSettings } });
+  const hudSettings = { showStats: true, bench: { mode: "detailed", gpm: false, vis: true, compare: "champion" } };
+  const page = await start({ settings: { hud: hudSettings } });
   const hud = await context.newPage();
   await hud.goto("/?view=hud");
   await emit(page, "live-game", liveGame());
   const box = hud.locator(".nl-stats");
   await expect(box).toContainText("KDA");
   // Mayhem: no CS/min; gold/min switched off; vision on (your own number only: no games yet).
-  await expect(box.locator("[data-stat]")).toHaveText([/KP/, /KDA/, /VIS/]);
+  await expect(box.locator("[data-stat]")).toHaveText([/KP/, /KDA/, /Vision/]);
   await expect(box.locator('[data-stat="kda"] .nl-stats-diff')).toHaveText(/^[+−±]/);
   await expect(box.locator('[data-stat="vis"] .nl-stats-avg')).toHaveText("–");
   // Too few games on Ahri: the game average, and the box says so.
@@ -136,4 +138,74 @@ test("stats box options: only the stats switched on are sent, in the chosen deta
   await expect(box.locator(".nl-stats-avg")).toHaveCount(0);
   await expect(box.locator(".nl-stats-note")).toHaveCount(0);
   await expect(box.locator('[data-stat="kda"] .nl-stats-arrow')).toHaveText(/[▲▼•]/);
+});
+
+test("item panel by default, full view beside the scoreboard while the key is held", async ({ start }) => {
+  const page = await start({ path: "/?view=hud" });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const settings = await storeValue<Record<string, unknown>>(page, "(s) => s.settings");
+  const pick = (id: number, name: string, affordable: boolean) => ({
+    id, name, icon: "", cost: 3000, score: 90, kind: "damage", reason: "Hits tanks hard", reasons: ["Hits tanks hard", "Good into 3 bruisers"],
+    remaining: affordable ? 1200 : 3000, affordable, ...(affordable ? {} : { buyNow: { id: 1018, name: "Cloak of Agility", icon: "", cost: 600 } }),
+  });
+  const enemy = (name: string) => ({ championId: name, name, icon: "", level: 11, kills: 3, deaths: 2, assists: 4, fed: 0, fedLevel: "even", damage: "ad", items: [], armor: 90, magicResist: 45, health: 2100 });
+  const picks = {
+    status: "ok",
+    top: [pick(1, "Blade of The Ruined King", true), pick(2, "Infinity Edge", false), pick(3, "Lord Dominik's Regards", false)],
+    more: [pick(4, "Terminus", false)],
+    team: { apShare: 0.4, enemies: ["A", "B", "C", "D", "E"].map(enemy), notes: [] },
+    baseline: null,
+  };
+  const model = { path: [], threats: [], augments: [], canShop: false, stats: [], picks };
+  const view = { settings, augments: false, live: { loading: false }, game: { dead: false }, demo: false, model, sample: model, wake: true, shopOpen: false, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, myAugments: [], loadingTags: [] };
+  await emit(page, "hud-view", { full: true, view });
+  await expect(page.locator(".nl-hud .nl-pick")).toHaveCount(3);
+  await expect(page.locator(".nl-hud .nl-pick").first()).toContainText("Hits tanks hard");
+  await expect(page.locator(".nl-hud .nl-pick").nth(1)).toHaveText(/^(IE)?Infinity Edge3,000$/);
+  await expect(page.locator(".nl-stats")).toHaveCount(0);
+
+  await emit(page, "hud-big", true);
+  await expect(page.locator(".nl-big .nl-foe")).toHaveCount(5);
+  await expect(page.locator(".nl-hud")).toHaveCount(0);
+  await expect(page.locator(".nl-big")).toContainText("est. 90 armor / 45 MR");
+  const big = (await page.locator(".nl-big").boundingBox())!;
+  expect(big.x).toBeGreaterThanOrEqual(1440);
+  expect(big.y + big.height).toBeLessThanOrEqual(0.74 * 1080);
+
+  const long = "The bolt flies in a curve and marks you. Step inside the curve, then walk away.";
+  const counter = { name: "Diana", icon: "", dodge: [{ key: "Q", text: long, answer: { key: "E", text: "dash sideways out of it" } }, { key: "R", text: long }], wait: { key: "E", text: long } };
+  await emit(page, "hud-view", { full: false, view: { model: { ...model, counter } } });
+  await expect(page.locator(".nl-counter")).toContainText("Your E: dash sideways out of it");
+  await expect(page.locator(".nl-big .nl-foe")).toHaveCount(5);
+  const stack = (await page.locator(".nl-big-stack").boundingBox())!;
+  expect(stack.x).toBeGreaterThanOrEqual(1440);
+  expect(stack.width).toBeCloseTo(big.width, 0);
+  expect(stack.y + stack.height).toBeLessThanOrEqual(0.74 * 1080);
+
+  await emit(page, "hud-big", false);
+  await expect(page.locator(".nl-big")).toHaveCount(0);
+  await expect(page.locator(".nl-hud .nl-pick")).toHaveCount(3);
+  await emit(page, "hud-view", { full: false, view: { game: null, live: null } });
+  await expect(page.locator(".nl-hud")).toHaveCount(0);
+});
+
+test("the full view says how to counter the lane opponent, the small one doesn't, and a switch hides it", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  await hud.setViewportSize({ width: 1920, height: 1080 });
+  await emit(page, "live-game", riftGame());
+  await expect(hud.locator(".nl-hud .nl-pick")).toHaveCount(3);
+  await expect.poll(() => storeValue<string | undefined>(hud, "(s) => s.view.model.counter?.name")).toBe("Zed");
+  const counter = hud.locator(".nl-counter");
+  await expect(counter).toHaveCount(0);
+
+  await emit(hud, "hud-big", true);
+  await expect(counter).toContainText("Against Zed");
+  await expect(counter.locator(".nl-cue")).toHaveText(["Avoid Q", "Avoid R", "Wait for W"]);
+  await expect(hud.locator(".nl-big .nl-foe")).toHaveCount(5);
+
+  await nav(page, "Overlay").click();
+  await page.getByRole("switch", { name: "How to counter your lane opponent" }).click();
+  await expect(counter).toHaveCount(0);
+  await expect(hud.locator(".nl-big .nl-foe")).toHaveCount(5);
 });

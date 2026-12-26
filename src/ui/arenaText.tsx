@@ -3,6 +3,7 @@
 // 1st-place rate next to it where a champion's numbers are summarised.
 
 import type { ChampionStats } from "../engine/types";
+import { t } from "../i18n";
 import "./arena-text.css";
 
 /** Short label for a rate column / suffix: "Top 4" in Arena, else `fallback` ("Win", "WR", …). */
@@ -35,9 +36,9 @@ export function ArenaPlacement({ stats, className = "", showTop4 = true }: { sta
   return (
     <span className={`arena-place ${className}`}>
       {parts.map(([k, v, title], i) => (
-        <span key={k} title={title}>
+        <span key={k} title={t(title)}>
           {i > 0 && <span className="dim"> · </span>}
-          <span className="dim">{k} </span>
+          <span className="dim">{t(k)} </span>
           <b className="tnum">{v}</b>
         </span>
       ))}

@@ -1,6 +1,6 @@
 // Scouting tags on the loading screen: the main window builds them from the scouted profiles, the
 // HUD layer draws them in the gap between the two rows of player cards.
-import { act, emit, expect, storeValue, test } from "./support";
+import { act, emit, expect, ready, storeValue, test } from "./support";
 
 const SHOTS = process.env.LOADING_TAG_SHOTS;
 
@@ -32,10 +32,10 @@ test("main window sends the loading screen tags to the HUD layer (demo loading s
 test("HUD layer draws the tags in the gap between the rows, and drops them once the game starts", async ({ start }) => {
   const page = await start({ path: "/?view=hud" });
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
   const settings = await storeValue<Record<string, unknown>>(page, "(s) => s.settings");
   const model = { path: [], threats: [], augments: [], canShop: false, stats: [] };
-  const base = { settings, theme: null, live: { loading: true }, game: null, demo: false, model, sample: model, wake: false, shopOpen: false, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, myAugments: [] };
+  const base = { settings, augments: false, live: { loading: true }, game: null, demo: false, model, sample: model, wake: false, shopOpen: false, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, myAugments: [] };
   await emit(page, "hud-view", { full: true, view: { ...base, loadingTags: [
     { row: "top", col: 0, tags: [{ label: "Loss streak", tone: "bad" }, { label: "One-trick", tone: "info" }] },
     { row: "top", col: 3, tags: [{ label: "Win streak", tone: "good" }] },

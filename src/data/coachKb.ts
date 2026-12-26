@@ -34,7 +34,7 @@ const S = (max: string, start: string, note?: string): SkillPlan => ({
   ...(note ? { note } : {}),
 });
 
-const NEW = "Newer champion - order based on early consensus, double-check u.gg";
+const NEW = "Newer champion. Order based on early consensus, double-check u.gg";
 
 export const SKILL_ORDERS: Record<string, SkillPlan> = {
   Aatrox: S("QEW", "QEW"),
@@ -106,7 +106,7 @@ export const SKILL_ORDERS: Record<string, SkillPlan> = {
   Kassadin: S("QEW", "QEW"),
   Katarina: S("QEW", "QEW"),
   Kayle: S("EQW", "EQW"),
-  "Kayle:ad": S("EQW", "EQW", "AD on-hit: E still max - its on-hit scales with both AD and AP"),
+  "Kayle:ad": S("EQW", "EQW", "AD on-hit: E still max, since its on-hit scales with both AD and AP"),
   Kayn: S("QWE", "QEW"),
   "Kayn:red": S("QWE", "QEW", "Rhaast: Q/W deal % max HP"),
   "Kayn:blue": S("QWE", "QEW", "Shadow Assassin: Q first for burst, W for the long-range poke"),
@@ -115,7 +115,7 @@ export const SKILL_ORDERS: Record<string, SkillPlan> = {
   Kindred: S("QWE", "QWE"),
   Kled: S("QWE", "QEW"),
   KogMaw: S("WQE", "WQE"),
-  "KogMaw:ap": S("WEQ", "WEQ", "AP: rank R whenever possible - artillery spam is the damage"),
+  "KogMaw:ap": S("WEQ", "WEQ", "AP: rank R whenever possible, since artillery spam is the damage"),
   Leblanc: S("QWE", "QWE"),
   LeeSin: S("QEW", "QEW"),
   Leona: S("WEQ", "EQW"),
@@ -208,7 +208,7 @@ export const SKILL_ORDERS: Record<string, SkillPlan> = {
   Varus: S("QEW", "QEW"),
   "Varus:lethality": S("QEW", "QEW", "Lethality: Q poke max"),
   "Varus:onhit": S("QWE", "QWE", "On-hit: W (Blighted Quiver) second for on-hit damage"),
-  "Varus:ap": S("QEW", "QEW", "AP: Q then E - both carry big AP ratios"),
+  "Varus:ap": S("QEW", "QEW", "AP: Q then E, since both carry big AP ratios"),
   Vayne: S("QWE", "QWE"),
   Veigar: S("QWE", "QWE"),
   Velkoz: S("WQE", "QWE"),
@@ -242,17 +242,17 @@ export const GUIDES: Record<string, ChampionGuide> = {
   // ---------------------------------------------------------------- marksmen
   Aphelios: {
     summary:
-      "Hyper-carry with five weapons. Win by entering every fight with the right main/off-hand pair and dumping R on a clumped team - no recall in ARAM, so plan ammo before the fight starts.",
+      "Hyper-carry with five weapons. Win by entering every fight with the right main/off-hand pair and dumping R on a clumped team. There's no recall in ARAM, so plan ammo before the fight starts.",
     combos: [
       { name: "Gravitum root into Infernum", keys: "Gravitum AA (slow) → Gravitum Q (root) → W (swap to Infernum) → R", when: "Pick-off or teamfight start; R splash hits the rooted group" },
-      { name: "Infernum R teamfight", keys: "R (Infernum main) → W (swap) → AA", when: "Enemies clumped in the lane - biggest AoE damage" },
+      { name: "Infernum R teamfight", keys: "R (Infernum main) → W (swap) → AA", when: "Enemies clumped in the lane, biggest AoE damage" },
       { name: "Calibrum mark pop", keys: "Calibrum Q → W (swap) → AA (marked target, any range)", when: "Poke: marks are consumed by your next attacks from anywhere on the map you can see" },
       { name: "Crescendum turret", keys: "Crescendum Q (Sentry) → W (Severum) → Severum Q", when: "Melee range all-in or holding a choke vs divers" },
     ],
     tips: [
       "Watch the ammo counter: when main-hand hits 0 it is replaced by the next weapon in the queue (shown on the HUD), not by your off-hand.",
       "Burn bad weapons on minions between fights so a strong pair is ready for the next engage.",
-      "R applies your MAIN-hand weapon's bonus to everyone hit, then you keep attacking with that weapon - swap before R if needed.",
+      "R applies your MAIN-hand weapon's bonus to everyone hit, then you keep attacking with that weapon, so swap before R if needed.",
       "No recall: you cannot reset the rotation, so plan 1-2 fights ahead.",
     ],
     fights: {
@@ -283,10 +283,10 @@ export const GUIDES: Record<string, ChampionGuide> = {
       {
         title: "Best pairings (main / off-hand)",
         items: [
-          { name: "Poke / siege", text: "Calibrum / Infernum or Calibrum / Gravitum - long-range marks, then swap for splash or slow." },
-          { name: "Teamfight", text: "Infernum / Crescendum or Infernum / Calibrum - R splash into chakram stacks or marks on everyone." },
+          { name: "Poke / siege", text: "Calibrum / Infernum or Calibrum / Gravitum: long-range marks, then swap for splash or slow." },
+          { name: "Teamfight", text: "Infernum / Crescendum or Infernum / Calibrum: R splash into chakram stacks or marks on everyone." },
           { name: "Vs dive / peel", text: "Gravitum / anything (Q root), Crescendum turret + Gravitum off-hand (slowing turret), Severum Q to run." },
-          { name: "Vs tanks", text: "Crescendum / Severum or Infernum / Crescendum - sustained DPS and healing." },
+          { name: "Vs tanks", text: "Crescendum / Severum or Infernum / Crescendum: sustained DPS and healing." },
           { name: "1v1 / skirmish", text: "Severum / Crescendum or Crescendum / Severum." },
         ],
       },
@@ -294,9 +294,9 @@ export const GUIDES: Record<string, ChampionGuide> = {
         title: "Notable combos",
         items: [
           { name: "Gravitum Q → Infernum R", text: "Root a slowed group, swap, R with Infernum for splash on immobile targets." },
-          { name: "Infernum Q + Calibrum off-hand", text: "Duskwave fires Calibrum at everyone hit - marks the whole team for long-range pops." },
+          { name: "Infernum Q + Calibrum off-hand", text: "Duskwave fires Calibrum at everyone hit and marks the whole team for long-range pops." },
           { name: "Crescendum Sentry + Infernum/Gravitum off-hand", text: "Turret splashes (Infernum) or slows (Gravitum) to zone a choke." },
-          { name: "Severum Q + Crescendum off-hand", text: "Onslaught fires both weapons - fast chakram stacks and big healing." },
+          { name: "Severum Q + Crescendum off-hand", text: "Onslaught fires both weapons: fast chakram stacks and big healing." },
           { name: "Calibrum R", text: "Marks everyone hit; swap to a close-range weapon and pop marks for burst." },
         ],
       },
@@ -310,11 +310,11 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "Juggle two axes; drop to one when you need to move freely.",
-      "Do not step into enemy poke to catch an axe - a missed axe is cheaper than a lost fight.",
+      "Do not step into enemy poke to catch an axe. A missed axe is cheaper than a lost fight.",
       "E peels divers and interrupts dashes.",
-      "You lose a large part of your Adoration stacks on death - play safer when you have many.",
+      "You lose a large part of your Adoration stacks on death. Play safer when you have many.",
     ],
-    fights: { teamfight: "Hit the closest target with axes; E the diver.", poke: "Not great at poke - wait in safety and punish engages." },
+    fights: { teamfight: "Hit the closest target with axes; E the diver.", poke: "Not great at poke. Wait in safety and punish engages." },
   },
   Kalista: {
     summary: "Hop-kiting ADC. Stack spears with attacks and pop Rend (E); Fate's Call (R) throws your bound ally into the enemy.",
@@ -323,7 +323,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Fate's Call engage", keys: "R → (ally lands) → AA → E", when: "Bound engage ally (Malphite, Alistar, Sion...)" },
     ],
     tips: [
-      "Bind your Oathsworn with the Black Spear early - pick the best engage tank or a diver.",
+      "Bind your Oathsworn with the Black Spear early. Pick the best engage tank or a diver.",
       "E resets its cooldown when it kills a target: use minions to keep slows ready.",
       "Q through a minion it kills transfers spears to the next target.",
       "Move-click between autos to hop; never stand still.",
@@ -346,25 +346,71 @@ export const GUIDES: Record<string, ChampionGuide> = {
     summary: "Safe caster ADC. Spam Mystic Shot poke, keep Arcane Shift for escape, R for long-range finishing.",
     combos: [
       { name: "Proc W", keys: "W → Q (or AA)", when: "Mark with W, detonate with Q for damage + mana refund" },
-      { name: "Shift burst", keys: "W → E (aggressive) → Q", when: "Kill a low target - E bolt detonates W too" },
+      { name: "Shift burst", keys: "W → E (aggressive) → Q", when: "Kill a low target, since E bolt detonates W too" },
       { name: "Siege R", keys: "R → Q", when: "Hit the whole clumped team in the lane" },
     ],
     tips: [
-      "Every Q hit reduces all cooldowns by 1.5s - accuracy is your DPS.",
+      "Every Q hit reduces all cooldowns by 1.5s. Accuracy is your DPS.",
       "Hold E as escape vs assassins; using it aggressively is a commit.",
-      "R hits minions and the whole lane in ARAM - fire it into clumps.",
+      "R hits minions and the whole lane in ARAM. Fire it into clumps.",
     ],
+    fights: {
+      teamfight: "Stay at Q range and hit whoever is closest. Land W first when you can: the next hit on that target sets it off, and an ability gives you mana back.",
+      poke: "This is where you win. Q stops at the first enemy it hits, so aim past the minions.",
+      dive: "Keep E until the diver has used their dash or crowd control, then shift away.",
+      skirmish: "Land a few abilities first: five hits stack your passive to full attack speed. Then attack.",
+    },
+  },
+  Vayne: {
+    summary: "Late-game duelist. Every third hit in a row on the same enemy deals a share of its max health as true damage, so even tanks melt.",
+    combos: [
+      { name: "Three-hit trade", keys: "AA → Q → AA → E", when: "Condemn counts as the third hit" },
+      { name: "Wall stun", keys: "E → AA → Q → AA", when: "Only with a wall close behind them" },
+      { name: "All-in", keys: "R → Q → AA → Q → AA", when: "During R, each Tumble makes you invisible for a moment" },
+    ],
+    tips: [
+      "You are weak early. Take short three-hit trades and wait for items before long fights.",
+      "Stay on one target: switching loses the hits you stacked.",
+      "Keep E for whoever dives you. Start a fight with it only if it pins them to a wall.",
+    ],
+    fights: {
+      teamfight: "Hit the closest enemy you can reach safely: your true damage works on tanks too. Use R early, because it lasts longer when an enemy you damaged dies.",
+      poke: "You lose poke wars. Back off, keep your health up and wait until someone steps too close.",
+      dive: "Tumble during R to drop out of sight, then Condemn the diver away.",
+      skirmish: "Fight near walls: every Condemn into terrain is a stun.",
+    },
+  },
+  Nilah: {
+    summary: "Melee carry who gets very strong late. Q gives your attacks more range and makes them hit in a cone, W dodges basic attacks, and R pulls enemies together.",
+    combos: [
+      { name: "Short trade", keys: "Q → AA → AA → E (out)", when: "Land Q first, then leave through a minion or ally" },
+      { name: "Go in", keys: "E → Q → AA → W", when: "Use W when they start attacking you back" },
+      { name: "Teamfight", keys: "E → R → Q → AA", when: "R pulls them in, then your attacks hit them all" },
+    ],
+    tips: [
+      "Last-hitting minions gives you extra experience. Farm safely early and fight when you are a level ahead.",
+      "Land Q before you fight: it gives you range, attack speed and cone attacks for a few seconds.",
+      "Save W for their marksman. You dodge every basic attack while it is up, but abilities still hit you.",
+      "E goes through any unit, so a minion or an ally is your way out.",
+      "Your passive makes heals and shields from allies stronger and shares them, so a healer is a great lane partner.",
+    ],
+    fights: {
+      teamfight: "Don't go in first. Wait until their main crowd control is used, dash in with E, and use R when several enemies are close. It heals your team too.",
+      poke: "You can't match their range. Last-hit with Q, give up a few minions and wait for your level lead.",
+      dive: "Use W when their attackers turn on you, and keep a unit in reach to leave with E.",
+      skirmish: "Small fights near a minion wave suit you: dash between units to stay on your target.",
+    },
   },
   Jinx: {
     summary: "Hyper-carry that snowballs off takedowns (Get Excited!). Rocket splash in clumped ARAM fights is huge.",
     combos: [
       { name: "Zone", keys: "E (chompers) → W → Q (rockets) AA", when: "Chompers under a fleeing or diving enemy" },
-      { name: "Cleanup", keys: "R → Q (swap)", when: "Low HP targets anywhere - R damage scales with missing health" },
+      { name: "Cleanup", keys: "R → Q (swap)", when: "Low HP targets anywhere, since R damage scales with missing health" },
     ],
     tips: [
       "Use minigun to stack attack speed, then swap to rockets for splash.",
       "Chompers at your own feet stop divers.",
-      "A takedown gives huge move/attack speed - chain into the next target.",
+      "A takedown gives huge move/attack speed. Chain into the next target.",
     ],
   },
   Samira: {
@@ -374,7 +420,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Knock-up follow", keys: "(ally CC) → E → AA (passive) → Q → R", when: "Melee attacks vs airborne targets trigger passive execute-ish combo" },
     ],
     tips: [
-      "W destroys enemy projectiles - time it vs key skillshots and ults.",
+      "W destroys enemy projectiles. Time it vs key skillshots and ults.",
       "E refreshes on takedown: chain resets after the first kill.",
       "Go in after allied CC, never first.",
     ],
@@ -387,7 +433,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "Evolution thresholds: Q = 100 bonus AD, W = 100 AP, E = 100% bonus attack speed (levels also count).",
-      "R shields you - use it defensively onto plasma-marked targets.",
+      "R shields you. Use it defensively onto plasma-marked targets.",
       "In ARAM minions absorb Q: isolate targets at the side of the lane.",
     ],
   },
@@ -412,7 +458,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Assassin pick", keys: "E (through wall) → W → Q → R", when: "Blue: flank through terrain onto ranged carry" },
     ],
     tips: [
-      "Orb fills by damaging champions - in ARAM it fills fast; decide red vs blue before the first big fight.",
+      "Orb fills by damaging champions. In ARAM it fills fast; decide red vs blue before the first big fight.",
       "R (Umbral Trespass) needs a target you recently damaged; it makes you untargetable.",
       "Use R to dodge key skillshots or ults.",
     ],
@@ -420,10 +466,10 @@ export const GUIDES: Record<string, ChampionGuide> = {
       {
         title: "Rhaast (red) vs Shadow Assassin (blue)",
         items: [
-          { name: "Earning orbs", text: "Red orbs come from damaging MELEE champions, blue from damaging RANGED champions. The form whose bar fills first is offered - click the transform icon on the HUD to take it." },
+          { name: "Earning orbs", text: "Red orbs come from damaging MELEE champions, blue from damaging RANGED champions. The form whose bar fills first is offered. Click the transform icon on the HUD to take it." },
           { name: "Pick Rhaast (red)", text: "Vs 3+ melee / tanky comps, extended fights. Q and W deal % max HP; passive heals a % of damage to champions; W knocks up; R exit heals and deals % max HP." },
           { name: "Pick Shadow Assassin (blue)", text: "Vs ranged / squishy comps. Passive bonus damage in the first seconds of combat; W longer range and no longer stops movement; E lasts longer; R longer range." },
-          { name: "Builds", text: "Red: Black Cleaver, Sundered Sky, Sterak's - health/fighter. Blue: lethality (Youmuu's, Profane Hydra, Opportunity, Serylda's)." },
+          { name: "Builds", text: "Red: Black Cleaver, Sundered Sky, Sterak's (health and fighter items). Blue: lethality (Youmuu's, Profane Hydra, Opportunity, Serylda's)." },
         ],
       },
     ],
@@ -438,7 +484,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "Each target can only be stunned by E's attack once every few seconds.",
       "Awakening needs a passive charge; save it for the stance you need most in that fight.",
-      "Your attacks after a stance swap are empowered - weave autos between casts.",
+      "Your attacks after a stance swap are empowered. Weave autos between casts.",
     ],
     mechanics: [
       {
@@ -449,7 +495,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
           { name: "E Blazing Stampede", text: "Move speed; next attack stuns. Awakened: unstoppable while charging, longer speed." },
           { name: "R Wingborne Storm", text: "Storm around you damaging/slowing. Awakened: storm detaches and chases enemies. Max for AP/tank." },
           { name: "Awakening", text: "Recast a stance while you have a passive charge to Awaken it. Charges recover over time, faster with levels." },
-          { name: "Ranks", text: "R is not an ultimate - rank it like a basic ability when going storm." },
+          { name: "Ranks", text: "R is not an ultimate. Rank it like a basic ability when going storm." },
         ],
       },
     ],
@@ -457,12 +503,12 @@ export const GUIDES: Record<string, ChampionGuide> = {
   Jayce: {
     summary: "Poke/burst fighter that swaps between Hammer (melee) and Cannon (ranged). In ARAM, gated Shock Blast poke then hammer finish.",
     combos: [
-      { name: "Gated Shock Blast", keys: "E (gate) → Q (cannon)", when: "Long-range poke - gate boosts Q speed, range and damage" },
+      { name: "Gated Shock Blast", keys: "E (gate) → Q (cannon)", when: "Long-range poke. The gate boosts Q speed, range and damage." },
       { name: "Full burst", keys: "E → Q (cannon) → R → Q (hammer) → W → E (hammer)", when: "Poke then leap in; hammer E knocks them back toward your team" },
       { name: "Disengage", keys: "E (hammer) → R → E (gate) → Q", when: "Knock the diver away, swap and gate out" },
     ],
     tips: [
-      "Cannon W (Hyper Charge) gives three fast autos - use it right after a stance swap.",
+      "Cannon W (Hyper Charge) gives three fast autos. Use it right after a stance swap.",
       "Swapping forms empowers your next attack (cannon: armor/MR shred buff; hammer: armor/MR).",
       "Hammer E can knock enemies into your team or out of a fight.",
     ],
@@ -472,7 +518,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
         items: [
           { name: "Cannon (ranged)", text: "Q Shock Blast poke, W Hyper Charge attack speed, E Acceleration Gate (speed boost, boosts Q)." },
           { name: "Hammer (melee)", text: "Q leap slam, W Lightning Field (aura damage + mana restore), E Thundering Blow (knockback, % HP)." },
-          { name: "Cooldowns", text: "Each form tracks its own cooldowns - cast abilities in one form, swap, cast the other three." },
+          { name: "Cooldowns", text: "Each form tracks its own cooldowns. Cast abilities in one form, swap, cast the other three." },
         ],
       },
     ],
@@ -484,7 +530,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Trap pounce", keys: "W (trap) → R → W → E → Q", when: "Trap hit also marks them" },
     ],
     tips: [
-      "Spear damage scales with distance - throw from max range.",
+      "Spear damage scales with distance. Throw from max range.",
       "Human E heals allies and gives attack speed; use it between fights.",
       "Cougar Q executes low HP targets; pounce resets on takedown.",
     ],
@@ -507,7 +553,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "Human Q = % current HP; spider Q = % missing HP. Open with human, finish with spider.",
-      "Rappel makes you untargetable - dodge ults like Jhin R or Ezreal R.",
+      "Rappel makes you untargetable. Dodge ults like Jhin R or Ezreal R.",
       "Spiderlings absorb damage from turrets and minions.",
     ],
     mechanics: [
@@ -527,7 +573,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Flash R", keys: "Flash → R → W → Q", when: "Mega Gnar into a clumped team near wall" },
     ],
     tips: [
-      "Rage decays out of combat - stop attacking at 70-90% Rage to time the transform.",
+      "Rage decays out of combat. Stop attacking at 70-90% Rage to time the transform.",
       "Mega Gnar lasts about 15s; after it, you get a cooldown before rage builds again.",
       "Mini Gnar: kite with Q boomerang and E hop off enemies.",
     ],
@@ -550,9 +596,9 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "AoE", keys: "R → EE (pull) → QQ", when: "Teamfight on clumped enemies" },
     ],
     tips: [
-      "QW (Severing Bolt) deals extra damage to immobile/isolated targets - follow CC.",
+      "QW (Severing Bolt) deals extra damage to immobile/isolated targets. Follow CC.",
       "WW shields an ally; WQ speeds allies.",
-      "Spells have separate cooldowns per subject - choose one per subject.",
+      "Spells have separate cooldowns per subject. Choose one per subject.",
     ],
     mechanics: [
       {
@@ -579,7 +625,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "When Skaarl HP hits 0, Kled dismounts; regain Courage by attacking enemies.",
-      "R gives allies a speed trail - use it to start fights.",
+      "R gives allies a speed trail. Use it to start fights.",
       "Q pulls target after a short delay if they stay leashed.",
     ],
     mechanics: [
@@ -597,12 +643,12 @@ export const GUIDES: Record<string, ChampionGuide> = {
       "Element-swapping assassin. Grab the right element with W, then R into the Howling Abyss walls to stun a whole clump of enemies.",
     combos: [
       { name: "Wall stun", keys: "W (terrain) → E → Q → R (aim so they land in the wall) → AA", when: "Enemy near the lane edge or a turret wall" },
-      { name: "Flash R", keys: "E → Flash → R", when: "R knock pushes enemies into terrain behind them - flash to fix the angle" },
+      { name: "Flash R", keys: "E → Flash → R", when: "R knock pushes enemies into terrain behind them, so flash to fix the angle" },
       { name: "River root pick", keys: "W (river) → E → Q (root) → AA → R", when: "Need lockdown on a mobile carry" },
     ],
     tips: [
       "R stuns enemies knocked into terrain, and the shockwave travels along walls/river/brush to stun everyone touching them.",
-      "Howling Abyss has walls everywhere - every fight near the lane edge is an R opportunity.",
+      "Howling Abyss has walls everywhere. Every fight near the lane edge is an R opportunity.",
       "W refreshes the element and resets your auto; dash with it to the element you need.",
       "Don't E in first vs heavy CC; wait for their engage to be used.",
     ],
@@ -615,7 +661,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
         title: "Element choice (W, then Q)",
         items: [
           { name: "Terrain (rock)", text: "Q deals bonus damage to low-HP enemies (below 50%). Pick for burst and cleanup." },
-          { name: "River (water)", text: "Q leaves a slowing area that roots. Needs water terrain - Howling Abyss has none, so in ARAM you mostly use terrain and brush." },
+          { name: "River (water)", text: "Q leaves a slowing area that roots. Needs water terrain. Howling Abyss has none, so in ARAM you mostly use terrain and brush." },
           { name: "Brush (grass)", text: "Q leaves a field that grants camouflage + move speed. Pick to flank or escape." },
           { name: "Element source", text: "W must target a nearby wall, brush or water to take that element; it lasts until you use a new one." },
         ],
@@ -630,10 +676,10 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Escape", keys: "W (away / over wall) → E → Q", when: "Disengage from divers" },
     ],
     tips: [
-      "Soldiers only deal damage when you attack an enemy in their range - always auto through a soldier.",
+      "Soldiers only deal damage when you attack an enemy in their range. Always auto through a soldier.",
       "Keep one W charge for escape: E needs a soldier to dash to.",
-      "R (Emperor's Divide) wall blocks enemy dashes - use it to peel your carry.",
-      "On a destroyed allied turret you can raise a Sun Disc (passive) - strong defense near your base.",
+      "R (Emperor's Divide) wall blocks enemy dashes. Use it to peel your carry.",
+      "On a destroyed allied turret you can raise a Sun Disc (passive) for a strong defense near your base.",
     ],
     fights: {
       poke: "Q soldiers into the minion wave and enemy frontline; 3 soldiers stacked hit hard.",
@@ -647,21 +693,21 @@ export const GUIDES: Record<string, ChampionGuide> = {
           { name: "W Arise!", text: "Summons a soldier (stores charges). Soldier stabs whenever you attack an enemy within its reach; damage hits in a line." },
           { name: "Q Conquering Sands", text: "Sends all soldiers to a location, damaging and slowing along the way." },
           { name: "E Shifting Sands", text: "Shield + dash to a soldier; stops on the first enemy champion hit (knocks up)." },
-          { name: "Shurima Shuffle", text: "Cast Q while E is dashing - you keep dashing to the new soldier position, reaching behind the target for R." },
+          { name: "Shurima Shuffle", text: "Cast Q while E is dashing. You keep dashing to the new soldier position, reaching behind the target for R." },
         ],
       },
     ],
   },
   Viego: {
-    summary: "Possession skirmisher. Every takedown lets you take over the corpse, use its basic abilities and heal - chain resets in the five-man ARAM fights.",
+    summary: "Possession skirmisher. Every takedown lets you take over the corpse, use its basic abilities and heal, so you chain resets in the five-man ARAM fights.",
     combos: [
       { name: "Standard", keys: "W (charge stun) → Q → AA → AA (passive proc) → E", when: "Engage a single target from mist" },
       { name: "Reset chain", keys: "takedown → possess → their abilities → R (exit + execute)", when: "Teamfight with multiple low targets" },
     ],
     tips: [
       "Possessing heals you and grants their basic abilities and items' stats; your R remains usable and ends possession.",
-      "R (Heartbreaker) deals more to low HP targets - use it to execute and to dash out of a bad possession.",
-      "E mist gives camouflage and attack speed near walls - ARAM lane edges are perfect.",
+      "R (Heartbreaker) deals more to low HP targets. Use it to execute and to dash out of a bad possession.",
+      "E mist gives camouflage and attack speed near walls. ARAM lane edges are perfect.",
       "Possess a tank or strong-CC champion when you are low to survive and peel.",
     ],
     fights: { teamfight: "Wait for the first death, then possess and chain.", skirmish: "Strong 1v1 with Q double-hit + W stun." },
@@ -683,7 +729,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Steal and use", keys: "R (Hijack) → stolen ult", when: "Grab a big ult and use it in the same or next fight" },
     ],
     tips: [
-      "W heals more the lower your HP - use it late in the trade, not first.",
+      "W heals more the lower your HP. Use it late in the trade, not first.",
       "Stolen ult cooldown is based on the original's; you can hold it.",
       "Hijack has range and the ult stays until used.",
       "Prioritize AoE engages (Malphite, Amumu, Orianna) over self-buff ults.",
@@ -696,7 +742,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
           { name: "Engage", text: "Malphite R, Amumu R, Leona R, Sejuani R, Jarvan IV R, Orianna R, Wukong R, Rell R, Nautilus R." },
           { name: "Damage", text: "Annie R (Tibbers), Fiddlesticks R, Kennen R, Karthus R, Lux R, Ziggs R, Miss Fortune R, Brand R." },
           { name: "Utility / save", text: "Soraka R (global heal), Taric R, Zilean R, Kayle R, Kindred R, Lulu R." },
-          { name: "Avoid", text: "Transformation ults (Jayce, Nidalee, Elise R) and passive stat ults - low value." },
+          { name: "Avoid", text: "Transformation ults (Jayce, Nidalee, Elise R) and passive stat ults, which are low value." },
         ],
       },
     ],
@@ -706,13 +752,13 @@ export const GUIDES: Record<string, ChampionGuide> = {
     summary: "Play-making skirmisher. Land Sonic Wave, then kick a priority target into your team (Insec) or kick the tank into its own carries.",
     combos: [
       { name: "Insec (no wards)", keys: "Q → Q (recast) → W (to ally/minion behind target) → R", when: "Kick the carry into your team; ARAM has no wards, use allies/minions" },
-      { name: "Flash Insec", keys: "Q → Q (recast) → R → Flash (during R cast)", when: "Flash behind as R casts - same result, harder to read" },
+      { name: "Flash Insec", keys: "Q → Q (recast) → R → Flash (during R cast)", when: "Flash behind as R casts for the same result, harder to read" },
       { name: "Standard", keys: "Q → Q (recast) → AA → E → E (recast) → AA → R", when: "Single-target kill" },
     ],
     tips: [
-      "Q2 deals more damage the lower the target's HP - use it to finish, not open, when they are healthy.",
-      "Each ability empowers two autos (attack speed + energy) - weave autos for energy.",
-      "R kicked target knocks up everyone it passes through - aim through clumps.",
+      "Q2 deals more damage the lower the target's HP. Use it to finish, not open, when they are healthy.",
+      "Each ability empowers two autos (attack speed + energy). Weave autos for energy.",
+      "R kicked target knocks up everyone it passes through. Aim through clumps.",
       "W shield on an ally doubles as a gap-closer; keep it to escape after Insec.",
     ],
     fights: { teamfight: "Wait for engage, then kick the frontline back into their backline or the carry into your team.", skirmish: "Q on health relic contests and picks." },
@@ -725,23 +771,23 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Engage", keys: "E → R → Q → W → AA → Q → Q → R (recast)", when: "Standard all-in" },
     ],
     tips: [
-      "R2 (Wind Slash) damage scales with missing HP - fire it on low targets or a clump.",
+      "R2 (Wind Slash) damage scales with missing HP. Fire it on low targets or a clump.",
       "E shield blocks a big ability; hold it for enemy burst instead of only gap-closing.",
       "Third Q jumps thin walls on the lane edge.",
-      "W stun is short range - get close first.",
+      "W stun is short range. Get close first.",
     ],
   },
   Yasuo: {
     summary: "Melee carry that needs knockups. Stack Q, block projectiles with Wind Wall, R any airborne enemies (yours or allies' knockups).",
     combos: [
       { name: "Beyblade", keys: "E → Q3 (during E) → Flash (during EQ) → R", when: "Knock up several enemies at once" },
-      { name: "EQ circle", keys: "E → Q", when: "Q during E becomes a circle - stack Q on minions while closing in" },
+      { name: "EQ circle", keys: "E → Q", when: "Q during E becomes a circle, so stack Q on minions while closing in" },
       { name: "Ally knockup", keys: "(ally knockup) → R → Q → AA", when: "Malphite/Alistar/Gragas etc. R off allies' airborne" },
     ],
     tips: [
       "W (Wind Wall) blocks every projectile including ults like Jinx R and Ashe R.",
-      "E can't target the same unit twice quickly - minions are your route.",
-      "R grants armor pen on crits - commit fully after R.",
+      "E can't target the same unit twice quickly. Minions are your route.",
+      "R grants armor pen on crits. Commit fully after R.",
       "Shield passive (Way of the Wanderer) charges while moving.",
     ],
   },
@@ -753,8 +799,8 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Flash R", keys: "R → Flash", when: "Re-angle R to hit more targets" },
     ],
     tips: [
-      "E return location is safe ground - start E from behind your frontline.",
-      "E re-deals a % of damage done during it - burst everything while in spirit form.",
+      "E return location is safe ground. Start E from behind your frontline.",
+      "E re-deals a % of damage done during it. Burst everything while in spirit form.",
       "Q3 is a dash knockup; it stacks from Q hits on minions.",
       "Don't R into five enemies without follow-up.",
     ],
@@ -769,7 +815,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       "Q minions near death to dash toward the fight (passive stacks too).",
       "Max passive stacks (4) for extra attack speed and on-hit.",
       "W reduces damage while charging; release to damage.",
-      "R creates a blade wall that slows - zone enemies.",
+      "R creates a blade wall that slows. Zone enemies.",
     ],
   },
   Camille: {
@@ -779,21 +825,21 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Isolate", keys: "R → Q → AA → Q → W", when: "R the carry so their team can't reach" },
     ],
     tips: [
-      "Q2 deals true damage if delayed - wait a moment after Q1.",
+      "Q2 deals true damage if delayed. Wait a moment after Q1.",
       "W outer edge slows and heals.",
-      "E only dashes from walls - use lane walls in ARAM.",
+      "E only dashes from walls. Use lane walls in ARAM.",
       "Passive shields vs physical or magic based on target.",
     ],
   },
   Fiora: {
     summary: "Duelist. Strike Vitals for true damage and healing; Riposte parries damage and stuns if it blocks CC.",
     combos: [
-      { name: "Vital trade", keys: "Q (into the vital side) → AA → E → AA", when: "Q prefers hitting a Vital - aim it at the marked side" },
+      { name: "Vital trade", keys: "Q (into the vital side) → AA → E → AA", when: "Q prefers hitting a Vital, so aim it at the marked side" },
       { name: "Grand Challenge", keys: "R → Q → AA → E → AA → Q → AA", when: "Pop all 4 Vitals (or kill the target) to create a healing zone for your team" },
-      { name: "Parry", keys: "W (toward enemy)", when: "Time on the key CC (Leona E, Morgana Q...) - a blocked CC stuns the attacker" },
+      { name: "Parry", keys: "W (toward enemy)", when: "Time on the key CC (Leona E, Morgana Q...). A blocked CC stuns the attacker." },
     ],
     tips: [
-      "Vitals refresh every few seconds and show a direction - reposition to hit them.",
+      "Vitals refresh every few seconds and show a direction. Reposition to hit them.",
       "R on a tank still wins: Vitals deal % max HP true damage.",
       "Don't waste W on minion/auto damage when a key CC is up.",
       "Health relics + Ravenous Hydra sustain is key in ARAM since you can't recall.",
@@ -809,7 +855,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "Q edges knock up and deal extra damage; the center does far less.",
       "R duration extends with takedowns; it also fears minions.",
-      "Anti-heal (Executioner's, Morello) wrecks you - build Sterak's/Death's Dance vs it.",
+      "Anti-heal (Executioner's, Morello) wrecks you. Build Sterak's/Death's Dance vs it.",
       "Fight in long extended brawls, not in poke phases.",
     ],
   },
@@ -821,8 +867,8 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Through-wall bubble", keys: "E (over a wall) → Q1 → Q2", when: "E travels much farther when it passes over terrain" },
     ],
     tips: [
-      "Sleeping targets take bonus true damage from the next hit - use Q, never an auto.",
-      "R returns you to where you cast it after 1s - safe poke angle.",
+      "Sleeping targets take bonus true damage from the next hit. Use Q, never an auto.",
+      "R returns you to where you cast it after 1s for a safe poke angle.",
       "W picks up summoner spell and item-active shards dropped by enemies.",
       "E traps (bubbles) left on the ground near walls zone choke points.",
     ],
@@ -834,7 +880,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Shroud trade", keys: "Q → W → AA → Q", when: "Shroud gives energy + move speed; leave the passive ring for an empowered auto" },
     ],
     tips: [
-      "R2 deals more damage the lower the target's HP - finish with it.",
+      "R2 deals more damage the lower the target's HP. Finish with it.",
       "Shroud is invisible but still hit by AoE and true sight (Pink wards don't exist in ARAM).",
       "E2 dashes to the marked target; mark a minion to escape.",
       "Leave the passive ring to empower your next auto.",
@@ -848,7 +894,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "E can target allies, enemies, minions, or daggers.",
-      "R channel is canceled by CC - wait for enemy CC to be used.",
+      "R channel is canceled by CC. Wait for enemy CC to be used.",
       "Pick daggers inside enemy groups for AoE damage.",
     ],
   },
@@ -860,8 +906,8 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Trade", keys: "W → Q → AA → E (out)", when: "Short trade, then E back to safety" },
     ],
     tips: [
-      "E makes you untargetable - dodge Malphite R, Leona E, Lux Q, Ashe R, turret shots.",
-      "Shark knocks up everyone near the attached target - aim at clumps.",
+      "E makes you untargetable. Dodge Malphite R, Leona E, Lux Q, Ashe R, turret shots.",
+      "Shark knocks up everyone near the attached target. Aim at clumps.",
       "Q passes through the target; use it on a minion behind them to escape.",
       "Don't open with E: it is your only defensive tool.",
     ],
@@ -869,14 +915,14 @@ export const GUIDES: Record<string, ChampionGuide> = {
   Ekko: {
     summary: "Burst assassin. Pre-place Parallel Convergence (W) and dash into it; Chronobreak (R) undoes a bad dive and heals.",
     combos: [
-      { name: "W stun", keys: "W (on target's path) → E (Phase Dive) → AA → Q → (Q returns)", when: "Cast W early - the field arms after a delay, then you stand in it for a shield + stun" },
-      { name: "R burst", keys: "E → AA → Q → R", when: "Go in, then rewind to your old position - R damages around the landing spot" },
+      { name: "W stun", keys: "W (on target's path) → E (Phase Dive) → AA → Q → (Q returns)", when: "Cast W early. The field arms after a delay, then you stand in it for a shield + stun." },
+      { name: "R burst", keys: "E → AA → Q → R", when: "Go in, then rewind to your old position. R damages around the landing spot." },
     ],
     tips: [
       "Third hit on a target (passive Z-Drive Resonance) deals bonus damage and gives speed.",
-      "Watch your 'ghost' trail - R returns you to where you were 4s ago.",
+      "Watch your 'ghost' trail. R returns you to where you were 4s ago.",
       "R landing in enemy clumps is part of your damage.",
-      "W cast range is huge - use it to zone chokes in ARAM.",
+      "W cast range is huge. Use it to zone chokes in ARAM.",
     ],
   },
   Zed: {
@@ -887,10 +933,10 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Escape", keys: "W (recast swap) or R (recast swap)", when: "Swap to a shadow to dodge" },
     ],
     tips: [
-      "Shadows copy Q and E - align them to hit the same target.",
-      "R untargetable during the dash - dodge key abilities.",
+      "Shadows copy Q and E, so align them to hit the same target.",
+      "R untargetable during the dash. Dodge key abilities.",
       "Buy Edge of Night / Zhonya-style defenses vs heavy CC comps.",
-      "In ARAM, poke is weak vs sustain - focus on assassinating the carry.",
+      "In ARAM, poke is weak vs sustain, so focus on assassinating the carry.",
     ],
   },
   Talon: {
@@ -901,8 +947,8 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "Passive: three separate ability hits on a champion trigger a big bleed on your next auto.",
-      "E Assassin's Path jumps over walls - good for escaping or flanking.",
-      "W returns - hit with both passes for more damage.",
+      "E Assassin's Path jumps over walls, which is good for escaping or flanking.",
+      "W returns. Hit with both passes for more damage.",
       "Q is a leap from range; in melee range it crits instead.",
     ],
   },
@@ -912,12 +958,12 @@ export const GUIDES: Record<string, ChampionGuide> = {
     combos: [
       { name: "Full burst", keys: "Q (root) → E → R → AA (passive) → E (recast)", when: "Rooted target can't dodge R" },
       { name: "Poke", keys: "E → AA (passive) → E (recast)", when: "Safe poke; autos detonate Illumination" },
-      { name: "Lane R", keys: "R (through the minion wave)", when: "R hits everything in a long line - great for clumped enemies" },
+      { name: "Lane R", keys: "R (through the minion wave)", when: "R hits everything in a long line, great for clumped enemies" },
     ],
     tips: [
-      "Q roots up to two targets - throw it through the first champion to catch a second.",
+      "Q roots up to two targets. Throw it through the first champion to catch a second.",
       "W shield goes out and back; hit allies both ways for double shield.",
-      "R has a short cooldown and hits the whole lane - fire it every time enemies clump.",
+      "R has a short cooldown and hits the whole lane, so fire it every time enemies clump.",
       "Stay at max range; you have no escape.",
     ],
     fights: { poke: "E + R every cooldown on clumps.", teamfight: "Root the diver or the engager, then R the group." },
@@ -932,7 +978,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "E stun lasts longer the farther it travels.",
       "W center deals bonus damage and a bigger slow.",
-      "Don't R when divers are near - you are immobile.",
+      "Don't R when divers are near. You are immobile.",
       "Mana Surge passive: autos on enemies restore mana; use them on minions.",
     ],
     fights: { poke: "Main role; stay at max distance.", dive: "E the diver, W under you, back off." },
@@ -947,7 +993,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "R center deals bonus damage; aim at the clump middle.",
       "Short Fuse passive empowers your next auto every few seconds.",
-      "In ARAM, turrets die fast to W - always push with it.",
+      "In ARAM, turrets die fast to W. Always push with it.",
     ],
     fights: { poke: "Q spam into minions/champions.", teamfight: "R on the clumped frontline." },
   },
@@ -960,20 +1006,20 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "W is the main poke and wave clear; it detonates after a delay.",
       "R turns to follow your cursor; it can be cancelled by CC.",
-      "Stay behind the frontline - you are immobile.",
+      "Stay behind the frontline. You are immobile.",
     ],
     fights: { poke: "W + Q from max range.", teamfight: "R from flank into clumps." },
   },
   Orianna: {
-    summary: "Control mage. Everything happens where the Ball is - put it on your engager with E and Shockwave the whole enemy team.",
+    summary: "Control mage. Everything happens where the Ball is. Put it on your engager with E and Shockwave the whole enemy team.",
     combos: [
-      { name: "Engage Shockwave", keys: "E (on diving ally) → R", when: "Ally lands in the enemy team - instant R on everyone around them" },
+      { name: "Engage Shockwave", keys: "E (on diving ally) → R", when: "Ally lands in the enemy team for an instant R on everyone around them" },
       { name: "Q R", keys: "Q (ball into clump) → R", when: "No engager; R as soon as the ball arrives" },
       { name: "Poke", keys: "Q → W", when: "Dissonance slows enemies and speeds allies" },
     ],
     tips: [
       "E on an ally shields them and damages enemies the ball passes through.",
-      "Flash does not move the ball - Flash R only works if the ball is on you.",
+      "Flash does not move the ball. Flash R only works if the ball is on you.",
       "Passive: your autos deal bonus magic damage stacking on the same target.",
       "W speed zone helps your team run away or chase.",
     ],
@@ -1000,7 +1046,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "R charm", keys: "R → E → Q → W → R → R", when: "Dash close for a guaranteed charm" },
     ],
     tips: [
-      "Q's return path deals true damage - position so both passes hit.",
+      "Q's return path deals true damage. Position so both passes hit.",
       "Champion takedowns during R grant an extra dash.",
       "Keep one R dash to escape after the burst.",
       "Passive heals you after collecting enough soul fragments (minions/champions).",
@@ -1019,7 +1065,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "Q marks the target; any other ability hitting it detonates the mark for extra damage.",
-      "Recast W within the window to return to the launch pad - your main escape.",
+      "Recast W within the window to return to the launch pad, your main escape.",
       "E chain roots if the target stays leashed until it ends.",
       "Passive: dropping low makes you invisible briefly and spawns a decoy clone.",
     ],
@@ -1032,12 +1078,12 @@ export const GUIDES: Record<string, ChampionGuide> = {
     summary: "Poke/burst mage. Stack Overwhelm with every hit, reflect enemy projectiles with Rebuttal, then Golden Eclipse hits every stacked enemy at once.",
     combos: [
       { name: "Root burst", keys: "E (root center) → Q → AA (empowered) → R", when: "E roots in the center, slows on the edge" },
-      { name: "Reflect", keys: "W (on enemy projectile/ult)", when: "Reflects projectiles back - huge vs Ezreal, Jinx R, Caitlyn, Varus" },
-      { name: "Team R", keys: "R", when: "R hits every enemy with Overwhelm stacks, anywhere - poke the team first" },
+      { name: "Reflect", keys: "W (on enemy projectile/ult)", when: "Reflects projectiles back, huge vs Ezreal, Jinx R, Caitlyn, Varus" },
+      { name: "Team R", keys: "R", when: "R hits every enemy with Overwhelm stacks, anywhere, so poke the team first" },
     ],
     tips: [
       "Overwhelm executes a target when its stacks exceed their remaining HP.",
-      "After casting an ability, your next autos fire extra bolts (passive) - weave them.",
+      "After casting an ability, your next autos fire extra bolts (passive). Weave them.",
       "Hold W for the scariest projectile, not random minion damage.",
     ],
     fights: { poke: "Q volleys on clumps to stack everyone, then R.", dive: "W the diver's projectile, E root, walk away." },
@@ -1045,14 +1091,14 @@ export const GUIDES: Record<string, ChampionGuide> = {
   Aurora: {
     summary: "Mobile burst mage. Twofold Hex poke, Across the Veil hops, and Between Worlds traps enemies inside a looping zone.",
     combos: [
-      { name: "Burst", keys: "E → Q → Q (recast) → AA → W", when: "E knocks you back while slowing - recast Q pulls the spirit back through them" },
+      { name: "Burst", keys: "E → Q → Q (recast) → AA → W", when: "E knocks you back while slowing, then recast Q pulls the spirit back through them" },
       { name: "R trap", keys: "R (on target) → E → Q → Q (recast)", when: "Enemies crossing the zone edge loop to the other side" },
     ],
     tips: [
       "Passive: damaging an enemy burns spirits off them, giving you speed and healing.",
-      "W makes you invisible briefly - hop out of danger or into a flank.",
+      "W makes you invisible briefly. Hop out of danger or into a flank.",
       "Q recast damage increases vs lower HP targets.",
-      "Inside R you also loop - use it to escape the enemy frontline.",
+      "Inside R you also loop. Use it to escape the enemy frontline.",
     ],
     fights: { teamfight: "R the backline group from a flank.", dive: "E knockback + W hop away." },
   },
@@ -1094,7 +1140,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "Hook through minion gaps; in ARAM, fish near the side of the lane.",
       "Mana Barrier passive shields you when low.",
-      "R silence is an AoE - hit as many as possible.",
+      "R silence is an AoE. Hit as many as possible.",
     ],
     fights: { poke: "Fish for hooks; one pick wins the fight.", teamfight: "Peel with E on divers." },
   },
@@ -1119,9 +1165,9 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Flash R", keys: "Flash → R", when: "Catch the clump without Q" },
     ],
     tips: [
-      "Q has two charges - use the second to follow a dash or reach the next target.",
+      "Q has two charges. Use the second to follow a dash or reach the next target.",
       "E (Tantrum) cooldown drops every time you are hit; it also reduces physical damage.",
-      "W toggle costs mana per second - turn it off between fights.",
+      "W toggle costs mana per second. Turn it off between fights.",
       "Q onto a minion near the enemy clump is a sneaky engage angle.",
     ],
     fights: {
@@ -1137,10 +1183,10 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "R first", keys: "R → E → Q → AA", when: "Clumped enemies" },
     ],
     tips: [
-      "E stops on the first enemy champion hit - aim past minions or it will miss.",
+      "E stops on the first enemy champion hit. Aim past minions or it will miss.",
       "W gives armor/MR, then explodes; staying in fights extends the resistances.",
       "Passive Sunlight: your abilities mark enemies; ally damage detonates the mark.",
-      "R center stuns, the edge only slows - aim the middle at the carry.",
+      "R center stuns, the edge only slows. Aim the middle at the carry.",
       "Use E on a diver to stun them off your carry.",
     ],
     fights: {
@@ -1156,10 +1202,10 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Power Chord", keys: "Q → W → E → AA", when: "Third ability charges Power Chord; the auto applies the last song's effect (Q damage, W damage reduction, E slow)" },
     ],
     tips: [
-      "Q poke is your main damage in ARAM - hit two closest enemies.",
+      "Q poke is your main damage in ARAM. Hit two closest enemies.",
       "W heals the lowest ally and yourself; it also shields allies touched by the aura.",
       "E speed helps escape or catch.",
-      "Stay behind your team - you are very squishy.",
+      "Stay behind your team. You are very squishy.",
     ],
     fights: { teamfight: "R the enemy engage or the clump.", poke: "Q every cooldown; W to sustain." },
   },
@@ -1171,9 +1217,9 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Team save", keys: "W (echo)", when: "Echo W heals + shields allies around you" },
     ],
     tips: [
-      "Watch your passive counter - save the echo for E or W.",
+      "Watch your passive counter. Save the echo for E or W.",
       "Q deals more damage to low HP targets.",
-      "Notes: casting abilities near allies gives them notes - your autos fire with extra damage.",
+      "Notes: casting abilities near allies gives them notes. Your autos fire with extra damage.",
     ],
     fights: { teamfight: "R through allies into the clump.", poke: "Q from range; E slow." },
   },
@@ -1185,7 +1231,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     ],
     tips: [
       "Q deals double damage if it hits only one target.",
-      "Passive: after death you keep casting for 7s - stay in fight.",
+      "Passive: after death you keep casting for 7s. Stay in fight.",
       "E toggles mana drain; turn it off out of combat.",
     ],
     fights: { teamfight: "Walk into fights with E; die late with passive.", poke: "Q spam." },
@@ -1193,16 +1239,21 @@ export const GUIDES: Record<string, ChampionGuide> = {
   MissFortune: {
     summary: "AoE ADC. Bullet Time on clumped enemies devastates ARAM fights.",
     combos: [
-      { name: "R", keys: "E → R", when: "Slowed and clumped enemies" },
+      { name: "Bullet Time", keys: "E → R", when: "Slowed and clumped enemies" },
       { name: "Bounce", keys: "Q (bounce through minion)", when: "Q bounces to a target behind" },
     ],
     tips: [
-      "Passive Love Tap: your first hit on a new target deals bonus damage - alternate targets.",
+      "Passive Love Tap: your first hit on a new target deals bonus damage. Alternate targets.",
       "R is cancelled if you move or get CC'd; wait for enemy CC to be spent or use it from fog.",
       "Q bounce crits if the first target dies, and prioritizes Love Tap marked targets.",
       "E slow zone zones chokepoints and sets up R.",
     ],
-    fights: { teamfight: "Channel R from behind your frontline once the enemy engage is used.", poke: "Q bounce off minions onto champions." },
+    fights: {
+      teamfight: "Channel R from behind your frontline once the enemy engage is used.",
+      poke: "Q bounce off minions onto champions.",
+      dive: "You have no dash. Stay near your support, drop E on the diver to slow them and use W to run.",
+      skirmish: "Swap targets between attacks: Love Tap hits harder on a new target and brings W back sooner.",
+    },
   },
   Brand: {
     summary: "AoE burn mage. Stack Blaze three times on enemies to detonate; Pyroclasm bounces through clumps.",
@@ -1213,7 +1264,7 @@ export const GUIDES: Record<string, ChampionGuide> = {
     tips: [
       "W pillar deals bonus damage to targets already ablaze.",
       "E on a burning minion spreads fire to nearby champions.",
-      "R prefers champions and can hit a lone target several times - best into clumps.",
+      "R prefers champions and can hit a lone target several times, best into clumps.",
     ],
     fights: { teamfight: "E → W into clumps, R the fight.", poke: "W from max range." },
   },
@@ -1224,8 +1275,8 @@ export const GUIDES: Record<string, ChampionGuide> = {
       { name: "Execute", keys: "R", when: "R deals more damage vs low HP targets" },
     ],
     tips: [
-      "Q last hits on minions grant stacks - ARAM waves give constant stacks.",
-      "E cage edge stuns - place it so enemies have to cross it.",
+      "Q last hits on minions grant stacks. ARAM waves give constant stacks.",
+      "E cage edge stuns. Place it so enemies have to cross it.",
       "Hold R for low-HP targets.",
     ],
   },

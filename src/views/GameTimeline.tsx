@@ -1,255 +1,222 @@
-// Game timeline (post-game summary + History detail): item timings, an item-gold chart
-// (you vs team avg vs enemy avg) and CS/min + KDA trends. Light inline SVG, no chart library.
-//
-//   <GameTimelinePanel timeline={record.timeline} />
-
+import { useMemo, useState, type PointerEvent } from "react";
+import { kdaRatio, summarizeTimeline, type GameTimeline, type ItemTiming } from "../engine/timeline";
+import type { Item, MatchRecord, StaticData } from "../engine/types";
 import { tf, t as tx } from "../i18n";
-import { useId, useMemo, useState, type PointerEvent } from "react";
-import { kdaRatio, summarizeTimeline, type GameTimeline, type TimelineSample } from "../engine/timeline";
-import type { StaticData } from "../engine/types";
+import { Segmented } from "../ui/controls";
 import { clock, gold } from "../ui/format";
 import { ItemIcon } from "../ui/ItemIcon";
+import { useWidth } from "../ui/useWidth";
+import { builtItems } from "./profileParts";
 import "./timeline.css";
 
-const W = 560;
-const H = 150;
-const PAD = { l: 40, r: 10, t: 12, b: 20 };
+const H = 190;
+const PAD = { l: 48, r: 12, t: 20, b: 24 };
 
-type SeriesKey = "itemGold" | "teamItemGold" | "enemyItemGold";
-const SERIES: Array<{ key: SeriesKey; label: string; cls: string }> = [
-  { key: "itemGold", label: "You", cls: "gtl-you" },
-  { key: "teamItemGold", label: "Team avg", cls: "gtl-team" },
-  { key: "enemyItemGold", label: "Enemy avg", cls: "gtl-enemy" },
+type Point = { t: number; v: number };
+type Metric = "gold" | "cs" | "kda";
+interface Line {
+  key: "you" | "team" | "enemy";
+  label: string;
+  pts: Point[];
+}
+
+const METRICS: Array<{ value: Metric; label: string }> = [
+  { value: "gold", label: "Item gold" },
+  { value: "cs", label: "CS per minute" },
+  { value: "kda", label: "KDA" },
 ];
 
+const FORMAT: Record<Metric, (v: number) => string> = {
+  gold,
+  cs: (v) => v.toFixed(1),
+  kda: (v) => v.toFixed(2),
+};
+
 function niceStep(max: number): number {
-  const raw = max / 4;
-  const p = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
-  return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw;
+  const raw = Math.max(max, 0.1) / 3;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  return ([1, 2, 5, 10].find((m) => m * p >= raw) ?? 10) * p;
 }
 
-function kStr(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k` : String(Math.round(n));
+const tick = (v: number) => (v >= 1000 ? `${v / 1000}k` : String(Math.round(v * 10) / 10));
+
+function valueAt(pts: Point[], t: number): number {
+  const i = pts.findIndex((p) => p.t >= t);
+  if (i < 0) return pts.at(-1)?.v ?? 0;
+  if (i === 0) return pts[0].v;
+  const [a, b] = [pts[i - 1], pts[i]];
+  return a.v + ((b.v - a.v) * (t - a.t)) / Math.max(1, b.t - a.t);
 }
 
-function GoldChart({ samples, levels, itemTimes }: { samples: TimelineSample[]; levels: GameTimeline["levels"]; itemTimes: number[] }) {
+function Chart({ metric, lines, levels, bought, summary }: { metric: Metric; lines: Line[]; levels: GameTimeline["levels"]; bought: number[]; summary: string }) {
+  const [box, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const tMax = Math.max(60, samples[samples.length - 1]?.t ?? 60);
-  const vMax = Math.max(1000, ...samples.flatMap((s) => [s.itemGold, s.teamItemGold, s.enemyItemGold]));
-  const step = niceStep(vMax);
-  const yTop = Math.ceil(vMax / step) * step;
-  const x = (t: number) => PAD.l + (t / tMax) * (W - PAD.l - PAD.r);
-  const y = (v: number) => PAD.t + (1 - v / yTop) * (H - PAD.t - PAD.b);
-  const path = (k: SeriesKey) => samples.map((s, i) => `${i ? "L" : "M"}${x(s.t).toFixed(1)},${y(s[k]).toFixed(1)}`).join("");
-  const minStep = tMax > 1800 ? 600 : tMax > 600 ? 300 : 120;
-  const xTicks = Array.from({ length: Math.floor(tMax / minStep) + 1 }, (_, i) => i * minStep);
-  const yTicks = Array.from({ length: Math.round(yTop / step) + 1 }, (_, i) => i * step);
-  const youAt = (t: number) => {
-    const j = samples.findIndex((s) => s.t >= t);
-    // After the last sample: hold its value (not the first sample's).
-    if (j < 0) return samples[samples.length - 1]?.itemGold ?? 0;
-    if (j === 0) return samples[0].itemGold;
-    const a = samples[j - 1];
-    const b = samples[j];
-    return a.itemGold + ((b.itemGold - a.itemGold) * (t - a.t)) / Math.max(1, b.t - a.t);
-  };
+  const W = Math.max(240, width);
+  const you = lines[0].pts;
+  const end = Math.max(60, you.at(-1)!.t);
+  const max = Math.max(...lines.flatMap((l) => l.pts.map((p) => p.v)));
+  const step = niceStep(max);
+  const top = Math.max(step, Math.ceil(max / step) * step);
+  const x = (t: number) => PAD.l + (t / end) * (W - PAD.l - PAD.r);
+  const y = (v: number) => PAD.t + (1 - v / top) * (H - PAD.t - PAD.b);
+  const every = end > 1800 ? 600 : end > 600 ? 300 : 120;
+  const fmt = FORMAT[metric];
+  const at = hover === null ? undefined : you[hover];
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const t = ((e.clientX - r.left) / r.width * W - PAD.l) / (W - PAD.l - PAD.r) * tMax;
-    let best = 0;
-    samples.forEach((s, i) => Math.abs(s.t - t) < Math.abs(samples[best].t - t) && (best = i));
-    setHover(best);
+    const t = ((e.clientX - e.currentTarget.getBoundingClientRect().left - PAD.l) / (W - PAD.l - PAD.r)) * end;
+    setHover(you.reduce((near, p, i) => (Math.abs(p.t - t) < Math.abs(you[near].t - t) ? i : near), 0));
   };
-  const h = hover !== null ? samples[hover] : undefined;
-  const last = samples[samples.length - 1];
-  const summary = last
-    ? tf("Item gold over {time}. At the end: you {you}, your team's average {team}, the enemy average {enemy}.", { time: clock(last.t), you: gold(last.itemGold), team: gold(last.teamItemGold), enemy: gold(last.enemyItemGold) })
-    : tx("No samples recorded.");
 
   return (
-    <div className="gtl-chart">
-      <div className="gtl-legend" aria-hidden="true">
-        {SERIES.map((s) => (
-          <span key={s.key} className={`gtl-key ${s.cls}`}>
-            <svg width="18" height="6" viewBox="0 0 18 6">
-              <line x1="1" y1="3" x2="17" y2="3" />
-            </svg>
-            {tx(s.label)}
-          </span>
-        ))}
-        <span className="gtl-key gtl-key-buy">
-          <svg width="8" height="8" viewBox="0 0 8 8">
-            <circle cx="4" cy="4" r="3" />
-          </svg>
-          {tx("Item done")}
-        </span>
-      </div>
-      <div className="gtl-plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={summary} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
-          {yTicks.map((v) => (
-            <g key={v} className="gtl-grid">
-              <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} />
-              <text x={PAD.l - 6} y={y(v) + 3.5} textAnchor="end">
-                {kStr(v)}
-              </text>
-            </g>
+    <>
+      {metric === "gold" && (
+        <div className="gtl-keys tnum">
+          {lines.map((l) => (
+            <span key={l.key} className="gtl-key">
+              <i className={`gtl-swatch gtl-${l.key}`} />
+              {l.label} <b>{fmt(l.pts.at(-1)!.v)}</b>
+            </span>
           ))}
-          {xTicks.map((t) => (
-            <text key={t} className="gtl-axis" x={x(t)} y={H - 5} textAnchor={t === 0 ? "start" : "middle"}>
-              {Math.round(t / 60)}m
-            </text>
-          ))}
-          {levels.map((l) => (
-            <g key={l.level} className="gtl-lvl">
-              <line x1={x(l.t)} x2={x(l.t)} y1={PAD.t} y2={H - PAD.b} />
-              <text x={x(l.t) + 3} y={PAD.t + 8}>
-                {tf("Lv{n}", { n: l.level })}
-              </text>
-            </g>
-          ))}
-          {SERIES.slice()
-            .reverse()
-            .map((s) => (
-              <path key={s.key} className={`gtl-line ${s.cls}`} d={path(s.key)} />
-            ))}
-          {itemTimes.map((t, i) => (
-            <circle key={i} className="gtl-buy" cx={x(t)} cy={y(youAt(t))} r={4} />
-          ))}
-          {h && (
-            <g className="gtl-cross">
-              <line x1={x(h.t)} x2={x(h.t)} y1={PAD.t} y2={H - PAD.b} />
-              {SERIES.map((s) => (
-                <circle key={s.key} className={s.cls} cx={x(h.t)} cy={y(h[s.key])} r={3.5} />
-              ))}
-            </g>
+          {bought.length > 0 && (
+            <span className="gtl-key">
+              <i className="gtl-swatch gtl-buy" />
+              {tx("Item done")}
+            </span>
           )}
-        </svg>
-        {h && (
-          <div className={`gtl-tip tnum ${x(h.t) > W / 2 ? "gtl-tip-left" : ""}`} style={{ left: `${(x(h.t) / W) * 100}%` }} role="presentation">
-            <strong>{clock(h.t)}</strong>
-            {SERIES.map((s) => (
-              <span key={s.key} className={s.cls}>
-                <i />
-                {tx(s.label)} <b>{gold(h[s.key])}</b>
+        </div>
+      )}
+      <div className="gtl-plot" ref={box} style={{ height: H }}>
+        {width > 0 && (
+          <svg width={W} height={H} role="img" aria-label={summary} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+            {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map((v) => (
+              <g key={v}>
+                <line className="gtl-grid" x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} />
+                <text x={PAD.l - 10} y={y(v) + 4} textAnchor="end">
+                  {tick(v)}
+                </text>
+              </g>
+            ))}
+            {Array.from({ length: Math.floor(end / every) + 1 }, (_, i) => i * every).map((t) => (
+              <text key={t} x={x(t)} y={H - 4} textAnchor={t ? "middle" : "start"}>
+                {t / 60}m
+              </text>
+            ))}
+            {levels.map((l) => (
+              <g key={l.level} className="gtl-level">
+                <line x1={x(l.t)} x2={x(l.t)} y1={PAD.t - 12} y2={H - PAD.b} />
+                <text x={x(l.t) + 6} y={PAD.t - 6}>
+                  {tf("Level {n}", { n: l.level })}
+                </text>
+              </g>
+            ))}
+            {[...lines].reverse().map((l) => (
+              <path key={l.key} className={`gtl-line gtl-${l.key}`} d={l.pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("")} />
+            ))}
+            {metric === "gold" && bought.map((t) => <circle key={t} className="gtl-dot gtl-buy" cx={x(t)} cy={y(valueAt(you, t))} r={5} />)}
+            {at && (
+              <>
+                <line className="gtl-cross" x1={x(at.t)} x2={x(at.t)} y1={PAD.t} y2={H - PAD.b} />
+                {lines.map((l) => (
+                  <circle key={l.key} className={`gtl-dot gtl-${l.key}`} cx={x(at.t)} cy={y(l.pts[hover!].v)} r={4} />
+                ))}
+              </>
+            )}
+          </svg>
+        )}
+        {at && (
+          <div className={`gtl-tip tnum ${x(at.t) > W / 2 ? "gtl-tip-left" : ""}`} style={{ left: x(at.t) }}>
+            <strong>{clock(at.t)}</strong>
+            {lines.map((l) => (
+              <span key={l.key} className="gtl-key">
+                <i className={`gtl-swatch gtl-${l.key}`} />
+                {l.label} <b>{fmt(l.pts[hover!].v)}</b>
               </span>
             ))}
           </div>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
-function Spark({ pts, label, value }: { pts: Array<{ t: number; v: number }>; label: string; value: string }) {
-  const w = 120;
-  const h = 32;
-  const tMax = Math.max(1, ...pts.map((p) => p.t));
-  const tMin = pts[0]?.t ?? 0;
-  const vMax = Math.max(1, ...pts.map((p) => p.v));
-  const d = pts.map((p, i) => `${i ? "L" : "M"}${(((p.t - tMin) / Math.max(1, tMax - tMin)) * (w - 4) + 2).toFixed(1)},${(h - 3 - (p.v / vMax) * (h - 6)).toFixed(1)}`).join("");
-  const first = pts[0]?.v;
-  const lastV = pts[pts.length - 1]?.v;
-  const trend = first === undefined || lastV === undefined ? "" : lastV > first * 1.05 ? "rising" : lastV < first * 0.95 ? "falling" : "steady";
+function endingAt(pts: Point[], t: number, v: number): Point[] {
+  const last = pts.at(-1);
+  return last && last.t >= t ? [...pts.slice(0, -1), { t: last.t, v }] : [...pts, { t, v }];
+}
+
+export function GameTimelinePanel({ record: m, data }: { record: MatchRecord; data: StaticData | null | undefined }) {
+  const [metric, setMetric] = useState<Metric>("gold");
+  const timeline = m.timeline;
+  const sum = useMemo(() => timeline && summarizeTimeline(timeline, data ?? null), [timeline, data]);
+  if (!timeline || !sum || timeline.samples.length < 2) return null;
+  const { samples, levels } = timeline;
+  const last = samples.at(-1)!;
+  const cs = sum.csPerMin;
+  const kda = m.durationSec > 0 ? endingAt(sum.kda, m.durationSec, kdaRatio(m.kills, m.deaths, m.assists)) : sum.kda;
+  const single = (pts: Point[]): Line[] => [{ key: "you", label: tx("You"), pts }];
+  const lines: Record<Metric, Line[]> = {
+    gold: [
+      { key: "you", label: tx("You"), pts: samples.map((s) => ({ t: s.t, v: s.itemGold })) },
+      { key: "team", label: tx("Team avg"), pts: samples.map((s) => ({ t: s.t, v: s.teamItemGold })) },
+      { key: "enemy", label: tx("Enemy avg"), pts: samples.map((s) => ({ t: s.t, v: s.enemyItemGold })) },
+    ],
+    cs: single(cs),
+    kda: single(kda),
+  };
+  const offered = METRICS.filter((o) => lines[o.value][0].pts.length > 1);
+  const lead = last.itemGold - last.enemyItemGold;
+  const summary: Record<Metric, string> = {
+    gold: tf("Item gold over {time}. At the end: you {you}, your team's average {team}, the enemy average {enemy}.", { time: clock(last.t), you: gold(last.itemGold), team: gold(last.teamItemGold), enemy: gold(last.enemyItemGold) }),
+    cs: `${tx("CS per minute")} ${FORMAT.cs(cs.at(-1)?.v ?? 0)}`,
+    kda: `KDA ${FORMAT.kda(kda.at(-1)?.v ?? 0)}`,
+  };
   return (
-    <div className="gtl-trend">
-      <span className="gtl-trend-label">{tx(label)}</span>
-      <span className="gtl-trend-val tnum">{value}</span>
-      {pts.length > 1 && (
-        <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`${tx(label)} ${value}, ${trend ? tx(`${trend} over the game`) : ""}`} preserveAspectRatio="none">
-          <path d={d} />
-        </svg>
-      )}
-    </div>
+    <section className="section gtl" aria-label={tx("Game timeline")}>
+      <header className="section-head">
+        <h2 className="section-title">{metric === "gold" ? tf(lead >= 0 ? "{gold} gold ahead of the enemy average" : "{gold} gold behind the enemy average", { gold: gold(Math.abs(lead)) }) : tx(METRICS.find((o) => o.value === metric)!.label)}</h2>
+        <Segmented<Metric> size="sm" label={tx("Chart")} value={metric} onChange={setMetric} options={offered} />
+      </header>
+      <Chart key={metric} metric={metric} lines={lines[metric]} levels={levels} bought={sum.timings.filter((x) => x.legendaryNo).map((x) => x.t)} summary={summary[metric]} />
+    </section>
   );
 }
 
-/** The game's final score (the match record): the trend tiles end on it, so they match the header. */
-export interface TimelineFinal {
-  kills: number;
-  deaths: number;
-  assists: number;
-  durationSec: number;
-  cs?: number;
+function spikeNote(timing: ItemTiming | undefined): string | undefined {
+  if (!timing?.spike) return undefined;
+  return timing.legendaryNo === 3 ? tx("Power spike: completes your 3-item core") : tx("Power spike: high-impact item");
 }
 
-/** Ends a trend on the final value: replaces a sample at the end time, or appends one after it. */
-function withFinal(pts: Array<{ t: number; v: number }>, t: number, v: number): Array<{ t: number; v: number }> {
-  if (Number.isNaN(v)) return pts;
-  const lastT = pts[pts.length - 1]?.t;
-  if (lastT !== undefined && lastT >= t) return [...pts.slice(0, -1), { t: lastT, v }];
-  return [...pts, { t, v }];
+export function coreTiming(m: MatchRecord, data: StaticData | null | undefined): string | undefined {
+  const sum = m.timeline && summarizeTimeline(m.timeline, data ?? null);
+  if (sum?.coreDoneAt !== undefined) return tf("Three items at {time}", { time: clock(sum.coreDoneAt) });
+  return sum?.firstItemAt !== undefined ? tf("First item at {time}", { time: clock(sum.firstItemAt) }) : undefined;
 }
 
-export function GameTimelinePanel({ timeline, data, compact = false, final }: { timeline: GameTimeline; data: StaticData | null; compact?: boolean; final?: TimelineFinal }) {
-  const sum = useMemo(() => summarizeTimeline(timeline, data), [timeline, data]);
-  const headId = useId();
-  const last = timeline.samples[timeline.samples.length - 1];
-  // Samples are taken every ~30 s, so the last one can lag the final score: end on the record's.
-  const kdaPts = useMemo(() => (final && final.durationSec > 0 ? withFinal(sum.kda, final.durationSec, kdaRatio(final.kills, final.deaths, final.assists)) : sum.kda), [sum.kda, final]);
-  const csPts = useMemo(
-    () => (final && final.cs !== undefined && final.durationSec >= 60 ? withFinal(sum.csPerMin, final.durationSec, final.cs / (final.durationSec / 60)) : sum.csPerMin),
-    [sum.csPerMin, final],
-  );
-  const csMin = csPts[csPts.length - 1]?.v;
-  const kda = kdaPts[kdaPts.length - 1]?.v;
-  const spike = sum.timings.find((x) => x.legendaryNo === 3);
+export function BuiltItems({ record: m, data, core }: { record: MatchRecord; data: StaticData | null | undefined; core?: Set<string> }) {
+  const rows = useMemo(() => {
+    const timings = m.timeline ? summarizeTimeline(m.timeline, data ?? null).timings : [];
+    const left = [...timings];
+    const kept = builtItems(data, m.items).map((item): { item: Item; timing?: ItemTiming; sold?: boolean } => {
+      const i = left.findIndex((x) => x.itemId === item.id);
+      return { item, timing: i >= 0 ? left.splice(i, 1)[0] : undefined };
+    });
+    const sold = left.flatMap((timing) => (timing.item ? { item: timing.item, timing, sold: true } : []));
+    return [...kept.sort((a, b) => (a.timing?.t ?? Infinity) - (b.timing?.t ?? Infinity)), ...sold];
+  }, [m, data]);
+  if (!rows.length) return <p className="dim no-margin">{tx("No items recorded")}</p>;
   return (
-    <div className={`gtl ${compact ? "gtl-compact" : ""}`}>
-      <div className="gtl-top">
-      <div className="gtl-row gtl-timings">
-        <div className="gtl-row-head">
-          <span className="gtl-label" id={headId}>
-            {tx("Item timings")}
-          </span>
-          <span className="gtl-headline tnum">
-            {sum.coreDoneAt !== undefined ? (
-              <>
-                {tx("Core done at")} <strong>{clock(sum.coreDoneAt)}</strong>
-                {spike?.item && <span className="gtl-muted"> · {tf("3-item spike with {item}", { item: spike.item.name })}</span>}
-              </>
-            ) : sum.firstItemAt !== undefined ? (
-              <>
-                {tx("First item at")} <strong>{clock(sum.firstItemAt)}</strong>
-              </>
-            ) : (
-              <span className="gtl-muted">{tx("No completed items recorded")}</span>
-            )}
-          </span>
-        </div>
-        {sum.timings.length > 0 && (
-          <ol className="gtl-items" aria-labelledby={headId}>
-            {sum.timings.map((x, i) => (
-              <li key={`${x.itemId}-${i}`} className={`gtl-item ${x.spike ? "gtl-item-spike" : ""} ${x.boots ? "gtl-item-boots" : ""}`}>
-                <ItemIcon item={x.item} name={tf("Item {id}", { id: x.itemId })} size={compact ? 28 : 32} note={x.spike ? (x.legendaryNo === 3 ? tx("Power spike: completes your 3-item core") : tx("Power spike: high-impact item")) : undefined} />
-                <span className="gtl-item-t tnum">{clock(x.t)}</span>
-                {x.spike && <span className="gtl-sr"> ({tx("power spike")})</span>}
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-        {(csPts.length > 0 || kdaPts.length > 0) && (
-          <div className="gtl-trends">
-            <Spark pts={csPts} label="CS / min" value={csMin === undefined ? "—" : csMin.toFixed(1)} />
-            <Spark pts={kdaPts} label="KDA" value={kda === undefined ? "—" : final && final.deaths === 0 ? tx("Perfect") : kda.toFixed(2)} />
-          </div>
-        )}
-      </div>
-      {timeline.samples.length > 1 && (
-        <div className="gtl-row">
-          <div className="gtl-row-head">
-            <span className="gtl-label">{tx("Item gold")}</span>
-            {last && (
-              <span className="gtl-muted tnum">
-                {last.itemGold >= last.enemyItemGold ? "+" : "−"}
-                {gold(Math.abs(last.itemGold - last.enemyItemGold))} {tx("vs enemy avg at the end")}
-              </span>
-            )}
-          </div>
-          <GoldChart samples={timeline.samples} levels={timeline.levels} itemTimes={sum.timings.filter((x) => x.legendaryNo).map((x) => x.t)} />
-        </div>
-      )}
-    </div>
+    <ol className="gtl-build">
+      {rows.map(({ item, timing, sold }, i) => {
+        const notes = [timing && clock(timing.t), sold && tx("sold"), core?.has(item.name) && tx("Core||item note")].filter(Boolean);
+        return (
+          <li key={`${item.id}-${i}`} className={`gtl-item ${sold ? "is-sold" : ""}`}>
+            <ItemIcon item={item} size={44} note={spikeNote(timing)} />
+            <span className="gtl-item-name">{item.name}</span>
+            {notes.length > 0 && <span className="gtl-item-note tnum">{notes.join(", ")}</span>}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

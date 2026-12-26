@@ -1,223 +1,184 @@
-// u.gg-style option lists on the Build view: core builds, starting items and boots from the stats
-// source, each with win rate / pick rate / games. Picking one is stored per champion + mode and
-// rebuilds the plan (build order, shop advice, "Import to League" item set) around it.
-
-import { tf, t as tx } from "../i18n";
-import { Fragment, type ReactNode } from "react";
 import type { BuildPlan } from "../engine/build";
-import { winRateOf, type BuildChoice } from "../engine/options";
-import type { Item, WinStat } from "../engine/types";
-import { gold, pct } from "./format";
+import type { BuildOption } from "../engine/buildList";
+import type { BuildChoice } from "../engine/options";
+import type { Item } from "../engine/types";
+import { tf, t as tx } from "../i18n";
+import { te } from "../i18nText";
 import { GameIcon } from "./GameIcon";
-import { Icon } from "./icons";
 import { ItemTooltip } from "./ItemIcon";
+import { OptionList, OptionRow } from "./OptionRow";
 import { OptionsHelp } from "./OptionsHelp";
-import { gamesText, wrTone } from "./RunesSpells";
 import { Tip } from "./Tip";
+import { Section } from "./controls";
+import { gold } from "./format";
 import "./build-options.css";
 
 type Choose = (patch: Partial<BuildChoice>) => void;
+interface Props {
+  plan: BuildPlan;
+  onChoose?: Choose;
+  top4?: boolean;
+}
 
-function OptRates({ stat, top4 }: { stat: WinStat; top4?: boolean }) {
-  const wr = winRateOf(stat);
+function ItemTile({ item }: { item: Item }) {
   return (
-    <span className="bo-rates">
-      <span className={`bo-wr ${wrTone(wr)}`}>
-        <b>{pct(wr, 1)}</b> {top4 ? "Top 4" : "WR"}
-      </span>
-      <span className="bo-pr">
-        {stat.pickRate !== undefined && <>{pct(stat.pickRate, 1)} {tx("pick")} · </>}
-        {gamesText(stat.games)} {tx("games")}
-      </span>
-    </span>
+    <Tip content={<ItemTooltip item={item} />}>
+      <GameIcon src={item.icon} name={item.name} size={32} />
+    </Tip>
   );
 }
 
-function Icons({ items, size, arrows }: { items: Item[]; size: number; arrows?: boolean }) {
+function Items({ items, linked = false }: { items: Item[]; linked?: boolean }) {
   return (
-    <span className="bo-icons">
+    <span className={`bo-items ${linked ? "bo-linked" : ""}`}>
       {items.map((it, i) => (
-        <Fragment key={`${it.id}-${i}`}>
-          {arrows && i > 0 && <Icon name="chevron" size={11} className="bo-arrow" />}
-          <Tip content={<ItemTooltip item={it} />}>
-            <span className="bo-icon">
-              <GameIcon src={it.icon} name={it.name} size={size} />
-            </span>
-          </Tip>
-        </Fragment>
+        <ItemTile key={`${it.id}-${i}`} item={it} />
       ))}
     </span>
   );
 }
 
-function OptionRow({
-  on,
-  onPick,
-  children,
-  label,
-  testId,
-}: {
-  on: boolean;
-  onPick?: () => void;
-  children: ReactNode;
-  label: string;
-  testId?: string;
-}) {
+function BackToAuto({ onClick, title, testId }: { onClick: () => void; title?: string; testId: string }) {
   return (
-    <li
-      className={`bo-row ${on ? "is-on" : ""} ${onPick ? "" : "bo-static"}`}
-      role="radio"
-      aria-checked={on}
-      aria-label={label}
-      tabIndex={onPick ? 0 : undefined}
-      onClick={onPick}
-      onKeyDown={(e) => {
-        if (onPick && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault();
-          onPick();
-        }
-      }}
-      data-testid={testId}
-    >
-      {children}
-    </li>
+    <button type="button" className="btn btn-ghost btn-sm" onClick={onClick} title={title} data-testid={testId}>
+      {tx("Back to auto")}
+    </button>
   );
 }
 
-/** Top core builds (auto pick first). Rendered only when the source has 2+ well-played builds. */
-export function CoreOptions({ plan, onChoose, top4 }: { plan: BuildPlan; onChoose?: Choose; top4?: boolean }) {
-  const opts = plan.coreOptions;
+const PlayedFirst = ({ title }: { title: string }) => (
+  <span className="bo-note" title={tx(title)}>
+    {tx("Most played first")}
+  </span>
+);
+
+const pickNote = (picked: boolean | undefined, auto: boolean) => (picked ? ` (${tx("Your pick")})` : auto ? ` (${tx("Auto")})` : "");
+
+export function CoreOptions({ builds: opts, index, laner, onChoose, top4 }: { builds: BuildOption[]; index: number; laner?: string; onChoose?: Choose; top4?: boolean }) {
   if (opts.length < 2) return null;
   return (
-    <div className="bo-core">
-      <div className="bo-subhead">
-        <span className="bo-head-label">
-          {tx("Core builds")}
-          <OptionsHelp top4={top4} />
-        </span>
-        <span className="bo-hint">{tx("Pick one to base the build order on")}</span>
-      </div>
-      <ul className="bo-core-list" role="radiogroup" aria-label={tx("Core builds")}>
+    <Section title="Core builds" extra={<OptionsHelp top4={top4} />}>
+      <OptionList label="Core builds">
         {opts.map((o, i) => (
           <OptionRow
-            key={o.items.map((it) => it.id).join("-")}
-            on={i === plan.coreIndex}
-            onPick={onChoose && (() => onChoose({ core: i === 0 ? undefined : o.key }))}
-            label={`Core build ${i + 1}: ${o.items.map((it) => it.name).join(", ")}`}
+            key={`${o.vs ?? ""}${o.key}`}
+            on={i === index}
+            onPick={onChoose && (() => onChoose({ core: i === 0 ? undefined : o.key, vs: o.vs }))}
+            label={`${tf("Core build {n}", { n: i + 1 })}: ${o.items.map((it) => it.name).join(", ")}`}
+            stat={o.stat}
+            top4={top4}
             testId={`core-opt-${i}`}
           >
-            <span className="bo-core-top">
-              <span className="bo-rank">{i + 1}</span>
-              {o.tag === "popular" && <span className="bo-tag bo-tag-best" title={tx("What most players build — the build the stats sites list first")}>{tx("Recommended")}</span>}
-              {o.tag === "best" && <span className="bo-tag" title={tx(top4 ? "Highest top-4 rate among builds with at least 3% of games" : "Highest win rate among builds with at least 3% of games")}>{tx(top4 ? "Highest top 4" : "Highest win rate")}</span>}
-              {i === plan.coreIndex && <Icon name="check" size={13} strokeWidth={3} className="bo-check" />}
-            </span>
-            <Icons items={o.items} size={32} arrows />
-            <OptRates stat={o.stat} top4={top4} />
+            <Items items={o.items} linked />
+            {o.vs && laner && <span className="bo-note">{tf("vs {name}", { name: laner })}</span>}
+            {!o.vs && o.tag && (
+              <span
+                className="bo-note"
+                title={tx(o.tag === "popular" ? "What most players build, the one the stats sites list first" : top4 ? "Highest top-4 rate among builds with at least 3% of games" : "Highest win rate among builds with at least 3% of games")}
+              >
+                {tx(o.tag === "popular" ? "Most played" : top4 ? "Highest top 4" : "Highest win rate")}
+              </span>
+            )}
           </OptionRow>
         ))}
-      </ul>
-    </div>
+      </OptionList>
+    </Section>
   );
 }
 
-/** Most-played starting item sets; the picked (or auto) one is what the plan starts with. Picking the picked one again goes back to auto. */
-export function StarterOptions({ plan, onChoose, top4 }: { plan: BuildPlan; onChoose?: Choose; top4?: boolean }) {
+export function StarterOptions({ plan, onChoose, top4, note }: Props & { note?: string }) {
   const opts = plan.starterOptions;
-  if (!opts.length) return null;
-  if (opts.length === 1 && !plan.starterPicked) {
-    return plan.starterIndex === 0 ? (
-      <div className="bo-single">
-        <OptRates stat={opts[0].stat} top4={top4} />
-      </div>
-    ) : null;
-  }
+  if (opts.length < 2) return null;
   const auto = plan.starterAutoIndex;
   return (
-    <>
-      <div className="subhead bo-list-head">
-        <span className="bo-head-label">
-          {tx("Most played")}
-          <OptionsHelp top4={top4} note={tx("Starting items are listed most played first; the automatic starter is the most played one when it fits your start gold.")} />
-        </span>
-        {plan.starterPicked && onChoose && (
-          <button
-            type="button"
-            className="bo-auto"
+    <Section
+      title={top4 ? "First shop" : "Starting items"}
+      foldId="build.starter"
+      extra={
+        plan.starterPicked && onChoose ? (
+          <BackToAuto
             onClick={() => onChoose({ starter: undefined })}
             title={auto >= 0 ? tf("Auto: starting items {n}", { n: auto + 1 }) : tx("Auto: components toward your first item")}
-            data-testid="starter-auto"
-          >
-            <Icon name="spark" size={11} /> {tx("Back to auto")}
-          </button>
-        )}
-      </div>
-      <ul className="bo-list" role="radiogroup" aria-label={tx("Starting items")}>
+            testId="starter-auto"
+          />
+        ) : (
+          <PlayedFirst title={note ?? "Starting items are listed most played first; the automatic starter is the most played one when it fits your start gold."} />
+        )
+      }
+    >
+      <OptionList label="Starting items">
         {opts.map((o, i) => {
           const on = i === plan.starterIndex;
           const picked = on && plan.starterPicked;
-          const isAuto = i === auto;
           return (
             <OptionRow
               key={o.key}
               on={on}
               onPick={onChoose && (() => onChoose({ starter: picked ? undefined : o.key }))}
-              label={`Starting items ${i + 1}: ${o.items.map((it) => it.name).join(", ")}${picked ? " (your pick)" : isAuto ? " (auto)" : ""}`}
+              label={`${tx("Starting items")} ${i + 1}: ${o.items.map((it) => it.name).join(", ")}${pickNote(picked, i === auto)}`}
+              stat={o.stat}
+              top4={top4}
               testId={`starter-opt-${i}`}
             >
-              <Icons items={o.items} size={26} />
-              <span className="bo-name">
-                <span className="bo-cost tnum">{gold(o.items.reduce((s, it) => s + it.cost, 0))}g</span>
-                {picked ? <span className="bo-badge bo-badge-pick">{tx("Pick")}</span> : isAuto && <span className="bo-badge">{tx("Auto")}</span>}
-              </span>
-              <OptRates stat={o.stat} top4={top4} />
+              <Items items={o.items} />
+              <span className="dim tnum">{gold(o.items.reduce((s, it) => s + it.cost, 0))}g</span>
             </OptionRow>
           );
         })}
-      </ul>
-    </>
+      </OptionList>
+    </Section>
   );
 }
 
-/** Most-played boots; picking one overrides the automatic (enemy-aware) boots, picking it again goes back to auto. */
-export function BootsOptions({ plan, onChoose, top4 }: { plan: BuildPlan; onChoose?: Choose; top4?: boolean }) {
+export function BootsOptions({ plan, onChoose, top4 }: Props) {
   const opts = plan.bootsOptions;
-  if (!opts.length) return null;
+  const others = plan.bootsAlternatives.filter((a) => !opts.some((o) => o.item.id === a.item.id) || a.reason.startsWith("Auto"));
+  if (!opts.length && !others.length) return null;
   const current = plan.boots?.item.id;
   return (
-    <>
-      <div className="subhead bo-list-head">
-        <span className="bo-head-label">
-          {tx("Most played")}
-          <OptionsHelp top4={top4} note={tx("Boots are listed most played first; automatic boots adapt to the enemy team.")} />
-        </span>
-        {plan.bootsIndex >= 0 && onChoose && (
-          <button type="button" className="bo-auto" onClick={() => onChoose({ boots: undefined })} data-testid="boots-auto">
-            <Icon name="spark" size={11} /> {tx("Back to auto")}
-          </button>
-        )}
-      </div>
-      <ul className="bo-list" role="radiogroup" aria-label={tx("Boots")}>
-        {opts.map((o, i) => {
-          const on = o.item.id === current;
-          return (
-            <OptionRow
-              key={o.item.id}
-              on={on}
-              onPick={onChoose && (() => onChoose({ boots: plan.bootsIndex === i ? undefined : o.key }))}
-              label={`${o.item.name}${on ? (plan.bootsIndex === i ? " (your pick)" : " (auto)") : ""}`}
-              testId={`boots-opt-${i}`}
-            >
-              <Icons items={[o.item]} size={26} />
-              <span className="bo-name">
-                <span className="bo-name-text">{o.item.name}</span>
-                {on && <span className={`bo-badge ${plan.bootsIndex === i ? "bo-badge-pick" : ""}`}>{tx(plan.bootsIndex === i ? "Pick" : "Auto")}</span>}
-              </span>
-              <OptRates stat={o.stat} top4={top4} />
-            </OptionRow>
-          );
-        })}
-      </ul>
-    </>
+    <Section
+      title="Boots"
+      foldId="build.boots"
+      extra={
+        plan.bootsIndex >= 0 && onChoose ? (
+          <BackToAuto onClick={() => onChoose({ boots: undefined })} testId="boots-auto" />
+        ) : (
+          opts.length > 0 && <PlayedFirst title="Boots are listed most played first; automatic boots adapt to the enemy team." />
+        )
+      }
+    >
+      {opts.length > 0 && (
+        <OptionList label="Boots">
+          {opts.map((o, i) => {
+            const on = o.item.id === current;
+            const picked = plan.bootsIndex === i;
+            return (
+              <OptionRow
+                key={o.item.id}
+                on={on}
+                onPick={onChoose && (() => onChoose({ boots: picked ? undefined : o.key }))}
+                label={`${o.item.name}${pickNote(picked, on)}`}
+                stat={o.stat}
+                top4={top4}
+                testId={`boots-opt-${i}`}
+              >
+                <ItemTile item={o.item} />
+                <span className="bo-name">{o.item.name}</span>
+              </OptionRow>
+            );
+          })}
+        </OptionList>
+      )}
+      {others.length > 0 && (
+        <ul className="bo-others">
+          {others.map((a) => (
+            <li key={a.item.id} title={te(a.reason)}>
+              <GameIcon src={a.item.icon} name={a.item.name} size={24} />
+              {a.item.name} <span className="dim">{te(a.reason)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
   );
 }

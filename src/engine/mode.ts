@@ -16,6 +16,8 @@ export function modeFromGameMode(gm?: string | null): GameModeKind | undefined {
     case "CHERRY": // Arena (2v2v2v2)
       return "arena";
     case "CLASSIC":
+    case "PRACTICETOOL":
+    case "SWIFTPLAY":
       return "sr";
     default:
       return undefined;

@@ -1,0 +1,120 @@
+.view > .ch-hero {
+  position: relative;
+  height: 212px;
+  margin: -24px calc(-1 * var(--page-pad)) 0;
+  overflow: hidden;
+}
+.ch-splash {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(72%, 860px);
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 14%;
+}
+.ch-hero::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(72%, 860px);
+  height: 100%;
+  background:
+    linear-gradient(to top, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0) 46%),
+    linear-gradient(to right, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0.86) 14%, rgba(var(--bg-rgb), 0.36) 38%, rgba(var(--bg-rgb), 0) 60%),
+    linear-gradient(to left, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0) 7%);
+}
+.ch-hero-in {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  height: 100%;
+  padding: 12px var(--page-pad) 20px;
+}
+.ch-back {
+  margin-left: -12px;
+}
+.ch-back svg {
+  transform: scaleX(-1);
+}
+.ch-id {
+  max-width: 100%;
+  margin-top: auto;
+}
+.ch-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ch-id p {
+  margin: 0;
+}
+.ch-id .ch-title {
+  color: var(--text-2);
+}
+.ch-id .ch-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin-top: 12px;
+  color: var(--text-2);
+}
+.ch-facts b {
+  color: var(--text);
+  font-weight: var(--fw-title);
+  font-variant-numeric: tabular-nums;
+}
+.ch-facts b.ok {
+  color: var(--good);
+}
+.ch-facts b.bad {
+  color: var(--bad);
+}
+.ch-arena {
+  gap: 0 4px;
+}
+.ch-source {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+
+.view > .ch-bar {
+  position: sticky;
+  top: -24px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: calc(-1 * var(--section-gap));
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.ch-bar > .sec-tabs {
+  position: static;
+  flex: 1;
+  width: auto;
+  height: 48px;
+  align-items: flex-end;
+  border: 0;
+  background: none;
+}
+.ch-bar-end {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+}
+.ch-bar .dd-trigger {
+  border-color: transparent;
+  background: none;
+  color: var(--text-2);
+}
+.ch-bar .dd-trigger:hover,
+.ch-bar .is-open .dd-trigger {
+  background: var(--hover);
+  color: var(--text);
+}

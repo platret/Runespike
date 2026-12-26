@@ -1,7 +1,7 @@
 // Parses Riot's Live Client Data API (`/liveclientdata/allgamedata`) into a GameSnapshot.
 
 import { asBuilt } from "./builtDamage";
-import type { GameSnapshot, PlayerState, StaticData } from "./types";
+import type { GameSnapshot, ObjectiveEvent, PlayerState, StaticData } from "./types";
 import { findChampion } from "./staticData";
 
 interface LivePlayerRaw {
@@ -45,21 +45,41 @@ export interface AllGameDataRaw {
     abilities?: Record<string, { abilityLevel?: number; id?: string; displayName?: string; rawDisplayName?: string } | undefined>;
   };
   allPlayers?: LivePlayerRaw[];
-  gameData?: { gameMode?: string; gameTime?: number };
-  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number }> };
+  gameData?: { gameMode?: string; gameTime?: number; mapNumber?: number };
+  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; DragonType?: string }> };
 }
 
-function championFromRaw(data: StaticData, raw?: string) {
-  const id = raw?.replace(/^game_character_displayname_/, "");
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+
+const OBJECTIVE_KIND: Record<string, ObjectiveEvent["kind"]> = { DragonKill: "dragon", BaronKill: "baron", HeraldKill: "herald", HordeKill: "grubs" };
+
+function objectiveEvents(events: NonNullable<NonNullable<AllGameDataRaw["events"]>["Events"]>, raw: LivePlayerRaw[], players: PlayerState[]): ObjectiveEvent[] {
+  const teamOf = new Map<string, PlayerState["team"]>();
+  players.forEach((p, i) => {
+    const r = raw[i];
+    for (const n of [r?.riotIdGameName, r?.riotId, r?.summonerName].map((x) => str(x).toLowerCase())) if (n) teamOf.set(n, p.team).set(n.split("#")[0]!, p.team);
+  });
+  return events.flatMap((e) => {
+    const kind = OBJECTIVE_KIND[str(e?.EventName)];
+    if (!kind || typeof e.EventTime !== "number") return [];
+    const team = teamOf.get(str(e.KillerName).toLowerCase());
+    return [{ kind, time: e.EventTime, ...(team ? { team } : {}), ...(e.DragonType === "Elder" ? { elder: true } : {}) }];
+  });
+}
+
+function championFromRaw(data: StaticData, raw: string) {
+  const id = raw.replace(/^game_character_displayname_/, "");
   return id && id !== raw ? data.championsById.get(id) ?? findChampion(data, id) : undefined;
 }
 
 function idOf(p: { riotId?: string; riotIdGameName?: string; summonerName?: string }): string {
-  return (p.riotId || p.riotIdGameName || p.summonerName || "").toLowerCase();
+  return (str(p.riotId) || str(p.riotIdGameName) || str(p.summonerName)).toLowerCase();
 }
 
-/** Mode copies of regular items (Arena: id + 220000) → the regular id, so ownership and invested gold match. */
 function regularItemId(id: number, data: StaticData | null): number {
+  const alias = data?.itemAliases?.get(id);
+  if (alias) return alias;
   if (data && id >= 220000 && id < 230000 && !data.items.has(id) && data.items.has(id - 220000)) return id - 220000;
   return id;
 }
@@ -69,29 +89,39 @@ function regularItemId(id: number, data: StaticData | null): number {
  *               screen, when the API may not have an active player yet.
  */
 export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHint?: string): GameSnapshot | null {
-  const players = raw.allPlayers ?? [];
+  const players = (Array.isArray(raw?.allPlayers) ? raw.allPlayers : []).filter(
+    (p) => !!p && (p.team === "ORDER" || p.team === "CHAOS") && !!(str(p.championName) || str(p.rawChampionName)),
+  );
   if (!players.length) return null;
   const active = raw.activePlayer ?? {};
   const meId = idOf(active);
-  const meName = (active.riotIdGameName || "").toLowerCase();
+  const meName = str(active.riotIdGameName).toLowerCase();
+  const exactMe = !!meId && players.some((p) => idOf(p) === meId);
   let myRespawn: number | undefined;
   const mapped: PlayerState[] = players.map((p) => {
     const pid = idOf(p);
-    const isMe = (!!meId && pid === meId) || (!!meName && (p.riotIdGameName || "").toLowerCase() === meName);
-    if (isMe && p.isDead) myRespawn = typeof p.respawnTimer === "number" ? p.respawnTimer : 0;
+    const isMe = exactMe ? pid === meId : !!meName && str(p.riotIdGameName).toLowerCase() === meName;
+    const name = str(p.championName);
+    const champion = data ? (championFromRaw(data, str(p.rawChampionName)) ?? findChampion(data, name)) : undefined;
+    const championName = name || champion?.name || "Unknown";
+    if (isMe && p.isDead) myRespawn = num(p.respawnTimer);
     return {
-      championName: p.championName,
-      // championName is localized (e.g. "아리" on a Korean client) — prefer the raw id.
-      champion: data ? (championFromRaw(data, p.rawChampionName) ?? findChampion(data, p.championName)) : undefined,
-      riotId: p.riotId || p.summonerName || p.championName,
+      championName,
+      champion,
+      riotId: str(p.riotId) || str(p.summonerName) || championName,
       team: p.team,
-      level: p.level,
-      items: (p.items ?? []).map((i) => ({ id: regularItemId(i.itemID, data), name: i.displayName })),
-      kills: p.scores?.kills ?? 0,
-      deaths: p.scores?.deaths ?? 0,
-      assists: p.scores?.assists ?? 0,
+      level: num(p.level, 1),
+      items: (Array.isArray(p.items) ? p.items : [])
+        .filter((i) => Number.isFinite(i?.itemID))
+        .map((i) => {
+          const id = regularItemId(i.itemID, data);
+          return { id, name: data?.items.get(id)?.name ?? str(i.displayName) };
+        }),
+      kills: num(p.scores?.kills),
+      deaths: num(p.scores?.deaths),
+      assists: num(p.scores?.assists),
       isMe,
-      position: p.position || undefined,
+      position: str(p.position) || undefined,
       ...(typeof p.scores?.creepScore === "number" ? { creepScore: p.scores.creepScore } : {}),
       ...(isMe && p.isDead ? { dead: true } : {}),
     };
@@ -100,10 +130,8 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   for (const p of mapped) p.slot = (seen[p.team] = (seen[p.team] ?? -1) + 1);
   const hint = meHint && data ? (findChampion(data, meHint)?.name ?? meHint) : meHint;
   const matched = mapped.find((p) => p.isMe);
-  const me =
-    matched ??
-    (hint ? mapped.find((p) => p.championName.toLowerCase() === hint.toLowerCase()) : undefined) ??
-    mapped[0];
+  const hinted = matched || !hint ? undefined : mapped.filter((p) => p.championName.toLowerCase() === hint.toLowerCase());
+  const me = matched ?? hinted?.[0] ?? mapped[0];
   mapped.forEach((p) => (p.isMe = p === me));
   // Everyone else counts as what their items say they're building (AD Katarina, AP Shaco…).
   for (const p of mapped) {
@@ -116,13 +144,16 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   }
   // Your level: the scoreboard list (allPlayers) can lag a level behind; activePlayer.level is
   // what the game shows on your portrait. Without this the HUD misses a freshly earned skill point.
-  if (matched && typeof active.level === "number" && active.level > me.level && active.level <= 18) me.level = active.level;
+  if (matched && typeof active.level === "number" && active.level > me.level && active.level <= 20) me.level = active.level;
   // Your own vision score only (the HUD's vision/min). Other players' vision isn't on the in-game
   // scoreboard, so it isn't kept.
   const myWards = players[mapped.indexOf(me)]?.scores?.wardScore;
   if (typeof myWards === "number" && Number.isFinite(myWards) && myWards >= 0) me.visionScore = myWards;
-  const end = raw.events?.Events?.find((e) => e.EventName === "GameEnd");
-  const tower = raw.events?.Events?.find((e) => e.EventName === "TurretKilled" && typeof e.EventTime === "number");
+  const events = Array.isArray(raw.events?.Events) ? raw.events.Events : [];
+  const end = events.find((e) => e?.EventName === "GameEnd");
+  const tower = events.find((e) => e?.EventName === "TurretKilled" && typeof e.EventTime === "number");
+  const objectives = objectiveEvents(events, players, mapped);
+  const gameTime = num(raw.gameData?.gameTime);
   const ab = active.abilities;
   const rank = (k: string) => {
     const v = ab?.[k]?.abilityLevel;
@@ -131,15 +162,18 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   const ranks = { Q: rank("Q"), W: rank("W"), E: rank("E"), R: rank("R") };
   return {
     source: "live",
-    gameMode: raw.gameData?.gameMode ?? "UNKNOWN",
-    gameTime: raw.gameData?.gameTime ?? 0,
-    gold: active.currentGold ?? 0,
+    gameMode: str(raw.gameData?.gameMode) || "UNKNOWN",
+    ...(typeof raw.gameData?.mapNumber === "number" ? { mapNumber: raw.gameData.mapNumber } : {}),
+    ...(matched || hinted?.length === 1 ? {} : { meUnknown: true }),
+    gameTime,
+    gold: num(active.currentGold),
     me,
     allies: mapped.filter((p) => p !== me && p.team === me.team),
     enemies: mapped.filter((p) => p.team !== me.team),
     ended: end?.Result === "Win" || end?.Result === "Lose" ? { result: end.Result } : undefined,
-    loading: !active.championStats || (raw.gameData?.gameTime ?? 0) <= 1,
+    loading: !active.championStats || gameTime <= 1,
     ...(tower ? { firstTowerAt: tower.EventTime } : {}),
+    ...(objectives.length ? { events: objectives } : {}),
     ...(me.dead && myRespawn !== undefined ? { respawnIn: Math.max(0, Math.ceil(myRespawn)) } : {}),
     ...(Object.values(ranks).every((v) => v !== undefined) ? { skills: ranks as Record<"Q" | "W" | "E" | "R", number> } : {}),
     ...(apheliosMain(ab?.Q) ? { apheliosMain: apheliosMain(ab?.Q) } : {}),

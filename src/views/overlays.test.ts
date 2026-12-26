@@ -1,8 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, type Settings } from "../app/store";
-import { setLanguage, t } from "../i18n";
+import { loadLanguage, setLanguage, t } from "../i18n";
 import { hudOf } from "./hudSettings";
-import { OVERLAYS, OVERLAY_GROUPS, overlayDef, overlayOn, overlayPatch, overlayWarning, overlaysOnCount, validDiscordAppId, type OverlayId } from "./overlaysModel";
+import { OVERLAYS, overlayOn, overlayPatch, overlayWarning, validDiscordAppId, type OverlayId } from "./overlaysModel";
+
+beforeAll(async () => {
+  await loadLanguage("es");
+  await loadLanguage("pt");
+});
 
 const base = (patch: Partial<Settings> = {}): Settings => ({ ...structuredClone(DEFAULT_SETTINGS), ...patch });
 const apply = (s: Settings, patch: Partial<Settings>): Settings => ({ ...s, ...patch });
@@ -10,15 +15,8 @@ const apply = (s: Settings, patch: Partial<Settings>): Settings => ({ ...s, ...p
 describe("overlays model", () => {
   afterEach(() => setLanguage("en"));
 
-  it("lists nine overlays, each in a known group, in a stable order", () => {
-    expect(OVERLAYS.map((o) => o.id)).toEqual(["hud", "augments", "stats", "picks", "shop", "levelup", "loadingtags", "champselect", "postgame", "discord"]);
-    const groups = new Set(OVERLAY_GROUPS.map((g) => g.id));
-    for (const o of OVERLAYS) expect(groups.has(o.group)).toBe(true);
-    expect(new Set(OVERLAYS.map((o) => o.id)).size).toBe(OVERLAYS.length);
-  });
-
-  it("only the post-game summary has nothing to customize", () => {
-    expect(OVERLAYS.filter((o) => !o.customize).map((o) => o.id)).toEqual(["postgame"]);
+  it("lists every overlay once, in a stable order", () => {
+    expect(OVERLAYS.map((o) => o.id)).toEqual(["hud", "loadingtags", "levelup", "shop", "augments", "picks", "champselect", "matchwindow", "postgame", "discord"]);
   });
 
   it("each toggle turns its own setting on and off and reads it back", () => {
@@ -36,7 +34,6 @@ describe("overlays model", () => {
     const keys = (id: OverlayId) => Object.keys(overlayPatch(id, true, s));
     expect(keys("hud")).toEqual(["hudEnabled"]);
     expect(keys("augments")).toEqual(["autoDetectAugments"]);
-    expect(keys("stats")).toEqual(["autoDetectAugments"]);
     expect(keys("picks")).toEqual(["detectPicks"]);
     expect(keys("shop")).toEqual(["shopDetect"]);
     expect(keys("levelup")).toEqual(["hud"]);
@@ -45,12 +42,6 @@ describe("overlays model", () => {
     expect(keys("postgame")).toEqual(["showPostGame"]);
     expect(keys("discord")).toEqual(["discord"]);
     for (const o of OVERLAYS) for (const k of keys(o.id)) expect(k in DEFAULT_SETTINGS, k).toBe(true);
-  });
-
-  it("Augment grades and Stat Anvil picks share one setting", () => {
-    let s = base();
-    s = apply(s, overlayPatch("stats", false, s));
-    expect(overlayOn("augments", s)).toBe(false);
   });
 
   it("the level-up arrow keeps the rest of the HUD settings", () => {
@@ -79,17 +70,19 @@ describe("overlays model", () => {
   });
 
   it("warns when an overlay needs another one that's off", () => {
-    expect(overlayWarning("shop", base({ hudEnabled: false }))?.text).toBe("Needs In-game HUD on");
-    expect(overlayWarning("shop", base({ hudEnabled: false }))?.needs).toBe("hud");
+    const fix = (id: OverlayId, s: Settings) => overlayWarning(id, s)?.fix?.patch;
+    expect(overlayWarning("shop", base({ hudEnabled: false }))?.text).toMatch(/item panel/);
+    expect(fix("shop", base({ hudEnabled: false }))).toEqual({ hudEnabled: true });
     expect(overlayWarning("shop", base())).toBeNull();
-    expect(overlayWarning("picks", base({ autoDetectAugments: false }))?.text).toBe("Needs Augment grades on");
-    expect(overlayWarning("picks", base({ autoDetectAugments: false }))?.needs).toBe("augments");
-    // The arrow's layer also shows while augment detection is on.
-    expect(overlayWarning("levelup", base({ hudEnabled: false }))).toBeNull();
-    expect(overlayWarning("levelup", base({ hudEnabled: false, autoDetectAugments: false }))?.text).toBe("Needs In-game HUD on");
+    expect(overlayWarning("picks", base({ autoDetectAugments: false }))?.text).toMatch(/augment grades/);
+    expect(fix("picks", base({ autoDetectAugments: false }))).toEqual({ autoDetectAugments: true });
+    const hud = { ...DEFAULT_SETTINGS.hud, levelArrows: true };
+    expect(overlayWarning("levelup", base({ hud, hudEnabled: false }))).toBeNull();
+    expect(fix("levelup", base({ hud, hudEnabled: false, autoDetectAugments: false }))).toEqual({ hudEnabled: true });
     expect(overlayWarning("loadingtags", base())).toBeNull();
-    expect(overlayWarning("loadingtags", base({ webStats: false }))?.text).toMatch(/web stats/);
-    expect(overlayWarning("loadingtags", base({ hudEnabled: false, autoDetectAugments: false }))?.needs).toBe("hud");
+    expect(overlayWarning("loadingtags", base({ webStats: false }))?.text).toMatch(/live stats/);
+    expect(fix("loadingtags", base({ webStats: false }))).toEqual({ webStats: true });
+    expect(fix("loadingtags", base({ hudEnabled: false, autoDetectAugments: false }))).toEqual({ hudEnabled: true });
   });
 
   it("no warning for an overlay that's off", () => {
@@ -106,30 +99,21 @@ describe("overlays model", () => {
     expect(validDiscordAppId("12345")).toBe(false);
   });
 
-  it("counts the overlays that are on", () => {
-    const all = base({ discord: { enabled: true, appId: "" }, autoShowChampSelect: true });
-    expect(overlaysOnCount(all)).toBe(OVERLAYS.filter((o) => overlayOn(o.id, all)).length);
-    const none = OVERLAYS.reduce((s, o) => apply(s, overlayPatch(o.id, false, s)), base());
-    expect(overlaysOnCount(none)).toBe(0);
-  });
-
   it("every title, description and warning has Spanish and Portuguese text", () => {
+    const off = base({ hudEnabled: false, autoDetectAugments: false });
+    const warnings = [
+      overlayWarning("shop", off),
+      overlayWarning("picks", off),
+      overlayWarning("loadingtags", base({ webStats: false })),
+      overlayWarning("discord", base({ discord: { enabled: true, appId: "" } })),
+    ];
     const strings = [
-      ...OVERLAYS.flatMap((o) => [o.title, o.desc]),
-      ...OVERLAY_GROUPS.map((g) => g.label),
-      "Needs In-game HUD on",
-      "Needs Augment grades on",
-      overlayWarning("discord", base({ discord: { enabled: true, appId: "" } }))!.text,
+      ...OVERLAYS.flatMap((o) => [o.title, o.desc, ...(o.only ? [o.only] : [])]),
+      ...warnings.flatMap((w) => [w!.text, ...(w!.fix ? [w!.fix.label] : [])]),
     ];
     for (const lang of ["es", "pt"] as const) {
       setLanguage(lang);
       for (const s of strings) expect(t(s), `${lang}: ${s}`).not.toBe(s);
     }
-  });
-
-  it("points each overlay at a Settings section", () => {
-    expect(overlayDef("hud").section).toBe("overlay");
-    expect(overlayDef("levelup").section).toBe("detection");
-    expect(overlayDef("discord").section).toBe("general");
   });
 });

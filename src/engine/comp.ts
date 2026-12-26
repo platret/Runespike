@@ -116,13 +116,6 @@ function damageOf(c: CompChampion): { ad: number; ap: number; tr: number } {
   return c.damage === "ad" ? { ad: rest, ap: 0, tr } : { ad: 0, ap: rest, tr };
 }
 
-/** One champion's damage split as shares (ad + ap + true = 1). */
-export function championDamage(c: CompChampion): { ad: number; ap: number; true: number } {
-  const d = damageOf(c);
-  const sum = d.ad + d.ap + d.tr || 1;
-  return { ad: d.ad / sum, ap: d.ap / sum, true: d.tr / sum };
-}
-
 const CARRY = new Set<Champion["archetype"]>(["adc_crit", "adc_onhit", "adc_caster", "mage_dps", "mage_poke", "ap_onhit"]);
 
 export function analyzeComp(champs: CompChampion[], mode: GameModeKind = "sr"): CompProfile {
@@ -184,45 +177,45 @@ function teamNotes(p: CompProfile, champs: CompChampion[], mode: GameModeKind): 
   if (p.count >= 2) {
     const phys = p.damage.ad;
     const mag = p.damage.ap;
-    if (phys >= 0.9) warn("dmg-ad", "All physical damage — enemies can stack armor");
-    else if (phys >= 0.75) warn("dmg-ad", "Mostly physical damage — armor stacking hurts you");
-    else if (mag >= 0.9) warn("dmg-ap", "All magic damage — enemies can stack magic resist");
-    else if (mag >= 0.75) warn("dmg-ap", "Mostly magic damage — magic resist stacking hurts you");
-    else if (phys >= 0.3 && mag >= 0.3 && enough) good("dmg-mixed", "Mixed damage — hard to itemize against");
-    if (p.damage.true >= 0.12) good("dmg-true", "Real true damage threat — resists help the enemy less");
+    if (phys >= 0.9) warn("dmg-ad", "All physical damage. Enemies can stack armor.");
+    else if (phys >= 0.75) warn("dmg-ad", "Mostly physical damage. Armor stacking hurts you.");
+    else if (mag >= 0.9) warn("dmg-ap", "All magic damage. Enemies can stack magic resist.");
+    else if (mag >= 0.75) warn("dmg-ap", "Mostly magic damage. Magic resist stacking hurts you.");
+    else if (phys >= 0.3 && mag >= 0.3 && enough) good("dmg-mixed", "Mixed damage. Hard to itemize against.");
+    if (p.damage.true >= 0.12) good("dmg-true", "Real true damage threat. Resists help the enemy less.");
   }
 
   if (enough) {
-    if (s.frontline < 0.2) warn("frontline", "No frontline — fights start on your carries");
-    else if (s.frontline < 0.38) warn("frontline", "Light frontline — keep carries behind whoever can tank");
+    if (s.frontline < 0.2) warn("frontline", "No frontline. Fights start on your carries.");
+    else if (s.frontline < 0.38) warn("frontline", "Light frontline. Keep carries behind whoever can tank.");
     else if (s.frontline >= 0.75) good("frontline", "Sturdy frontline");
 
-    if (s.engage < 0.25) warn("engage", "Low engage — you rely on the enemy walking in");
-    else if (s.engage >= 0.7) good("engage", "Strong engage — you choose when fights start");
+    if (s.engage < 0.25) warn("engage", "Low engage. You rely on the enemy walking in.");
+    else if (s.engage >= 0.7) good("engage", "Strong engage. You choose when fights start.");
 
     const carries = champs.filter((c) => CARRY.has(c.archetype)).length;
-    if (carries >= 2 && s.peel < 0.3) warn("peel", "Little peel for your carries — divers can reach them");
-    else if (s.peel >= 0.65) good("peel", "Lots of peel — hard to dive");
+    if (carries >= 2 && s.peel < 0.3) warn("peel", "Little peel for your carries. Divers can reach them.");
+    else if (s.peel >= 0.65) good("peel", "Lots of peel. Hard to dive.");
 
-    if (s.cc < 0.3) warn("cc", "Low crowd control — hard to lock targets down");
-    else if (s.cc >= 0.75) good("cc", "Heavy crowd control — chain it in fights");
+    if (s.cc < 0.3) warn("cc", "Low crowd control. Hard to lock targets down.");
+    else if (s.cc >= 0.75) good("cc", "Heavy crowd control. Chain it in fights.");
 
     if (s.poke >= 0.6) {
-      if (s.sustain < 0.3) good("poke", "Heavy poke comp — siege, but you lack sustain if fights drag on");
-      else good("poke", "Heavy poke comp — chip enemies down before committing");
+      if (s.sustain < 0.3) good("poke", "Heavy poke comp. Siege, but you lack sustain if fights drag on.");
+      else good("poke", "Heavy poke comp. Chip enemies down before committing.");
     }
-    if (s.sustain >= 0.7) good("sustain", "Strong sustain — long fights favor you");
-    else if (s.sustain < 0.15 && mode !== "sr") warn("sustain", "Almost no healing or shielding — buy sustain where you can");
+    if (s.sustain >= 0.7) good("sustain", "Strong sustain. Long fights favor you.");
+    else if (s.sustain < 0.15 && mode !== "sr") warn("sustain", "Almost no healing or shielding. Buy sustain where you can.");
 
-    if (has("waveclear") && s.waveclear < 0.35) warn("waveclear", "Weak waveclear — sieges are hard to hold off");
-    else if (has("waveclear") && s.waveclear >= 0.8) good("waveclear", "Great waveclear — easy to hold and push lanes");
+    if (has("waveclear") && s.waveclear < 0.35) warn("waveclear", "Weak waveclear. Sieges are hard to hold off.");
+    else if (has("waveclear") && s.waveclear >= 0.8) good("waveclear", "Great waveclear. Easy to hold and push lanes.");
 
-    if (has("splitpush") && s.splitpush >= 0.6) good("splitpush", "Split-push threat — side lanes pull enemies apart");
+    if (has("splitpush") && s.splitpush >= 0.6) good("splitpush", "Split-push threat. Side lanes pull enemies apart.");
 
-    if (p.curve.late >= 0.85 && p.curve.early <= 0.6) good("late", "Strong late game — scale safely, avoid early coin flips");
-    else if (p.curve.late <= 0.66) warn("late", "Comp falls off late — play for early fights and objectives");
-    if (p.curve.early <= 0.5) warn("early", "Weak early game — expect early pressure");
-    else if (p.curve.early >= 0.8) good("early", "Strong early game — press the advantage");
+    if (p.curve.late >= 0.85 && p.curve.early <= 0.6) good("late", "Strong late game. Scale safely, avoid early coin flips.");
+    else if (p.curve.late <= 0.66) warn("late", "Comp falls off late. Play for early fights and objectives.");
+    if (p.curve.early <= 0.5) warn("early", "Weak early game. Expect early pressure.");
+    else if (p.curve.early >= 0.8) good("early", "Strong early game. Press the advantage.");
   }
   return out;
 }
@@ -237,25 +230,25 @@ export function compareComps(ally: CompProfile, enemy: CompProfile): CompNote[] 
   const good = (key: string, text: string) => out.push({ key, tone: "good", text });
 
   const lateDiff = ally.curve.late - enemy.curve.late;
-  if (lateDiff <= -0.08) warn("vs-late", "Enemy team outscales yours late — your window is earlier");
-  else if (lateDiff >= 0.08) good("vs-late", "Your team outscales late — stalling favors you");
+  if (lateDiff <= -0.08) warn("vs-late", "Enemy team outscales yours late. Your window is earlier.");
+  else if (lateDiff >= 0.08) good("vs-late", "Your team outscales late. Stalling favors you.");
   const earlyDiff = ally.curve.early - enemy.curve.early;
-  if (earlyDiff <= -0.1) warn("vs-early", "Enemy is stronger early — avoid even fights before items");
-  else if (earlyDiff >= 0.1) good("vs-early", "You're stronger early — early fights favor you");
+  if (earlyDiff <= -0.1) warn("vs-early", "Enemy is stronger early. Avoid even fights before items.");
+  else if (earlyDiff >= 0.1) good("vs-early", "You're stronger early. Early fights favor you.");
 
-  if (e.engage - a.engage >= 0.2) warn("vs-engage", "Enemy has more engage — stay grouped, avoid being caught");
-  else if (a.engage - e.engage >= 0.2) good("vs-engage", "You have more engage — you decide when fights start");
+  if (e.engage - a.engage >= 0.2) warn("vs-engage", "Enemy has more engage. Stay grouped, avoid being caught.");
+  else if (a.engage - e.engage >= 0.2) good("vs-engage", "You have more engage. You decide when fights start.");
 
   if (e.poke >= 0.5 && e.poke - a.poke >= 0.15) {
-    warn("vs-poke", a.sustain < 0.4 ? "Enemy has heavy poke — consider sustain, or force fights" : "Enemy out-pokes you — your sustain and engage are the answer");
+    warn("vs-poke", a.sustain < 0.4 ? "Enemy has heavy poke. Consider sustain, or force fights." : "Enemy out-pokes you. Your sustain and engage are the answer.");
   }
-  if (e.frontline - a.frontline >= 0.25) warn("vs-frontline", "Enemy frontline is beefier — penetration and %HP damage pay off");
-  else if (a.frontline - e.frontline >= 0.25) good("vs-frontline", "Your frontline is stronger — you can hold the front");
-  if (e.cc - a.cc >= 0.25) warn("vs-cc", "Enemy has more crowd control — tenacity and cleanses help");
-  if (e.sustain - a.sustain >= 0.3) warn("vs-sustain", "Enemy sustains more — anti-heal helps, short fights favor you");
-  if (enemy.damage.ad >= 0.75) out.push({ key: "vs-dmg", tone: "info", text: "Enemy damage is mostly physical — armor is extra valuable" });
-  else if (enemy.damage.ap >= 0.75) out.push({ key: "vs-dmg", tone: "info", text: "Enemy damage is mostly magic — magic resist is extra valuable" });
-  if (ally.axes.includes("splitpush") && a.splitpush - e.splitpush >= 0.35) good("vs-split", "You have the stronger side-laners — split pressure works");
+  if (e.frontline - a.frontline >= 0.25) warn("vs-frontline", "Enemy frontline is beefier. Penetration and %HP damage pay off.");
+  else if (a.frontline - e.frontline >= 0.25) good("vs-frontline", "Your frontline is stronger. You can hold the front.");
+  if (e.cc - a.cc >= 0.25) warn("vs-cc", "Enemy has more crowd control. Tenacity and cleanses help.");
+  if (e.sustain - a.sustain >= 0.3) warn("vs-sustain", "Enemy sustains more. Anti-heal helps, short fights favor you.");
+  if (enemy.damage.ad >= 0.75) out.push({ key: "vs-dmg", tone: "info", text: "Enemy damage is mostly physical. Armor is extra valuable." });
+  else if (enemy.damage.ap >= 0.75) out.push({ key: "vs-dmg", tone: "info", text: "Enemy damage is mostly magic. Magic resist is extra valuable." });
+  if (ally.axes.includes("splitpush") && a.splitpush - e.splitpush >= 0.35) good("vs-split", "You have the stronger side-laners. Split pressure works.");
   return out;
 }
 

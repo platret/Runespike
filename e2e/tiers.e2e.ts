@@ -1,53 +1,37 @@
-// The Tiers tab: its own mode tabs (the app's mode stays), class filter, Tiers / Table layouts,
-// sortable table and opening a champion's build. TIER_SHOTS=<dir> also saves screenshots.
-
-import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
-import { act, expect, storeValue, test } from "./support";
+import { act, expect, nav, pickOption, ready, storeValue, test } from "./support";
 
-const SHOTS = process.env.TIER_SHOTS;
-const tab = (page: Page, t: string) => page.locator(`[data-tab="${t}"]`);
-const modeTabs = (page: Page) => page.getByRole("tablist", { name: "Tier list mode" });
+const mode = (page: Page) => page.getByRole("button", { name: "Game mode" });
 const pct = (s: string) => Number(s.replace(/[^\d.]/g, ""));
 
-async function pickClass(page: Page, name: string) {
-  await page.locator(".tl-class-filter .dd-trigger").click();
-  await page.getByRole("option", { name, exact: true }).click();
-}
-
 async function openTiers(page: Page) {
-  await tab(page, "tiers").click();
+  await act(page, "setExploreChampion", "");
+  await nav(page, "Champions").click();
+  await page.getByRole("tab", { name: "Tier list" }).click();
   await expect(page.locator(".tl-row .tl-champ").first()).toBeVisible();
 }
 
-test("Tiers tab: mode tabs, class filter, sortable table and opening a champion", async ({ start }) => {
+test("Tier list: modes, roles, class filter, sortable table and opening a champion", async ({ start }) => {
   const page = await start();
+  await act(page, "setMode", "mayhem");
   await openTiers(page);
   const appMode = await storeValue<string>(page, "(s) => s.settings.mode");
-  const tabs = modeTabs(page);
-  await expect(tabs.getByRole("tab")).toHaveText(["Mayhem", "ARAM", "Arena", "Summoner's Rift"]);
-  await expect(tabs.getByRole("tab", { name: "Mayhem" })).toHaveAttribute("aria-selected", "true");
+  await expect(mode(page)).toContainText("ARAM: Mayhem");
+  await expect(page.getByRole("radiogroup", { name: "Role" })).toHaveCount(0);
 
-  // A mode tab shows that mode's list without touching the app's mode setting.
-  await tabs.getByRole("tab", { name: "ARAM", exact: true }).click();
-  await expect(tabs.getByRole("tab", { name: "ARAM", exact: true })).toHaveAttribute("aria-selected", "true");
+  await pickOption(page, "Game mode", "Summoner's Rift");
+  const roles = page.getByRole("radiogroup", { name: "Role" });
+  await expect(roles.getByRole("radio", { name: "Bot" })).toHaveAttribute("aria-checked", "true");
+  await roles.getByRole("radio", { name: "Jungle" }).click();
+  expect(await storeValue<string>(page, "(s) => s.tierPosition")).toBe("jungle");
+
+  await pickOption(page, "Game mode", "ARAM");
   await expect.poll(() => storeValue<string>(page, `(s) => s.tierLists.aram?.status`)).toBe("ok");
   await expect(page.locator(".tl-sub")).toContainText("OP.GG");
   expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe(appMode);
-  await expect(page.locator(".tl-row .tl-champ").first()).toBeVisible();
 
-  // Summoner's Rift adds role chips; the others don't have them.
-  await expect(page.getByRole("group", { name: "Role" })).toHaveCount(0);
-  await tabs.getByRole("tab", { name: "Summoner's Rift" }).click();
-  await expect(page.getByRole("group", { name: "Role" }).getByRole("button", { name: /Jungle/ })).toBeVisible();
-  await page.getByRole("group", { name: "Role" }).getByRole("button", { name: /Jungle/ }).click();
-  expect(await storeValue<string>(page, "(s) => s.tierPosition")).toBe("jungle");
-  await tabs.getByRole("tab", { name: "ARAM", exact: true }).click();
-
-  // The class dropdown narrows the list to Riot's class tag.
   const all = await page.locator(".tl-row .tl-champ").count();
-  await pickClass(page, "Marksman");
-  await expect(page.locator(".tl-class-filter .dd-trigger")).toContainText("Marksman");
+  await pickOption(page, "Class", "Marksman");
   await expect.poll(() => page.locator(".tl-row .tl-champ").count()).toBeLessThan(all);
   const shown = await page.locator(".tl-row .tl-champ").evaluateAll((els) => els.map((e) => e.getAttribute("data-champion")));
   const marksmen = await storeValue<string[]>(page, "(s) => s.data.champions.filter((c) => c.tags.includes('Marksman')).map((c) => c.id)");
@@ -55,75 +39,59 @@ test("Tiers tab: mode tabs, class filter, sortable table and opening a champion"
   for (const id of shown) expect(marksmen).toContain(id);
   await expect(page.locator(".tl-sub")).toContainText(`${shown.length} of`);
 
-  // Table layout (a plain button named "Table"), sorted by win rate.
-  await page.getByRole("button", { name: "Table", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Table", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("radio", { name: "Table" }).click();
   const table = page.getByRole("table", { name: "Champion tiers" });
-  await expect(table).toBeVisible();
-  await table.getByRole("columnheader", { name: "Win" }).getByRole("button").click();
-  await expect(table.getByRole("columnheader", { name: "Win" })).toHaveAttribute("aria-sort", "descending");
-  const wrs = (await table.locator("tbody .tl-wr .tl-num-v").allInnerTexts()).map(pct);
-  expect(wrs.length).toBe(shown.length);
-  expect(wrs).toEqual([...wrs].sort((a, b) => b - a));
-  await table.getByRole("columnheader", { name: "Win" }).getByRole("button").click();
-  await expect(table.getByRole("columnheader", { name: "Win" })).toHaveAttribute("aria-sort", "ascending");
-  const asc = (await table.locator("tbody .tl-wr .tl-num-v").allInnerTexts()).map(pct);
+  const win = table.getByRole("columnheader", { name: "Win rate" });
+  const rates = async () => (await table.locator("tbody .tl-wr .tl-num-v").allInnerTexts()).map(pct);
+  await win.getByRole("button").click();
+  await expect(win).toHaveAttribute("aria-sort", "descending");
+  const desc = await rates();
+  expect(desc.length).toBe(shown.length);
+  expect(desc).toEqual([...desc].sort((a, b) => b - a));
+  await win.getByRole("button").click();
+  await expect(win).toHaveAttribute("aria-sort", "ascending");
+  const asc = await rates();
   expect(asc).toEqual([...asc].sort((a, b) => a - b));
-  if (SHOTS) {
-    mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: `${SHOTS}/table-marksman-sorted.png` });
-  }
 
-  // Clicking a row opens that champion on the Champions tab.
   const first = table.locator("tbody tr").first();
   const id = await first.getAttribute("data-champion");
   await first.click();
-  await expect(tab(page, "build")).toHaveAttribute("aria-current", "page");
   expect(await storeValue<string>(page, "(s) => s.explore.champion")).toBe(id);
-  const name = await storeValue<string>(page, `(s) => s.data.championsById.get("${id}").name`);
-  await expect(page.locator(".tb-champ-name")).toHaveText(name);
+  await expect(page.locator(".ch-name")).toHaveText(await storeValue<string>(page, `(s) => s.data.championsById.get("${id}").name`));
 
-  // Coming back keeps the picked mode tab; the app's own mode still hasn't changed.
-  await tab(page, "tiers").click();
-  await expect(modeTabs(page).getByRole("tab", { name: "ARAM", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "All champions" }).click();
+  await page.getByRole("tab", { name: "Tier list" }).click();
+  await expect(mode(page)).toContainText("ARAM");
   expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe(appMode);
 });
 
-test("Tiers tab: a champion tile opens its build, the star still favorites, hover shows the card", async ({ start }) => {
+test("Tier list: a champion opens its build, the star only favorites, hover shows the numbers", async ({ start }) => {
   const page = await start();
+  await act(page, "setMode", "mayhem");
   await openTiers(page);
   const tile = page.locator(".tl-row .tl-champ").first();
   const id = await tile.getAttribute("data-champion");
-  // Hover card: tier, win rate, games.
   await tile.hover();
   const card = page.locator(".tl-tt");
-  await expect(card).toBeVisible();
   await expect(card).toContainText("Win rate");
   await expect(card).toContainText("Games");
   await expect(card.locator(".tl-badge")).toBeVisible();
-  if (SHOTS) {
-    mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: `${SHOTS}/hover-card.png` });
-  }
-  // The star toggles the favorite and doesn't open the build.
   const wrap = page.locator(".tl-chip-wrap").first();
-  await wrap.hover();
   await wrap.locator(".tl-fav").click();
   await expect.poll(() => storeValue<string[]>(page, "(s) => s.settings.favorites ?? []")).toContain(id);
-  await expect(tab(page, "tiers")).toHaveAttribute("aria-current", "page");
-  // The tile opens the build.
+  await expect(page.locator(".tl-view")).toBeVisible();
   await tile.click();
-  await expect(tab(page, "build")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".ch-hero")).toBeVisible();
   expect(await storeValue<string>(page, "(s) => s.explore.champion")).toBe(id);
 });
 
-test("Tiers tab: the mode tab follows a change of the app's mode", async ({ start }) => {
+test("Tier list: the mode follows a change of the app's mode", async ({ start }) => {
   const page = await start();
+  await act(page, "setMode", "mayhem");
   await openTiers(page);
-  await modeTabs(page).getByRole("tab", { name: "Arena" }).click();
-  await expect(modeTabs(page).getByRole("tab", { name: "Arena" })).toHaveAttribute("aria-selected", "true");
+  await pickOption(page, "Game mode", "Arena");
   await act(page, "setMode", "sr");
-  await expect(modeTabs(page).getByRole("tab", { name: "Summoner's Rift" })).toHaveAttribute("aria-selected", "true");
+  await expect(mode(page)).toContainText("Summoner's Rift");
 });
 
 /**
@@ -143,54 +111,20 @@ async function seedPreviousPatch(page: Page, mode: string) {
     localStorage.setItem("nexis:tierHistory.json", JSON.stringify({ v: 1, modes: { [m]: [{ patch: `${maj}.${min - 1}`, at: Date.now() - 864e5 * 14, rows }] } }));
   }, mode);
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
 }
 
-test("Tiers tab: table shows the win-rate change since the previous patch", async ({ start }) => {
+test("Tier list: the table shows the win-rate change since the previous patch", async ({ start }) => {
   const page = await start();
+  await act(page, "setMode", "mayhem");
   await seedPreviousPatch(page, "mayhem");
   await openTiers(page);
-  await page.getByRole("button", { name: "Table", exact: true }).click();
+  await page.getByRole("radio", { name: "Table" }).click();
   const table = page.getByRole("table", { name: "Champion tiers" });
   const change = table.getByRole("columnheader", { name: "Change" });
-  await expect(change).toBeVisible();
   await expect(table.locator("tbody .tl-delta-up").first()).toBeVisible();
   await expect(table.locator("tbody .tl-delta-down").first()).toBeVisible();
   await change.getByRole("button").click();
   await expect(change).toHaveAttribute("aria-sort", "descending");
-  await expect(table.locator("tbody tr").first().locator(".tl-delta")).toHaveClass(/tl-delta-up/);
-});
-
-test("Tiers tab screenshots", async ({ start }) => {
-  test.skip(!SHOTS, "TIER_SHOTS not set");
-  test.setTimeout(120_000);
-  mkdirSync(SHOTS!, { recursive: true });
-  const page = await start();
-  await seedPreviousPatch(page, "sr");
-  for (const [theme, size] of [
-    ["nexis", { width: 820, height: 560 }],
-    ["nexis", { width: 1400, height: 900 }],
-    ["light", { width: 820, height: 560 }],
-    ["light", { width: 1400, height: 900 }],
-  ] as const) {
-    await act(page, "updateTheme", { preset: theme });
-    await page.setViewportSize(size);
-    await act(page, "setTab", "home");
-    await openTiers(page);
-    await modeTabs(page).getByRole("tab", { name: "Mayhem" }).click();
-    await page.getByRole("group", { name: "Layout" }).getByRole("button", { name: "Tiers", exact: true }).click();
-    await pickClass(page, "All classes");
-    await expect(page.locator(".tl-row .tl-champ").first()).toBeVisible();
-    const tag = `${theme}-${size.width}`;
-    await page.screenshot({ path: `${SHOTS}/tiers-${tag}.png` });
-    await modeTabs(page).getByRole("tab", { name: "Summoner's Rift" }).click();
-    await expect(page.getByRole("group", { name: "Role" })).toBeVisible();
-    await expect(page.locator(".tl-row .tl-champ").first()).toBeVisible();
-    await page.screenshot({ path: `${SHOTS}/sr-tiers-${tag}.png` });
-    await page.getByRole("button", { name: "Table", exact: true }).click();
-    await page.getByRole("table", { name: "Champion tiers" }).getByRole("columnheader", { name: "Win" }).getByRole("button").click();
-    await page.screenshot({ path: `${SHOTS}/sr-table-${tag}.png` });
-    await pickClass(page, "Mage");
-    await page.screenshot({ path: `${SHOTS}/sr-table-mage-${tag}.png` });
-  }
+  await expect(table.locator("tbody tr").first().locator(".tl-delta-up")).toBeVisible();
 });

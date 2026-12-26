@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeFixtureStaticData } from "../../dev/fixture";
 import { AUGMENTS, combosFor, comboBonus, findAugment, rankAugments, rerollAdvice, scoreAugment, synergiesFor, type AugmentScore } from "../augments";
-import { COMBOS_URL, parseCombos, parseCombosPatch, type AugmentCombo } from "./combos";
+import { COMBOS_URL, parseCombos, type AugmentCombo } from "./combos";
 
 /** Wrap RSC payload text the way Next.js embeds it in a page. */
 function page(...payloads: string[]): string {
@@ -45,7 +45,6 @@ describe("God-Tier Combos parser", () => {
     // A row with an unparsable win rate keeps its augment but drops the number.
     expect(combos[2]).toMatchObject({ augments: ["Mystic Punch"], champions: ["yone"] });
     expect(combos[2].winRate).toBeUndefined();
-    expect(parseCombosPatch(html)).toBe("16.22");
   });
 
   it("returns [] when the layout changes", () => {

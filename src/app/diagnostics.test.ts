@@ -129,7 +129,7 @@ describe("hidden from screen captures", () => {
   it("shows off, on, and an unsupported Windows", () => {
     expect(capturePrivacyStatus(undefined).level).toBe("off");
     expect(capturePrivacyStatus({ requested: false, excluded: [] }).level).toBe("off");
-    expect(capturePrivacyStatus({ requested: true, supported: true, excluded: ["hud", "main"] })).toMatchObject({ level: "ok", value: "On: the HUD and the Nexis window are left out" });
+    expect(capturePrivacyStatus({ requested: true, supported: true, excluded: ["hud", "main"] })).toMatchObject({ level: "ok", value: "On: the overlay and this window are left out" });
     const old = capturePrivacyStatus({ requested: true, supported: false, excluded: [], build: 18363, error: "needs Windows 10 2004 or newer (this is build 18363)" });
     expect(old).toMatchObject({ level: "warn", value: "Not available on this Windows version" });
   });

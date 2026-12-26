@@ -2,14 +2,13 @@
 
 import { championMatchScore } from "../engine/championSearch";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { MODE_LABEL, THEME_PRESETS, actions, useApp, type ChampSection, type GameModeKind, type Tab, type ThemePreset } from "../app/store";
+import { MODE_LABEL, THEME_PRESETS, actions, liveTabAvailable, useApp, type ChampSection, type GameModeKind, type Tab, type ThemePreset } from "../app/store";
 import { openSettingsSection, type SettingsSection } from "../views/settingsUi";
 import { openShortcuts } from "./Shortcuts";
 import { norm } from "../engine/text";
 import { GameIcon } from "./GameIcon";
 import { Icon, type IconName } from "./icons";
 import { tf, t as tx } from "../i18n";
-import "./command-palette.css";
 
 interface Command {
   id: string;
@@ -22,25 +21,33 @@ interface Command {
   run: () => void;
 }
 
+const OPEN_EVENT = "nextitem:palette";
+
+export function openPalette() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
 const TABS: Array<{ tab: Tab; label: string; icon: IconName; keywords?: string }> = [
-  { tab: "live", label: "Live game", icon: "play", keywords: "Live game Champ select" },
-  { tab: "home", label: "Home", icon: "home" },
-  { tab: "build", label: "Champions", icon: "build", keywords: "Champions Build" },
+  { tab: "live", label: "Current game", icon: "play", keywords: "Live game Champ select Play" },
+  { tab: "home", label: "Play", icon: "play", keywords: "Play Home" },
+  { tab: "build", label: "Champions", icon: "user", keywords: "Champions Build" },
   { tab: "augments", label: "Augments", icon: "augments" },
-  { tab: "guide", label: "Guide", icon: "book" },
+  { tab: "guide", label: "How to play", icon: "book", keywords: "Guide" },
   { tab: "tiers", label: "Tier list", icon: "tiers" },
   { tab: "enemies", label: "Players", icon: "enemies" },
-  { tab: "history", label: "Profile", icon: "history", keywords: "Profile History" },
-  { tab: "overlays", label: "Overlays", icon: "layers", keywords: "Overlays HUD in-game badges pick bar Discord" },
+  { tab: "history", label: "Matches", icon: "history", keywords: "Matches Profile History" },
+  { tab: "overlays", label: "Overlay", icon: "layers", keywords: "Overlay HUD in-game badges pick bar Discord" },
   { tab: "settings", label: "Settings", icon: "settings" },
 ];
+
+const IN_PLAY = new Set<Tab>(["live", "enemies"]);
 
 /** Sections inside pages: Champions, Profile and Settings. */
 const CHAMP_SECTIONS: Array<{ id: ChampSection; label: string; icon: IconName }> = [
   { id: "build", label: "Build", icon: "build" },
   { id: "augments", label: "Augments", icon: "augments" },
   { id: "counters", label: "Counters", icon: "enemies" },
-  { id: "guide", label: "Guide", icon: "book" },
+  { id: "guide", label: "How to play", icon: "book" },
 ];
 const PROFILE_TABS: Array<{ id: string; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -48,14 +55,14 @@ const PROFILE_TABS: Array<{ id: string; label: string }> = [
   { id: "form", label: "Form" },
 ];
 const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName; keywords?: string }> = [
-  { id: "general", label: "General", icon: "build", keywords: "language startup tray streamer" },
-  { id: "hotkeys", label: "Hotkeys", icon: "keyboard", keywords: "keybind shortcut" },
-  { id: "appearance", label: "Appearance", icon: "spark", keywords: "theme color scale" },
-  { id: "overlay", label: "In-game HUD", icon: "grid", keywords: "hud" },
-  { id: "detection", label: "Detection & layout", icon: "scan", keywords: "ocr scan augments" },
-  { id: "data", label: "Data & sources", icon: "history", keywords: "web stats live stats sources backup" },
-  { id: "diagnostics", label: "Diagnostics", icon: "shield", keywords: "log problem" },
-  { id: "about", label: "About", icon: "info", keywords: "version update" },
+  { id: "general", label: "General", icon: "settings", keywords: "language startup tray streamer" },
+  { id: "hotkeys", label: "Shortcuts", icon: "keyboard", keywords: "keybind hotkeys" },
+  { id: "appearance", label: "Look", icon: "spark", keywords: "appearance theme color scale" },
+  { id: "client", label: "League client", icon: "window", keywords: "import runes item sets borderless" },
+  { id: "detection", label: "Screen reading", icon: "scan", keywords: "detection ocr scan augments" },
+  { id: "data", label: "Data", icon: "history", keywords: "web stats live stats sources backup privacy" },
+  { id: "diagnostics", label: "Diagnostics", icon: "shield", keywords: "log problem record sample" },
+  { id: "about", label: "About", icon: "info", keywords: "version credits license" },
 ];
 
 function score(cmd: Command, q: string): number {
@@ -83,8 +90,9 @@ export function CommandPalette() {
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const champions = useApp((s) => s.data?.champions ?? []);
+  const champions = useApp((s) => s.data)?.champions ?? [];
   const demo = useApp((s) => !!s.demoStage);
+  const inPlay = useApp(liveTabAvailable);
   // Labels are translated when the list is built; English labels stay searchable as keywords.
   const lang = useApp((s) => s.settings.language);
 
@@ -100,14 +108,28 @@ export function CommandPalette() {
         setOpen(false);
       }
     };
+    const onOpen = () => {
+      setQ("");
+      setSel(0);
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_EVENT, onOpen);
+    };
   }, []);
 
   // Focus the search box as it mounts (before the next key event), so keys typed right after
   // Ctrl+K land in it instead of the page.
   useLayoutEffect(() => {
-    if (open) input.current?.focus();
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    input.current?.focus();
+    return () => {
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
   }, [open]);
 
   const commands = useMemo<Command[]>(() => {
@@ -116,13 +138,13 @@ export function CommandPalette() {
       setOpen(false);
     };
     const out: Command[] = [];
-    for (const t of TABS) out.push({ id: `tab:${t.tab}`, group: "Go to", label: tx(t.label), keywords: t.keywords ?? t.label, icon: t.icon, run: close(() => actions.setTab(t.tab)) });
+    for (const t of TABS) if (inPlay || !IN_PLAY.has(t.tab)) out.push({ id: `tab:${t.tab}`, group: "Go to", label: tx(t.label), keywords: t.keywords ?? t.label, icon: t.icon, run: close(() => actions.setTab(t.tab)) });
     for (const c of CHAMP_SECTIONS)
       out.push({
         id: `champ-section:${c.id}`,
         group: "Go to",
         label: `${tx("Champions")}: ${tx(c.label)}`,
-        keywords: `Champions ${c.label}`,
+        keywords: `Champions ${c.id} Champions ${c.label}`,
         icon: c.icon,
         run: close(() => {
           actions.setChampSection(c.id);
@@ -133,8 +155,8 @@ export function CommandPalette() {
       out.push({
         id: `profile:${p.id}`,
         group: "Go to",
-        label: `${tx("Profile")}: ${tx(p.label)}`,
-        keywords: `Profile History ${p.label}`,
+        label: `${tx("Matches")}: ${tx(p.label)}`,
+        keywords: `Matches Profile History ${p.label}`,
         icon: "history",
         run: close(() => {
           actions.setProfileTab(p.id);
@@ -169,9 +191,10 @@ export function CommandPalette() {
     const act = (id: string, label: string, icon: IconName, keywords: string, run: () => void) =>
       out.push({ id, group: "Actions", label: tx(label), icon, keywords: `${keywords} ${label}`, run: close(run) });
     act("act:refresh", "Refresh stats now", "history", "update data reload", () => void actions.refreshData());
-    act("act:demo", demo ? "Turn off demo game" : "Try the demo game", "play", "sample example", () => actions.setDemo(!demo));
+    act("act:demo", demo ? "Stop the sample game" : "Try a sample game", "play", "demo example preview", () => actions.setDemo(!demo));
     act("act:scan", "Scan screen for augments", "augments", "ocr detect", () => void actions.scan());
-    act("act:hide", "Hide overlay", "close", "", () => actions.hide());
+    act("act:lastgame", "Last game stats", "history", "post-game summary", actions.openLastGame);
+    act("act:hide", "Hide this window", "close", "overlay", () => actions.hide());
     act("act:shortcuts", "Keyboard shortcuts", "keyboard", "keys hotkeys help ?", openShortcuts);
     for (const [key, p] of Object.entries(THEME_PRESETS))
       out.push({
@@ -198,13 +221,16 @@ export function CommandPalette() {
       });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `lang` re-runs tx() on a language change
-  }, [champions, demo, lang]);
+  }, [champions, demo, inPlay, lang]);
 
   const results = useMemo(() => {
     const nq = norm(q);
     const scored = commands.map((c) => ({ c, s: score(c, nq) })).filter((x) => x.s >= 0);
     scored.sort((a, b) => b.s - a.s);
-    return scored.slice(0, nq ? 12 : 9).map((x) => x.c);
+    const sure = scored.filter((x) => x.s >= (x.c.group === "Champions" ? 60 : 40));
+    const shown = (nq && sure.length ? sure : scored).slice(0, nq ? 12 : 9).map((x) => x.c);
+    const groups = [...new Set(shown.map((c) => c.group))];
+    return groups.flatMap((g) => shown.filter((c) => c.group === g));
   }, [commands, q]);
 
   useEffect(() => setSel(0), [q]);
@@ -230,18 +256,18 @@ export function CommandPalette() {
   let lastGroup = "";
   return (
     <div className="cp-backdrop" onMouseDown={() => setOpen(false)}>
-      <div className="cp" role="dialog" aria-label={tx("Command palette")} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="cp" role="dialog" aria-label={tx("Search")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="cp-search">
-          <Icon name="search" size={16} className="dim" />
+          <Icon name="search" size={16} />
           <input
             ref={input}
             value={q}
-            placeholder={tx("Search champions, tabs, modes, actions…")}
+            placeholder={tx("Search champions, pages and settings")}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKeyDown}
             aria-label={tx("Search commands")}
           />
-          <kbd className="cp-esc">Esc</kbd>
+          <kbd className="kbd">Esc</kbd>
         </div>
         <div className="cp-list" ref={list} role="listbox">
           {results.length === 0 && <div className="cp-empty">{tf("No matches for “{q}”", { q })}</div>}
@@ -267,19 +293,6 @@ export function CommandPalette() {
               </div>
             );
           })}
-        </div>
-        <div className="cp-foot">
-          <span>
-            <kbd>↑</kbd>
-            <kbd>↓</kbd> {tx("navigate")}
-          </span>
-          <span>
-            <kbd>Enter</kbd> {tx("run")}
-          </span>
-          <span>
-            <kbd>Ctrl</kbd>
-            <kbd>K</kbd> {tx("toggle")}
-          </span>
         </div>
       </div>
     </div>

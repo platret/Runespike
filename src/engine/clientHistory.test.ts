@@ -57,6 +57,10 @@ describe("League client match history", () => {
 });
 
 describe("League client match history: edge cases", () => {
+  it("skips Practice Tool games and tutorials, and keeps the queue", () => {
+    const games = [game({ gameMode: "PRACTICETOOL", queueId: 3140 }), game({ gameMode: "TUTORIAL_MODULE_1" }), game({ gameId: 7, queueId: 420 })];
+    expect(parseClientHistory({ games: { games } }, byKey).map((r) => [r.id, r.queue])).toEqual([["lcu-7", 420]]);
+  });
   it("skips remakes", () => {
     const remake = game({ gameDuration: 190, participants: [{ championId: 103, stats: { win: false, kills: 0, deaths: 0, assists: 0, gameEndedInEarlySurrender: true } }] });
     expect(parseClientHistory({ games: { games: [remake, game({ gameId: 5002 })] } }, byKey).map((r) => r.id)).toEqual(["lcu-5002"]);
@@ -110,6 +114,12 @@ describe("League client match history: paging", () => {
     const total = 60;
     const got = await fetchClientGames(async (b, e) => page(b, Math.max(0, Math.min(e, total) - b)), 100, parse);
     expect(got).toHaveLength(60);
+  });
+  it("stops when the client answers every page with the same games", async () => {
+    let calls = 0;
+    const got = await fetchClientGames(async () => (calls++, page(0, 20)), 100, parse);
+    expect(got).toHaveLength(20);
+    expect(calls).toBe(2);
   });
   it("stops at max", async () => {
     expect(await fetchClientGames(async (b, e) => page(b, e - b + 1), 30, parse)).toHaveLength(30);

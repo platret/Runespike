@@ -139,7 +139,7 @@ describe("diffSnapshots", () => {
     const fights = log.filter((e) => e.kind === "fight");
     expect(fights).toHaveLength(1);
     expect(fights[0].kills).toEqual({ ally: 3, enemy: 2 });
-    expect(fights[0].title).toBe("Your team won a fight 3–2");
+    expect(fights[0].title).toBe("Your team won a fight 3 to 2");
     // A lone kill much later is its own event but hidden from the feed.
     const lone = edit(later, 900, { Zed: (p) => ({ kills: p.kills + 1 }) });
     log = appendIntel(log, diffSnapshots(later, lone, data));

@@ -23,8 +23,11 @@ export function BackToTop({ page }: { page: string }) {
   return (
     <button
       type="button"
-      className="back-top"
-      onClick={() => el.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+      className="icon-btn back-top"
+      onClick={() => {
+        el.focus({ preventScroll: true });
+        el.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }}
       aria-label={t("Back to top")}
       title={t("Back to top")}
     >

@@ -11,7 +11,7 @@ pub fn data_dir(app: &AppHandle) -> PathBuf {
     let dir = app
         .path()
         .app_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("nexis-overlay"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("runespike"));
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
@@ -90,7 +90,7 @@ fn corrupt_name(name: &str, stamp: &str) -> String {
 }
 
 /// UTC timestamp like `20261119-142501` (no date crate needed).
-fn timestamp() -> String {
+pub fn timestamp() -> String {
     let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
     // Civil-from-days (Howard Hinnant).
@@ -328,9 +328,9 @@ fn local_path(url: &str) -> Option<PathBuf> {
 /// Hosts the web-stats provider may read (public stats pages). Everything else is refused.
 const TEXT_HOSTS: &[&str] = &["hexmayhem.com", "www.hexmayhem.com", "op.gg", "www.op.gg"];
 
-/// Hosts `fetch_json` may read: Riot Data Dragon, CommunityDragon, the update check and the
+/// Hosts `fetch_json` may read: Riot Data Dragon, CommunityDragon and the
 /// default stats dataset. A custom stats URL from Settings is allowed in addition (exact URL).
-const JSON_HOSTS: &[&str] = &["ddragon.leagueoflegends.com", "raw.communitydragon.org", "api.github.com", "raw.githubusercontent.com"];
+const JSON_HOSTS: &[&str] = &["ddragon.leagueoflegends.com", "raw.communitydragon.org", "raw.githubusercontent.com"];
 
 /// Host of an `https://` URL (lower-cased, no port/userinfo), or None for anything else.
 pub fn https_host(url: &str) -> Option<String> {
@@ -350,6 +350,28 @@ fn json_url_allowed(url: &str, user_stats_url: &str) -> Result<(), String> {
     } else {
         Err(format!("host not allowed: {host}"))
     }
+}
+
+const UPDATE_HOSTS: &[&str] = &["api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
+
+const MAX_REDIRECTS: usize = 5;
+
+fn redirect_allowed(first: &str, next: &str) -> bool {
+    let listed = |url: &str, hosts: &[&str]| https_host(url).is_some_and(|h| hosts.contains(&h.as_str()));
+    listed(next, if listed(first, TEXT_HOSTS) { TEXT_HOSTS } else { JSON_HOSTS }) || listed(first, UPDATE_HOSTS) && listed(next, UPDATE_HOSTS)
+}
+
+pub fn redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let first = attempt.previous().first().map(|u| u.as_str()).unwrap_or_default();
+        if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if redirect_allowed(first, attempt.url().as_str()) {
+            attempt.follow()
+        } else {
+            attempt.error("redirected to a site that isn't allowed")
+        }
+    })
 }
 
 /// Store names the webview may read/write: a plain `name.json` file directly in the data dir.
@@ -444,6 +466,46 @@ mod tests {
         let mut v: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn redirects_stay_on_the_list_the_request_came_from() {
+        let json = "https://raw.githubusercontent.com/a/b.json";
+        assert!(redirect_allowed(json, "https://ddragon.leagueoflegends.com/cdn/x.json"));
+        assert!(redirect_allowed("https://my.site/stats.json", "https://raw.githubusercontent.com/a/b.json"));
+        assert!(redirect_allowed("https://op.gg/x", "https://www.op.gg/x"));
+        assert!(redirect_allowed("https://github.com/a/b.exe", "https://release-assets.githubusercontent.com/x"));
+        assert!(redirect_allowed("https://github.com/a/stats.json", "https://raw.githubusercontent.com/a/stats.json"));
+        assert!(!redirect_allowed(json, "https://github.com/a/b.exe"));
+        assert!(!redirect_allowed("https://github.com/a/b.exe", "https://evil.com/b.exe"));
+        assert!(!redirect_allowed(json, "https://op.gg/x"));
+        assert!(!redirect_allowed("https://op.gg/x", json));
+        assert!(!redirect_allowed(json, "http://ddragon.leagueoflegends.com/cdn/x.json"));
+        assert!(!redirect_allowed(json, "https://ddragon.leagueoflegends.com.evil.com/x.json"));
+        assert!(!redirect_allowed(json, "https://ddragon.leagueoflegends.com@evil.com/x.json"));
+        assert!(!redirect_allowed(json, "https://127.0.0.1:2999/liveclientdata/allgamedata"));
+    }
+
+    #[test]
+    fn the_client_never_visits_a_refused_redirect() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/start", server.local_addr().unwrap());
+        let target = url.clone();
+        let hits = std::sync::Arc::new(AtomicU64::new(0));
+        let seen = hits.clone();
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                seen.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0u8; 2048]);
+                let _ = write!(stream, "HTTP/1.1 302 Found\r\nLocation: {target}/next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let client = reqwest::Client::builder().no_proxy().redirect(redirect_policy()).build().unwrap();
+        let error = tauri::async_runtime::block_on(client.get(&url).send()).unwrap_err();
+        assert!(error.is_redirect(), "{error}");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 
     #[test]

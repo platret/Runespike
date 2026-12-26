@@ -1,0 +1,95 @@
+.so-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.so {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.so-top,
+.so-seq,
+.so-seq ol,
+.so-ability,
+.so-key {
+  display: flex;
+  align-items: center;
+}
+.so-top {
+  flex-wrap: wrap;
+  gap: 12px 40px;
+}
+.so-seq {
+  gap: 16px;
+  font-size: var(--fs-small);
+}
+.so-seq ol {
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.so-ability {
+  gap: 8px;
+}
+.so-ability > svg {
+  color: var(--faint);
+}
+.so-key {
+  gap: 8px;
+  border-radius: var(--r-icon);
+  font-size: var(--fs-body);
+}
+.so-key b,
+.so-row b {
+  font-weight: var(--fw-title);
+}
+.so-grid {
+  display: grid;
+  gap: 4px;
+}
+.so-row {
+  display: grid;
+  grid-template-columns: 24px repeat(18, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+}
+.so-levels {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.so-levels .is-now {
+  color: var(--text);
+  font-weight: var(--fw-title);
+}
+.so-cell {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 28px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-title);
+}
+.so-cell.is-on {
+  background: color-mix(in srgb, var(--text) 16%, var(--panel));
+}
+.so-row:last-child .so-cell.is-on {
+  background: var(--text-2);
+  color: var(--panel);
+}
+.so-cell.is-past {
+  opacity: 0.45;
+}
+.so-cell.is-on.is-now {
+  box-shadow: 0 0 0 2px var(--text-2);
+}
+.so-tip {
+  width: 100%;
+}

@@ -52,7 +52,7 @@ describe("resolveSource", () => {
     expect(err.fallback?.reason).toBe("error");
     const none = resolveSource("aram", "personal", { ...all, personal: st(2) });
     expect(none).toMatchObject({ active: "riot", fallback: { reason: "nodata" } });
-    expect(fallbackNotice(none, "Ahri")).toBe("My games has no data for Ahri — using Auto");
+    expect(fallbackNotice(none, "Ahri")).toBe("My games has no data for Ahri, using Auto");
     const off = resolveSource("sr", "opgg", { ...all, webEnabled: false });
     expect(off.fallback?.reason).toBe("disabled");
     expect(resolveSource("sr", "riot", { ...all, riot: undefined }).fallback?.reason).toBe("nodata");

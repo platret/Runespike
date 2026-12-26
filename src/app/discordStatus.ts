@@ -15,9 +15,9 @@ export function discordActivity(d: Pick<Derived, "mode" | "game" | "gameMode" | 
   const mode = MODE_LABEL[d.gameMode];
   if (d.mode === "live" && d.game) {
     const champ = d.baseChampion?.name ?? d.game.me.championName;
-    return { details: `Playing ${champ}`, state: `${mode} · with Nexis`, start: Math.floor(now / 1000 - (d.game.gameTime ?? 0)) };
+    return { details: `Playing ${champ}`, state: `${mode} · with Runespike`, start: Math.floor(now / 1000 - (d.game.gameTime ?? 0)) };
   }
-  if (d.mode === "champselect") return { details: "In champ select", state: `${mode} · with Nexis` };
+  if (d.mode === "champselect") return { details: "In champ select", state: `${mode} · with Runespike` };
   return null;
 }
 

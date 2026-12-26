@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { assembleStaticData, getItemMap, itemMapFor, onMap, setItemMap } from "../staticData";
 import { makeFixtureRaw, makeFixtureStaticData } from "../../dev/fixture";
 import {
-  arenaAugmentTier,
   arenaChampionUrl,
   arenaItemId,
   arenaStatsProvider,
@@ -231,9 +230,7 @@ describe("arenaStatsProvider", () => {
     expect(cs?.mode).toBe("arena");
     expect(registered).toContain("Vanish");
     expect(registered).toContain("Dual Wield");
-    expect(arenaAugmentTier("Leg Day", "Jinx")).toBe(5);
-    expect(arenaAugmentTier("leg day")).toBe(5);
-    expect(arenaAugmentTier("Unknown")).toBeUndefined();
+    expect(cs?.augmentTiers?.["Leg Day"]).toBe(5);
     await provider("Jinx", data, 3);
     expect(jsonCalls).toBe(1); // catalogue loaded once
     expect(await provider("Nobody", data, 3)).toBeUndefined();

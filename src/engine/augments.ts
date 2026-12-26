@@ -193,11 +193,6 @@ export function registerArenaAugments(list: Array<{ name: string; rarity: string
   return added;
 }
 
-/** Is this augment in the Arena pool (as far as the loaded Arena data knows)? */
-export function isArenaAugment(name: string): boolean {
-  return ARENA.has(norm(name));
-}
-
 /** Pool used by `rankAugments` when the context doesn't say: set from the effective game mode. */
 let activePool: "arena" | "default" = "default";
 export function setAugmentPool(pool: "arena" | "default") {
@@ -352,7 +347,7 @@ export function scoreAugment(aug: Augment, ctx: AugmentContext): AugmentScore {
 
     if (aug.tags.includes("ranged") && !champ.ranged) {
       score -= 0.3;
-      reasons.push("Ranged-only value — weak on melee");
+      reasons.push("Ranged-only value, weak on melee");
     }
     if (aug.tags.includes("melee") && champ.ranged) score -= 0.1;
     if (aug.tags.includes("spell")) reasons.push("Ability-specific: strongest on your best spammable spell");
@@ -408,7 +403,7 @@ export function scoreAugment(aug: Augment, ctx: AugmentContext): AugmentScore {
     winRate = { rate: g.wins / g.games, games: g.games, pickRate: g.pickRate, source: "champion", ...(top4 ? { metric: "top4" as const } : {}) };
   } else if (champHasAugData && champ) {
     score = 0.12 + score * 0.3; // caps unproven picks below any augment with average real results
-    reasons.unshift(`Rarely picked on ${champ.name} — no reliable ${rateWord}`);
+    reasons.unshift(`Rarely picked on ${champ.name}, so no reliable ${rateWord}`);
     unproven = true;
   }
   // Published / derived augment tier (OP.GG Arena): decisive when there's no win rate to go on,
@@ -591,10 +586,10 @@ export function rerollAdvice(offered: AugmentScore[]): { reroll: boolean; reason
   const best = sorted[0];
   const rest = sorted.slice(1);
   if (GRADE_RANK[best.grade] <= GRADE_RANK.C) {
-    return { reroll: true, reason: `Best offer is only ${best.grade} (${best.augment.name}) — consider rerolling.` };
+    return { reroll: true, reason: `Best offer is only ${best.grade} (${best.augment.name}). Consider rerolling.` };
   }
   if (best.grade === "B" && rest.every((s) => s.grade === "D")) {
-    return { reroll: true, reason: `Only ${best.augment.name} is decent (B), the rest are D — a reroll will likely do better.` };
+    return { reroll: true, reason: `Only ${best.augment.name} is decent (B), the rest are D. A reroll will likely do better.` };
   }
-  return { reroll: false, reason: `${best.augment.name} (${best.grade}) is worth taking — no need to reroll.` };
+  return { reroll: false, reason: `${best.augment.name} (${best.grade}) is worth taking. No need to reroll.` };
 }

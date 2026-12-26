@@ -49,6 +49,10 @@ impl GameWindow {
         (!self.minimized).then_some(self.client).filter(PxRect::usable)
     }
 
+    pub fn in_front(&self) -> bool {
+        self.foreground && !self.minimized
+    }
+
     /// The client area is its whole monitor (Fullscreen or Borderless; Windowed is smaller). While
     /// minimized: as last seen on screen.
     pub fn covers_monitor(&self) -> bool {
@@ -82,6 +86,10 @@ pub fn current_area(app: &tauri::AppHandle) -> Option<PxRect> {
 pub fn current(app: &tauri::AppHandle) -> Option<GameWindow> {
     use tauri::Manager;
     app.state::<crate::AppState>().game_window.lock().ok().and_then(|g| *g)
+}
+
+pub fn in_front(app: &tauri::AppHandle) -> bool {
+    current(app).is_some_and(|g| !g.minimized && crate::hud::foreground() == Some(g.hwnd))
 }
 
 /// Minimized game: nothing of it is on screen, so no scans.
@@ -278,8 +286,8 @@ mod imp {
             };
             fullscreen.observe(sample);
             crate::on_fullscreen_check(&app, fullscreen.signal());
-            // tao rewrites the HUD's extended style on some state changes; keep it off Alt+Tab.
-            crate::hud::keep_tool_window(&app);
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || crate::hud::keep_tool_window(&handle));
         }
     }
 }
@@ -301,5 +309,12 @@ mod tests {
         assert_eq!(on.area(), Some(PxRect::new(1920, 0, 1600, 900)));
         assert_eq!(GameWindow { minimized: true, ..on }.area(), None);
         assert_eq!(GameWindow::default().area(), None);
+    }
+
+    #[test]
+    fn minimized_game_is_never_in_front() {
+        assert!(GameWindow { foreground: true, ..Default::default() }.in_front());
+        assert!(!GameWindow { foreground: true, minimized: true, ..Default::default() }.in_front());
+        assert!(!GameWindow::default().in_front());
     }
 }

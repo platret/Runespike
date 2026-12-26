@@ -78,7 +78,7 @@ export function ItemTooltip({ item, rec, note, fallbackName }: { item?: Item; re
       {!plaintext && !stats.length && !effects.length && !rec && !note && <span className="dim">{tx("No description available.")}</span>}
       {rec && (
         <div className="tt-rec">
-          <div className={`tt-kind kind-${rec.kind}`}>
+          <div className="tt-kind">
             {tx("Why")}: {tx(KIND_LABEL[rec.kind])}
             {rec.owned && rec.kind !== "owned" ? ` · ${tx("Owned")}` : ""}
           </div>
@@ -92,7 +92,7 @@ export function ItemTooltip({ item, rec, note, fallbackName }: { item?: Item; re
               <li key={i}>{te(r)}</li>
             ))}
           </ul>
-          <div className="tt-wrline">{rec.winRate ? <WinRate wr={rec.winRate} /> : <span className="dim">{tx("No win-rate data yet")}</span>}</div>
+          <div>{rec.winRate ? <WinRate wr={rec.winRate} /> : <span className="dim">{tx("No win-rate data yet")}</span>}</div>
         </div>
       )}
       {note && <div className="tt-rec tt-note">{typeof note === "string" ? te(note) : note}</div>}

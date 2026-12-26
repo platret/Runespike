@@ -294,13 +294,6 @@ export function abilityRange(sp: DDSpellLike): string | undefined {
   return burn;
 }
 
-/** Per-rank number list from a burn string ("9/8/7" → [9, 8, 7]). */
-export function parseBurn(burn: string | undefined): number[] {
-  if (!burn) return [];
-  const parts = burn.split("/").map((p) => Number(p.trim()));
-  return parts.every(Number.isFinite) ? parts : [];
-}
-
 /**
  * Which body text to show: the in-game tooltip when Data Dragon resolves every value in it,
  * otherwise the plain description (Data Dragon no longer publishes most tooltip numbers, and a

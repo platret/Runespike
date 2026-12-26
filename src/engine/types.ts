@@ -1,5 +1,6 @@
 // Shared domain types for the recommendation engine and UI.
 
+import type { ItemTraits } from "./itemTraits";
 import type { DDSpellLike } from "./tooltipText";
 import type { GameTimeline } from "./timeline";
 
@@ -33,6 +34,16 @@ export interface Champion {
   ranged: boolean;
   traits: ChampionTraits;
   icon: string;
+  base?: ChampionBase;
+}
+
+export interface ChampionBase {
+  hp: number;
+  hpPerLevel: number;
+  armor: number;
+  armorPerLevel: number;
+  mr: number;
+  mrPerLevel: number;
 }
 
 export interface ChampionTraits {
@@ -59,6 +70,7 @@ export interface Item {
   plaintext: string; // one-line summary from Riot
   statLines: string[]; // e.g. "80 Ability Power"
   effects: Array<{ name: string; text: string }>; // passives / actives
+  traits?: ItemTraits;
 }
 
 export interface ChampionSpell {
@@ -116,6 +128,7 @@ export interface StaticData {
   itemsByNameArena?: Map<string, Item>;
   runes: Map<number, Rune>;
   spells: Map<number, SummonerSpell>;
+  itemAliases?: Map<number, number>;
 }
 
 // --------------------------------------------------------------- game state
@@ -151,9 +164,18 @@ export interface PlayerState {
   visionScore?: number;
 }
 
+export interface ObjectiveEvent {
+  kind: "dragon" | "baron" | "herald" | "grubs";
+  time: number;
+  team?: "ORDER" | "CHAOS";
+  elder?: boolean;
+}
+
 export interface GameSnapshot {
   source: "live" | "demo";
   gameMode: string;
+  mapNumber?: number;
+  meUnknown?: boolean;
   gameTime: number; // seconds
   gold: number;
   me: PlayerState;
@@ -168,6 +190,7 @@ export interface GameSnapshot {
   respawnIn?: number;
   /** Game time (s) of the first turret kill (Live Client events), if any. */
   firstTowerAt?: number;
+  events?: ObjectiveEvent[];
   /** Aphelios only: the main-hand weapon, read from his current Q in the Live Client API. */
   apheliosMain?: "Calibrum" | "Severum" | "Gravitum" | "Infernum" | "Crescendum";
 }
@@ -217,6 +240,8 @@ export interface ChampionStats extends WinStat {
   pickRate?: number;
   items: Record<string, WinStat>; // item id -> stat
   builds?: Array<WinStat & { items: number[] }>; // ordered first 3 completed items
+  later?: Array<WinStat & { slot: number; id: number }>;
+  patch?: string;
   starters?: Array<WinStat & { items: number[] }>;
   boots?: Record<string, WinStat>;
   augments?: Record<string, WinStat>; // augment name -> stat
@@ -258,6 +283,8 @@ export interface MatchRecord {
   cs?: number;
   /** Patch the game was played on ("16.23"), when known. */
   patch?: string;
+  queue?: number;
+  account?: string;
   /** Kills by your whole team (you included), for kill participation; absent when unknown. */
   teamKills?: number;
   /** Your end-of-game stats from the League client (damage, gold, vision…): client imports, and

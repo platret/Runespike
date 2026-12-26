@@ -17,8 +17,16 @@ async function editOn(page: Page) {
   }).toPass();
 }
 
-async function openEditor(start: (o: { path: string }) => Promise<Page>) {
-  const page = await start({ path: "/?view=hud" });
+async function showAugmentMode(page: Page) {
+  const settings = await storeValue<Record<string, unknown>>(page, "(s) => s.settings");
+  const model = { path: [], threats: [], augments: [], canShop: false, stats: [] };
+  const view = { settings, augments: true, live: null, game: null, demo: false, model, sample: model, wake: true, shopOpen: false, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, myAugments: [], loadingTags: [] };
+  await emit(page, "hud-view", { full: true, view });
+}
+
+async function openEditor(start: (o: { path: string; settings: Record<string, unknown> }) => Promise<Page>) {
+  const page = await start({ path: "/?view=hud", settings: { hud: { levelArrows: true, pickReminder: true } } });
+  await showAugmentMode(page);
   // Measure with the final font: a late font swap changes the width of the centered pieces.
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await editOn(page);
@@ -45,7 +53,7 @@ test("layout editor: every piece has a frame, the toolbar and a backdrop", async
   const page = await openEditor(start);
   await expect(page.locator(".nl-ed-scrim")).toBeVisible();
   const bar = page.locator(".nl-ed-bar");
-  await expect(bar).toContainText("Edit layout");
+  await expect(bar).toContainText("Drag to move. Pull the corner to resize.");
   await expect(bar.getByRole("button", { name: "Done" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "Reset all" })).toBeVisible();
   await expect(bar.getByRole("button", { name: /Snapping/ })).toHaveAttribute("aria-pressed", "true");
@@ -97,7 +105,9 @@ test("layout editor: drag a piece, Done saves and leaves edit mode", async ({ st
 });
 
 test("layout editor: snaps to the screen center with a guide, Alt moves freely", async ({ start }) => {
-  const page = await openEditor(start);
+  const page = await start({ path: "/?view=hud" });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await editOn(page);
   const h = await boxOf(page, "hud");
   const cx = h.x + h.width / 2;
   const grab = { x: cx, y: h.y + h.height / 2 };
@@ -139,7 +149,7 @@ test("layout editor: arrow keys nudge, reset puts pieces back", async ({ start }
   // move the badges too, then reset just the notices
   const bb = await boxOf(page, "badges");
   await drag(page, { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 }, { x: 0, y: 40 });
-  await frame(page, "notices").getByRole("button", { name: /Reset: Notices/ }).click();
+  await frame(page, "notices").getByRole("button", { name: /Put it back: Notices/ }).click();
   let h = await hudLayout(page);
   expect(h.layout.notices).toEqual({ x: 0.5, y: 0.005 });
   expect(h.layout.badges.dy).not.toBe(0);
@@ -156,7 +166,22 @@ test("layout editor: arrow keys nudge, reset puts pieces back", async ({ start }
 
 test("layout editor: Spanish labels", async ({ start }) => {
   const page = await start({ path: "/?view=hud", settings: { language: "es" } });
+  await showAugmentMode(page);
   await editOn(page);
   await expect(frame(page, "badges")).toContainText("Insignias de aumentos");
   await expect(page.locator(".nl-ed-bar")).toContainText("Restablecer todo");
+});
+
+test("layout editor: only the pieces that are switched on, and the panel grows away from its edge", async ({ start }) => {
+  const page = await start({ path: "/?view=hud" });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await editOn(page);
+  await expect(page.locator(".nl-ed-frame")).toHaveCount(1);
+  const before = await boxOf(page, "hud");
+  const grip = (await frame(page, "hud").locator(".nl-ed-resize").boundingBox()) as Box;
+  expect(grip.x).toBeLessThan(before.x + 1);
+  await drag(page, { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }, { x: -0.25 * before.width, y: 0 });
+  expect((await hudLayout(page)).scale).toBeGreaterThan(1);
+  const after = await boxOf(page, "hud");
+  expect(after.x + after.width).toBeCloseTo(before.x + before.width, 0);
 });

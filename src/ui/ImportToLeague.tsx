@@ -4,12 +4,10 @@
 import { useEffect, useState } from "react";
 import { actions, importInputFrom, useApp, useDerived } from "../app/store";
 import { lcuStatus } from "../bridge";
-import { tf, t as tx } from "../i18n";
+import { t as tx } from "../i18n";
 import { Spinner } from "./controls";
-import { Icon } from "./icons";
 import { Tip } from "./Tip";
 import { openSettingsSection } from "../views/settingsUi";
-import "./import-league.css";
 
 /** Whether the League client is reachable (polled every 10 s while mounted; cheap on the backend). */
 export function useLeagueClientConnected(): boolean {
@@ -18,42 +16,47 @@ export function useLeagueClientConnected(): boolean {
   const phase = useApp((s) => s.clientInfo?.phase);
   useEffect(() => {
     let alive = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const check = () => {
-      // Nothing to show while the overlay is closed: check again when it's shown.
-      if (document.hidden) return;
       void lcuStatus()
         .then((st) => alive && setConnected(!!st?.connected))
         .catch(() => alive && setConnected(false));
     };
-    check();
-    const t = setInterval(check, 10_000);
-    document.addEventListener("visibilitychange", check);
+    const sync = () => {
+      clearInterval(timer);
+      if (document.hidden) return;
+      check();
+      timer = setInterval(check, 10_000);
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
     return () => {
       alive = false;
-      clearInterval(t);
-      document.removeEventListener("visibilitychange", check);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, [inChampSelect, phase]);
   return connected || inChampSelect;
 }
 
 export function ImportToLeagueButton() {
-  // The build on screen (the Champions page can show another mode than the app's).
   const d = useDerived();
   const li = useApp((s) => s.settings.leagueImport);
   const connected = useLeagueClientConnected();
   const [busy, setBusy] = useState(false);
   const enabled = li.runes || li.itemSets;
-  const what = [li.runes && tx("rune page"), li.itemSets && tx("item set")].filter(Boolean).join(" + ");
+  const runes = li.runes && d.gameMode !== "arena";
+  const label = runes && li.itemSets ? "Import runes and items" : runes ? "Import runes" : enabled ? "Import items" : connected ? "Turn on import" : "Import runes and items";
 
-  let tip: string;
-  if (!connected) tip = tx("Open the League client to import. Nexis writes a rune page and an item set to the client — never to the game.");
-  else if (!enabled) tip = tx("Off by default. Turn it on in Settings → General → League client.");
-  else tip = tf('Writes the {what} for this champion into the League client (replaces only pages / sets named "Nexis: …").', { what });
+  const tip = !connected
+    ? tx("Open the League client first. Runespike then writes a rune page and an item set to the client, never to the game.")
+    : !enabled
+      ? tx("Import is off. This opens the setting that turns it on.")
+      : tx("Writes this build into the League client. Only rune pages and item sets named “Runespike:” are replaced.");
 
   const onClick = async () => {
     if (!enabled) {
-      openSettingsSection("general");
+      openSettingsSection("client");
       actions.setTab("settings");
       return;
     }
@@ -67,16 +70,9 @@ export function ImportToLeagueButton() {
 
   return (
     <Tip content={tip}>
-      <button
-        type="button"
-        className={`btn btn-sm import-league ${enabled && connected ? "import-league-ready" : ""}`}
-        disabled={!connected || busy}
-        aria-disabled={!connected || busy}
-        onClick={() => void onClick()}
-        data-testid="import-league"
-      >
-        {busy ? <Spinner size={13} /> : <Icon name="external" size={13} />}
-        {busy ? tx("Importing…") : tx("Import to League")}
+      <button type="button" className={`btn ${connected ? "btn-primary" : ""}`} disabled={!connected || busy} aria-disabled={!connected || busy} onClick={() => void onClick()} data-testid="import-league">
+        {busy && <Spinner size={14} />}
+        {tx(busy ? "Importing…" : label)}
       </button>
     </Tip>
   );

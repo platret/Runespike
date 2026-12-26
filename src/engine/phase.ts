@@ -237,9 +237,9 @@ function kindReason(rec: ItemRec, invested: number): string {
     rec.kind === "boots"
       ? "Upgrades your boots"
       : rec.kind === "situational"
-        ? `Counter item${rec.counter ? ` — ${COUNTER_LABEL[rec.counter].toLowerCase()}` : ""}`
+        ? `Counter item${rec.counter ? `: ${COUNTER_LABEL[rec.counter].toLowerCase()}` : ""}`
         : rec.kind === "core"
-          ? "Completes a core item — power spike"
+          ? "Completes a core item for a power spike"
           : "Completes your next item";
   return invested > 0 ? `${base} (combines your components)` : base;
 }
@@ -303,7 +303,7 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
     if (!wantAntiheal || !antihealComp || pickedIds.has(antihealComp.id) || buys.length >= MAX_BUYS) return;
     if (antihealComp.cost > left || slots < 1) return;
     const who = healSources.slice(0, 2).join(", ");
-    push(buy(antihealComp, `Anti-heal${who ? ` vs ${who}` : ""} — builds into ${antihealRec!.item.name}`), antihealComp.id, antihealComp.cost, 1);
+    push(buy(antihealComp, `Anti-heal${who ? ` vs ${who}` : ""}, builds into ${antihealRec!.item.name}`), antihealComp.id, antihealComp.cost, 1);
     spentElsewhere += antihealComp.cost;
   };
   // The anti-heal component bought first can also be part of the planned item's recipe:
@@ -340,7 +340,7 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
         if (buys.length >= MAX_BUYS) break;
         if (dupAntiheal(need.item.id)) continue;
         const uses = need.consumed.map((id) => data.items.get(id)?.name).filter(Boolean);
-        const why = `Builds into ${target.item.name}${uses.length ? ` — uses your ${uses.join(" + ")}` : ""}`;
+        const why = `Builds into ${target.item.name}${uses.length ? `, uses your ${uses.join(" + ")}` : ""}`;
         push(buy(need.item, why, need.price), need.item.id, need.price, su);
       }
     }
@@ -361,21 +361,21 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
     slots >= 1 &&
     buys.length < MAX_BUYS
   ) {
-    push(buy(boots, `Tier-1 boots — upgrade to ${plan.boots.item.name} later`), boots.id, boots.cost, 1);
+    push(buy(boots, `Tier-1 boots, upgrade to ${plan.boots.item.name} later`), boots.id, boots.cost, 1);
     spentElsewhere += boots.cost;
   }
 
   const ward = data.items.get(CONTROL_WARD);
   const wardsOwned = inventory.filter((id) => id === CONTROL_WARD).length;
   if (mode === "sr" && ok(ward) && wardsOwned < 2 && ward.cost <= left && (wardsOwned > 0 || slots >= 1) && buys.length < MAX_BUYS) {
-    push(buy(ward, wardsOwned ? "Second Control Ward — you can carry 2" : "Control Ward — vision for your lane and objectives"), ward.id, ward.cost, wardsOwned ? 0 : 1);
+    push(buy(ward, wardsOwned ? "Second Control Ward, you can carry 2" : "Control Ward, vision for your lane and objectives"), ward.id, ward.cost, wardsOwned ? 0 : 1);
     spentElsewhere += ward.cost;
   }
 
   if (fullBuild && phase === "late" && (mode === "sr" || mode === "aram" || mode === "mayhem")) {
     const elixir = data.items.get(elixirFor(plan));
     if (ok(elixir) && elixir.cost <= left && buys.length < MAX_BUYS) {
-      push(buy(elixir, "Full build — an Elixir is your best use of gold"), elixir.id, elixir.cost, 0);
+      push(buy(elixir, "Full build. An Elixir is your best use of gold"), elixir.id, elixir.cost, 0);
       spentElsewhere += elixir.cost;
     }
   }
@@ -433,12 +433,12 @@ function pregame(ctx: ShopContext, ok: (it: Item | undefined) => it is Item, lab
     if (need > 0) saveFor = { itemId: String(first.item.id), name: first.item.name, icon: first.item.icon, need };
   }
   const tips: string[] = [];
-  if (first) tips.push(`Rush ${first.item.name} — your first power spike`);
+  if (first) tips.push(`Rush ${first.item.name}, your first power spike`);
   const counter = plan?.situational.find((s) => !s.owned && (s.urgency ?? 0) >= 0.6);
   if (counter?.counter) tips.push(`Plan ${counter.item.name} for ${COUNTER_LABEL[counter.counter].toLowerCase()}`);
   if (mode === "sr") tips.push("Pick up a Control Ward on your first back");
-  else if (mode === "arena") tips.push("Gold arrives every round — spend it all in each shop phase");
-  else tips.push("You can only shop on death in ARAM — spend all your start gold");
+  else if (mode === "arena") tips.push("Gold arrives every round, so spend it all in each shop phase");
+  else tips.push("You can only shop on death in ARAM, so spend all your start gold");
   return { phase: "pregame", phaseLabel: label, buyNow, ...(saveFor ? { saveFor } : {}), tips: tips.slice(0, MAX_TIPS) };
 }
 
@@ -463,9 +463,9 @@ function inGameTips(a: {
   };
 
   // Enemy-comp shop advice first: it changes what to buy.
-  if (a.wantAntiheal && a.antihealComp) add(`Enemy has heavy healing — buy ${a.antihealComp.name} early`);
+  if (a.wantAntiheal && a.antihealComp) add(`Enemy has heavy healing, so buy ${a.antihealComp.name} early`);
   const counter = plan?.situational.find((s) => !s.owned && s.counter !== "antiheal" && (s.urgency ?? 0) >= 0.7);
-  if (counter?.counter && !fullBuild) add(`${COUNTER_LABEL[counter.counter]} matters this game — slot in ${counter.item.name}`);
+  if (counter?.counter && !fullBuild) add(`${COUNTER_LABEL[counter.counter]} matters this game, so slot in ${counter.item.name}`);
   const swap = plan?.swaps[0];
   if (swap && fullBuild) add(`Swap ${swap.sell.name} for ${swap.buy.item.name}`);
 
@@ -479,32 +479,32 @@ function inGameTips(a: {
       add("Buy a Control Ward on your first back");
     } else if (phase === "laning") {
       add("Laning phase: a Control Ward each back keeps your lane safe");
-      if (coreDone === 0 && firstItem) add(`Complete ${firstItem} — your first power spike`);
-      add("Don't back with under ~400g unless you must — it costs you lane time");
+      if (coreDone === 0 && firstItem) add(`Complete ${firstItem}, your first power spike`);
+      add("Don't back with under ~400g unless you must, it costs you lane time");
     } else if (phase === "mid") {
-      if (bootsT1) add("Upgrade your tier-1 boots — they fall off after laning");
+      if (bootsT1) add("Upgrade your tier-1 boots, they fall off after laning");
       if (coreDone <= 1) add("Mid game: finish your 2nd core item for its power spike");
       add("Keep a Control Ward in your inventory for objectives");
     } else {
       if (fullBuild) {
         add("Late game: keep an Elixir active");
-        add("Full build — consider selling boots for a 6th damage item");
-      } else add("Late game: unspent gold gives no stats — shop on every back");
+        add("Full build, consider selling boots for a 6th damage item");
+      } else add("Late game: unspent gold gives no stats, so shop on every back");
     }
   } else if (mode === "arena") {
     if (phase === "early") add("Early rounds: one completed item beats several components");
-    else if (phase === "mid") add("Mid rounds: complete boots and your 2nd-3rd items");
-    else add("Late rounds: spend every round's gold — anvils when full");
-    add("Gold arrives every round — spend it all in each shop phase");
+    else if (phase === "mid") add("Mid rounds: complete boots and your second and third items");
+    else add("Late rounds: spend every round's gold, anvils when full");
+    add("Gold arrives every round, so spend it all in each shop phase");
   } else {
     if (phase === "early") {
-      add("No laning phase — you only shop on death, so spend all your gold");
+      add("No laning phase. You only shop on death, so spend all your gold");
       if (!a.ownsBoots) add("Grab tier-1 boots early for mobility");
     } else if (phase === "mid") {
-      if (bootsT1) add("Upgrade your boots — tier-1 boots fall off quickly");
+      if (bootsT1) add("Upgrade your boots, tier-1 boots fall off quickly");
       add(coreDone >= 2 ? "Mid game: your 3rd item is a big power spike" : "Mid game: finish your 2nd core item for its power spike");
     } else {
-      add(fullBuild ? "Full build — buy an Elixir each time you respawn" : "Late game: finish your build — every item counts now");
+      add(fullBuild ? "Full build, buy an Elixir each time you respawn" : "Late game: finish your build, every item counts now");
     }
   }
   return tips.slice(0, MAX_TIPS);

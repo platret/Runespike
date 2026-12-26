@@ -71,7 +71,7 @@ export const PROVIDERS: Array<{ id: string; label: string; hosts: string[] }> = 
   { id: "opgg", label: "OP.GG", hosts: ["op.gg", "www.op.gg"] },
   { id: "ddragon", label: "Data Dragon (Riot)", hosts: ["ddragon.leagueoflegends.com"] },
   { id: "cdragon", label: "CommunityDragon", hosts: ["raw.communitydragon.org"] },
-  { id: "github", label: "GitHub (dataset / updates)", hosts: ["raw.githubusercontent.com", "api.github.com"] },
+  { id: "github", label: "Extra statistics", hosts: ["raw.githubusercontent.com"] },
 ];
 
 export interface ProviderStatus {
@@ -83,7 +83,7 @@ export interface ProviderStatus {
 
 /** "Client events" row: League client push socket, or the polling fallback while it's down. */
 export function clientEventsStatus(lcu: Diagnostics["lcu"], now = Date.now()): StatusRow {
-  const row = { id: "lcu-events", label: "Client events" };
+  const row = { id: "lcu-events", label: "Client updates" };
   if (lcu.socket) {
     const last = lcu.lastEvent ? `last event ${ago(lcu.lastEvent, now)}` : "no event yet";
     return { ...row, level: "ok", value: `Live (push) · ${last} · ${lcu.events ?? 0} events` };
@@ -105,7 +105,7 @@ export function providerStatus(fetch: Diagnostics["fetch"], now = Date.now()): P
     .map((h) => ({ id: h, label: h, hosts: [h] }));
   return [...PROVIDERS, ...extra].map((p) => {
     const rows = p.hosts.map((h) => fetch[h]).filter(Boolean);
-    if (!rows.length) return { id: p.id, label: p.label, level: "off" as Level, value: "not used yet" };
+    if (!rows.length) return { id: p.id, label: p.label, level: "off" as Level, value: "Not used yet" };
     const okAt = Math.max(0, ...rows.map((r) => r.okAt ?? 0));
     const errAt = Math.max(0, ...rows.map((r) => r.errAt ?? 0));
     const cacheAge = rows.map((r) => r.cacheAgeSecs).filter((a): a is number => a != null);
@@ -115,12 +115,12 @@ export function providerStatus(fetch: Diagnostics["fetch"], now = Date.now()): P
       // The shared Riot-API dataset on GitHub is optional and not published yet: its 404 isn't a
       // problem (stats come from the other sources).
       if (p.id === "github" && /HTTP 404/.test(err)) {
-        return { id: p.id, label: p.label, level: "off" as Level, value: `shared dataset not published yet (optional)${okAt ? ` · update check OK ${ago(okAt, now)}` : ""}` };
+        return { id: p.id, label: p.label, level: "off" as Level, value: "Optional file, not published yet" };
       }
       const cached = rows.some((r) => r.fromCache);
       return { id: p.id, label: p.label, level: (cached ? "warn" : "bad") as Level, value: `${err} (${ago(errAt, now)})${cached ? " · using cached copy" : ""}${cache}` };
     }
-    return { id: p.id, label: p.label, level: "ok" as Level, value: okAt ? `OK ${ago(okAt, now)}${cache}` : `cached${cache}` };
+    return { id: p.id, label: p.label, level: "ok" as Level, value: okAt ? `OK ${ago(okAt, now)}${cache}` : `Saved copy${cache}` };
   });
 }
 
@@ -140,11 +140,11 @@ export function buildReport(opts: {
 }): string {
   const now = opts.now ?? Date.now();
   const lines: string[] = [];
-  lines.push(`Nexis Overlay diagnostics — ${new Date(now).toISOString()}`);
+  lines.push(`Runespike diagnostics, ${new Date(now).toISOString()}`);
   lines.push(`Version ${opts.version} · build ${opts.sha.slice(0, 12)} · ${opts.platform}`);
   lines.push("");
   lines.push("== Status");
-  for (const r of opts.rows) lines.push(`[${LEVEL_TAG[r.level]}] ${r.label}: ${r.value}${r.hint ? ` — ${r.hint}` : ""}`);
+  for (const r of opts.rows) lines.push(`[${LEVEL_TAG[r.level]}] ${r.label}: ${r.value}${r.hint ? `. ${r.hint}` : ""}`);
   lines.push("");
   lines.push("== Stats sources");
   for (const p of opts.providers) lines.push(`[${LEVEL_TAG[p.level]}] ${p.label}: ${p.value}`);
@@ -169,23 +169,22 @@ export function layerText(diag: Pick<Diagnostics, "gameWindow" | "layerArea">): 
   return `game window ${rect(g.client)} (${state})`;
 }
 
-/** Settings → "Hide Nexis from screen recordings and screenshots", as applied by the backend. */
 export function capturePrivacyStatus(c: Diagnostics["capturePrivacy"]): StatusRow {
   const label = "Hidden from screen captures";
-  if (!c?.requested) return { id: "capture", label, level: "off", value: "Off: recordings and screenshots include Nexis" };
+  if (!c?.requested) return { id: "capture", label, level: "off", value: "Off: recordings and screenshots show Runespike" };
   if (c.error && !c.excluded.length)
     return {
       id: "capture",
       label,
       level: "warn",
       value: c.supported === false ? "Not available on this Windows version" : "Couldn't hide the windows",
-      hint: c.supported === false ? "Needs Windows 10 2004 or newer. Recordings and screenshots still include Nexis." : c.error,
+      hint: c.supported === false ? "Needs Windows 10 version 2004 or newer. Recordings and screenshots still show Runespike." : c.error,
     };
   return {
     id: "capture",
     label,
     level: c.error ? "warn" : "ok",
-    value: c.excluded.includes("hud") && c.excluded.includes("main") ? "On: the HUD and the Nexis window are left out" : c.excluded.includes("hud") ? "On: the HUD is left out" : "On: the Nexis window is left out",
+    value: c.excluded.includes("hud") && c.excluded.includes("main") ? "On: the overlay and this window are left out" : c.excluded.includes("hud") ? "On: the overlay is left out" : "On: this window is left out",
     hint: c.error ?? undefined,
   };
 }

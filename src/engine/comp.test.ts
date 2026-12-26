@@ -122,7 +122,7 @@ describe("compareComps", () => {
   it("calls out heavy enemy poke against low sustain", () => {
     const ally = analyzeComp(team("Zed", "Talon", "Draven", "Darius", "Graves"), "aram");
     const enemy = analyzeComp(team("Ziggs", "Xerath", "Jayce", "Ezreal", "Lux"), "aram");
-    expect(compareComps(ally, enemy).find((n) => n.key === "vs-poke")?.text).toMatch(/consider sustain/);
+    expect(compareComps(ally, enemy).find((n) => n.key === "vs-poke")?.text).toMatch(/Consider sustain/);
   });
 });
 

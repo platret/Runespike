@@ -6,7 +6,7 @@
 //! [`Feed`] and the same emit functions below, so the frontend sees identical payloads.
 
 use crate::lcu_events::{ChampChange, Feed, InfoChange};
-use crate::{lcu, lcu_ws, AppState};
+use crate::{lcu, lcu_ws, recorder, store, AppState};
 use serde_json::Value;
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
@@ -27,6 +27,7 @@ const DORMANT_AFTER: Duration = Duration::from_secs(60);
 const RESEND_UNCHANGED: Duration = Duration::from_secs(6);
 /// Polls in a row without a snapshot before the game counts as ended (~6 s at the in-game rate).
 const MISSES_BEFORE_END: u32 = 4;
+const LOADING_CLOCK_MAX_S: f64 = 30.0;
 
 /// Client-info poll interval while the push socket is down (it was always 4 s before push events).
 const INFO_POLL: Duration = Duration::from_secs(4);
@@ -78,6 +79,7 @@ fn emit_champ_select(app: &AppHandle, change: ChampChange) {
 fn emit_client_info(app: &AppHandle, change: InfoChange) {
     if let Some(phase) = &change.new_phase {
         crate::diag::lcu_phase(phase);
+        crate::board::on_phase(app, phase);
         // Champ select is over and the game is loading: get the overlay (full or the compact
         // champ-select view) off the screen right away instead of waiting for the spawn.
         // Once per game: GameStart → InProgress must not re-hide an overlay you reopened.
@@ -123,6 +125,13 @@ pub fn is_augment_mode(game_mode: &str) -> bool {
     matches!(game_mode.trim().to_ascii_uppercase().as_str(), "KIWI" | "CHERRY")
 }
 
+fn on_loading_screen(snapshot: &Value) -> bool {
+    let players = snapshot.get("allPlayers").and_then(Value::as_array).is_some_and(|p| !p.is_empty());
+    let spawned = snapshot.pointer("/activePlayer/championStats").is_some();
+    let clock = snapshot.pointer("/gameData/gameTime").and_then(Value::as_f64).unwrap_or(0.0);
+    players && !spawned && clock < LOADING_CLOCK_MAX_S
+}
+
 /// Sleep before the next poll (see the POLL_* constants).
 fn poll_interval(in_game: bool, idle_for: Duration) -> Duration {
     if in_game {
@@ -138,6 +147,7 @@ pub async fn run(app: AppHandle) {
     let client = local_client();
     let mut lcu = lcu::LcuWatcher::default();
     let mut was_in_game = false;
+    let mut was_loading = false;
     let mut was_emitting = false;
     let mut last_cs_poll: Option<Instant> = None;
     // Last payload sent to the UI: identical snapshots (loading screen, paused game) aren't re-sent.
@@ -147,6 +157,7 @@ pub async fn run(app: AppHandle) {
     // Polls in a row without a game snapshot. A single slow or failed poll (game hitch, load
     // spike) mustn't end the game: that would reset the app's game state mid-game.
     let mut misses: u32 = 0;
+    let mut recorder = recorder::Recorder::default();
 
     loop {
         let (snapshot, answered, error): (Option<Value>, bool, Option<String>) = match client.get(LIVE_URL).send().await {
@@ -182,11 +193,13 @@ pub async fn run(app: AppHandle) {
         // Grace: keep treating the game as running for a few missed polls (~6 s in game).
         let grace = !emitting_now && was_emitting && misses < MISSES_BEFORE_END;
         let in_game = if grace { was_in_game } else { in_game_now };
+        let loading = if grace { was_loading } else { snapshot.as_ref().is_some_and(on_loading_screen) };
         let emitting = emitting_now;
 
         crate::diag::live_poll(answered, in_game_now, error);
         let state = app.state::<AppState>();
         state.in_game.store(in_game, Ordering::Relaxed);
+        state.loading.store(loading, Ordering::Relaxed);
         if snapshot.is_some() {
             last_seen = Instant::now();
         }
@@ -199,6 +212,9 @@ pub async fn run(app: AppHandle) {
                     *gm = mode.to_string();
                 }
             }
+        }
+        if let (true, Some(v)) = (in_game_now && state.flag("recordGames", false), &snapshot) {
+            recorder.observe(&store::data_dir(&app), v, Instant::now());
         }
         if let (true, Some(v)) = (emitting, snapshot) {
             let fresh = match &last_emitted {
@@ -214,16 +230,18 @@ pub async fn run(app: AppHandle) {
             let _ = app.emit("live-game-ended", ());
             last_emitted = None;
             misses = 0;
+            recorder = recorder::Recorder::default();
         }
         was_emitting = emitting || grace;
-        if in_game != was_in_game {
+        if in_game != was_in_game || loading != was_loading {
             crate::sync_hud_visibility(&app);
             // Don't leave the overlay over the screen when you spawn.
-            if in_game && state.flag("autoHideInGame", true) {
+            if in_game && !was_in_game && state.flag("autoHideInGame", true) {
                 crate::hide_main(&app);
             }
         }
         was_in_game = in_game;
+        was_loading = loading;
 
         let league_path = state.league_path();
         // While push events arrive, these polls only run as a slow safety net (lcu_ws.rs).
@@ -312,6 +330,19 @@ mod tests {
         let skill = serde_json::json!({ "level": 3, "championStats": {}, "abilities": { "Q": { "abilityLevel": 2 } } });
         assert!(patch_active_player(&snap, &skill).is_some());
         assert!(patch_active_player(&snap, &serde_json::json!({})).is_none());
+    }
+    #[test]
+    fn loading_screen_needs_players_no_stats_and_an_early_clock() {
+        let snap = |stats: bool, time: f64, players: usize| {
+            let me = if stats { serde_json::json!({ "championStats": {} }) } else { serde_json::json!({ "error": "no active player" }) };
+            serde_json::json!({ "activePlayer": me, "allPlayers": vec![serde_json::json!({}); players], "gameData": { "gameTime": time } })
+        };
+        assert!(on_loading_screen(&snap(false, 0.0, 10)));
+        assert!(on_loading_screen(&serde_json::json!({ "allPlayers": [{}] })));
+        assert!(!on_loading_screen(&snap(true, 0.0, 10)));
+        assert!(!on_loading_screen(&snap(false, 0.0, 0)));
+        assert!(!on_loading_screen(&snap(false, 900.0, 10)));
+        assert!(!on_loading_screen(&serde_json::json!({ "errorCode": "RESOURCE_NOT_FOUND" })));
     }
     #[test]
     fn overlay_hides_when_the_game_loads() {

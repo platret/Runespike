@@ -286,8 +286,8 @@ describe("shopAdvice — anti-heal", () => {
     const { advice, threat } = setup({ enemies: HEALERS, gold: 900, time: 6 * 60 });
     expect(threat.heal).toBeGreaterThanOrEqual(0.8);
     expect(advice.buyNow[0].name).toBe("Oblivion Orb");
-    expect(advice.buyNow[0].reason).toMatch(/^Anti-heal vs Soraka, Aatrox — builds into Morellonomicon$/);
-    expect(advice.tips[0]).toBe("Enemy has heavy healing — buy Oblivion Orb early");
+    expect(advice.buyNow[0].reason).toMatch(/^Anti-heal vs Soraka, Aatrox, builds into Morellonomicon$/);
+    expect(advice.tips[0]).toBe("Enemy has heavy healing, so buy Oblivion Orb early");
   });
 
   it("drops the anti-heal advice once you own it", () => {

@@ -103,11 +103,11 @@ export function fallbackNotice(r: SourceResolution, championName: string): strin
     case "loading":
       return `Loading ${name}… using Auto meanwhile`;
     case "error":
-      return `${name} couldn't be loaded — using Auto`;
+      return `${name} couldn't be loaded, using Auto`;
     case "disabled":
-      return `Web stats are off (Settings) — using Auto`;
+      return `Web stats are off (Settings), using Auto`;
     default:
-      return `${name} has no data for ${championName} — using Auto`;
+      return `${name} has no data for ${championName}, using Auto`;
   }
 }
 
@@ -120,5 +120,5 @@ export function missingBuildsWarning(r: Pick<SourceResolution, "active" | "stats
   const hasBuilds = !!r.stats.builds?.length || !!r.stats.bestBuild?.length;
   if (hasBuilds) return undefined;
   const name = r.active === "opgg" ? "OP.GG" : "HexMayhem";
-  return `${name} sent no builds for this champion (the site may have changed) — items are the baseline`;
+  return `${name} sent no builds for this champion (the site may have changed). Items are the baseline`;
 }

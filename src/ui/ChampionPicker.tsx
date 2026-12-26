@@ -3,7 +3,7 @@ import { searchChampions } from "../engine/championSearch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Champion } from "../engine/types";
 import { norm } from "../engine/text";
-import { t as tx } from "../i18n";
+import { t as tx, tf } from "../i18n";
 import { ARCHETYPE_LABEL } from "./format";
 import { GameIcon } from "./GameIcon";
 import { Icon } from "./icons";
@@ -49,7 +49,7 @@ export function ChampionPicker({ title, champions, exclude = [], onPick, onClose
       <div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal-head">
           <h3>{title}</h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tx("Close")}>
             <Icon name="close" size={16} />
           </button>
         </header>
@@ -62,18 +62,20 @@ export function ChampionPicker({ title, champions, exclude = [], onPick, onClose
             placeholder={tx("Search champion or role…")}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && list[0]) onPick(list[0]);
+              if (e.key !== "Enter" || !list[0]) return;
+              e.preventDefault();
+              onPick(list[0]);
             }}
           />
         </label>
         <div className="picker-grid">
           {list.map((c) => (
-            <button key={c.id} type="button" className="picker-cell" onClick={() => onPick(c)} title={`${c.name} · ${ARCHETYPE_LABEL[c.archetype]}`}>
+            <button key={c.id} type="button" className="picker-cell" onClick={() => onPick(c)} title={`${c.name} · ${tx(ARCHETYPE_LABEL[c.archetype])}`}>
               <GameIcon src={c.icon} name={c.name} size={48} />
               <span>{c.name}</span>
             </button>
           ))}
-          {!list.length && <div className="picker-empty">No champion matches “{q}”.</div>}
+          {!list.length && <div className="picker-empty">{tf("No champion matches “{query}”.", { query: q })}</div>}
         </div>
       </div>
     </div>,

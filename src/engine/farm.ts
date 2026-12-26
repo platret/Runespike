@@ -1,7 +1,7 @@
 // Farming numbers from your own scoreboard (creep score + game time): CS per minute live on the
 // HUD and per game / per champion in History. Pure and passive — no prompts, nothing hidden.
 
-import type { GameModeKind } from "./mode";
+import { matchMode, type GameModeKind } from "./mode";
 import type { MatchRecord } from "./types";
 
 /** CS/min only means something once minions have been on the map a while. */
@@ -64,14 +64,9 @@ export function farmPace(o: {
   };
 }
 
-/** A recorded game's final CS (from its timeline), when it has one. */
-export function gameCs(m: MatchRecord): number | undefined {
-  const s = m.timeline?.samples;
-  return s?.length ? s[s.length - 1]!.cs : undefined;
-}
-
 /** CS per minute for a recorded game (last timeline sample: its CS over its game time), when known. */
 export function gameCsPerMin(m: MatchRecord): number | undefined {
+  if (matchMode(m) === "arena") return undefined;
   const last = m.timeline?.samples.at(-1);
   if (!last && typeof m.cs === "number" && m.durationSec >= FARM_MIN_TIME) return round1(m.cs / (m.durationSec / 60));
   if (!last || last.t < FARM_MIN_TIME) return undefined;

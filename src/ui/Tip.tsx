@@ -14,7 +14,7 @@ export function Tip({ content, children, className = "", block = false }: Props)
   const anchor = useRef<HTMLSpanElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !anchor.current || !tip.current) return;
@@ -26,7 +26,7 @@ export function Tip({ content, children, className = "", block = false }: Props)
     const top = below ? a.bottom + 8 : a.top - t.height - 8;
     const left = Math.min(Math.max(8, a.left + a.width / 2 - t.width / 2), vw - t.width - 8);
     // Keep the card inside the viewport even when neither side has room for all of it.
-    setPos({ left: Math.max(8, left), top: Math.max(8, Math.min(top, vh - t.height - 8)), below });
+    setPos({ left: Math.max(8, left), top: Math.max(8, Math.min(top, vh - t.height - 8)) });
   }, [open, content]);
 
   const show = () => setOpen(true);
@@ -61,7 +61,7 @@ export function Tip({ content, children, className = "", block = false }: Props)
           <div
             ref={tip}
             role="tooltip"
-            className={`tip ${pos ? "tip-in" : ""} ${pos?.below ? "tip-below" : ""}`}
+            className={`tip ${pos ? "tip-in" : ""}`}
             style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}
           >
             {content}

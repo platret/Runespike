@@ -1,8 +1,10 @@
 // Pure helpers behind the mini HUD (kept out of Layer.tsx so they're unit-testable).
 
+import type { AbilityKey } from "../data/counterKb";
 import type { SkillKey } from "../engine/guide";
 import type { TeamPower } from "../engine/power";
 import type { PlayerState } from "../engine/types";
+import { BIG } from "./layoutMath";
 
 // ------------------------------------------------------------------ shop advice contract
 // Mirrors `Derived.shop` (src/app/store.ts, engine/phase.ts). Declared here so the HUD compiles and
@@ -98,14 +100,6 @@ export function damageSplit(enemies: PlayerState[]): DamageSplit | undefined {
   return { ad: ad / total, ap: ap / total, tru: tru / total };
 }
 
-/** One short line for the HUD: what the enemy damage split asks for. */
-export function splitAdvice(s: DamageSplit): string {
-  if (s.ad >= 0.65) return "Mostly physical — armor is efficient";
-  if (s.ap >= 0.65) return "Mostly magic — magic resist is efficient";
-  if (s.tru >= 0.2) return "Lots of true damage — health over resists";
-  return "Mixed damage — balance armor and MR";
-}
-
 // ------------------------------------------------------------------ team power line
 
 /** What the HUD "power" widget shows: team item-gold diff and your lane's (ally − enemy). */
@@ -134,6 +128,27 @@ export function powerOf(derived: unknown): HudPower | undefined {
   const enemyClose = (p.builds ?? []).filter((b) => b.toward && b.toward.missing > 0 && b.toward.missing <= SPIKE_CLOSE_GOLD).map((b) => b.championName);
   if (save || enemyClose.length) out.spike = { ...(save ? { next: { name: save.name, need: save.need } } : {}), enemyClose };
   return out.team === undefined && !out.lane && !out.spike ? undefined : out;
+}
+
+export interface HudCue {
+  key: AbilityKey;
+  text: string;
+}
+
+export interface HudCounter {
+  name: string;
+  icon: string;
+  dodge: Array<HudCue & { answer?: HudCue }>;
+  wait: HudCue;
+}
+
+const COUNTER = { base: 3.2, line: 1.2, gap: 0.35, chars: 45 };
+
+export function counterRows({ dodge, wait }: HudCounter): number {
+  const cues = [...dodge, wait];
+  const answers = dodge.flatMap(({ answer }) => (answer ? [`Your ${answer.key}: ${answer.text}`] : []));
+  const lines = [...cues.map((c) => c.text), ...answers].reduce((n, text) => n + Math.ceil(text.length / COUNTER.chars), 0);
+  return Math.ceil((COUNTER.base + lines * COUNTER.line + cues.length * COUNTER.gap) / BIG.enemy);
 }
 
 // ------------------------------------------------------------------ fade during play

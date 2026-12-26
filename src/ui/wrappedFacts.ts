@@ -6,12 +6,12 @@ import { matchMode } from "../engine/mode";
 import { firstItemAt } from "../engine/gameReport";
 import type { MatchRecord, StaticData } from "../engine/types";
 
-export interface WrappedTile {
+interface WrappedTile {
   value: string;
   label: string;
 }
 
-export interface WrappedFacts {
+interface WrappedFacts {
   win: boolean;
   /** Big headline, e.g. "The Carry". */
   title: string;
@@ -54,7 +54,7 @@ export function wrappedFacts(rec: MatchRecord, history: MatchRecord[], data?: St
 
   let highlight: string | undefined;
   const best = compareToUsual(rec, history, data).find((r) => r.better && (farmMode || (r.key !== "csMin" && r.key !== "cs10")));
-  if (best) highlight = `${best.label}: ${best.value} — ${best.diff} vs your usual`;
+  if (best) highlight = `${best.label}: ${best.value}, ${best.diff} vs your usual`;
   else {
     // Your record on the champion up to this game, in this mode (History can show old games).
     const games = history.filter((m) => m.champion === rec.champion && m.date <= rec.date && matchMode(m) === mode);

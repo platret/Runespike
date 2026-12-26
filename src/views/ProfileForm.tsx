@@ -1,121 +1,99 @@
-// Profile → Form: a rolling win rate or per-game KDA over your last 20 / 50 / 100 games, with
-// patch changes marked, and your record per patch.
-
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { tf, t as tx } from "../i18n";
-import { byPatch, formSeries, type FormMetric } from "../engine/profile";
+import { useMemo, useState, type PointerEvent } from "react";
+import { byPatch, formSeries, type FormMetric, type FormSeries } from "../engine/profile";
 import type { MatchRecord, StaticData } from "../engine/types";
-import { Card, Segmented } from "../ui/controls";
+import { tf, t as tx } from "../i18n";
+import { Segmented } from "../ui/controls";
 import { displayPatch, relativeDate, winRate } from "../ui/format";
-import { champName, gamesWord, ratioText, resultWord, WrBar, wl, wrTone } from "./profileParts";
+import { useWidth } from "../ui/useWidth";
+import { champName, gamesWord, ratioText, resultWord, wl } from "./profileParts";
+import "./timeline.css";
 
-type Range = "20" | "50" | "100";
+const RANGES = ["20", "50", "100"] as const;
+type Range = (typeof RANGES)[number];
 
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.floor(e.contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, w] as const;
-}
+const H = 190;
+const PAD = { l: 44, r: 16, t: 20, b: 34 };
+const BASE = H - PAD.b;
+const TICK = 7;
 
-function FormChart({ games, data, metric, last }: { games: MatchRecord[]; data: StaticData; metric: FormMetric; last: number }) {
+function FormChart({ games, data, metric, series }: { games: MatchRecord[]; data: StaticData; metric: FormMetric; series: FormSeries }) {
   const [box, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const series = useMemo(() => formSeries(games, metric, last), [games, metric, last]);
   const byId = useMemo(() => new Map(games.map((m) => [m.id, m])), [games]);
   const pts = series.points;
-  const H = 168;
-  const pad = { l: 38, r: 12, t: 18, b: 22 };
   const W = Math.max(220, width);
-  const iw = W - pad.l - pad.r;
-  const ih = H - pad.t - pad.b;
-  const top = metric === "wr" ? 1 : Math.max(4, Math.ceil(Math.max(...pts.map((p) => p.value), 0) / 2) * 2);
-  const ticks = metric === "wr" ? [0.25, 0.5, 0.75, 1] : [top / 4, top / 2, (top * 3) / 4, top];
-  const x = (i: number) => pad.l + (pts.length <= 1 ? iw / 2 : (i / (pts.length - 1)) * iw);
-  const y = (v: number) => pad.t + (1 - Math.min(v, top) / top) * ih;
+  const span = W - PAD.l - PAD.r;
+  const rate = metric === "wr";
+  const top = rate ? 1 : Math.max(4, Math.ceil(Math.max(...pts.map((p) => p.value)) / 4) * 4);
+  const ticks = rate ? [0, 0.5, 1] : [0, top / 2, top];
+  const slot = span / Math.max(1, pts.length);
+  const x = (i: number) => PAD.l + slot * (i + 0.5);
+  const y = (v: number) => PAD.t + (1 - Math.min(v, top) / top) * (BASE - PAD.t);
+  const fmt = (v: number) => (rate ? winRate(v) : ratioText(v));
+  const last = pts.length - 1;
+  const at = hover === null ? undefined : pts[hover];
+  const match = at && byId.get(at.id);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join("");
-  const area = pts.length ? `${line}L${x(pts.length - 1).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z` : "";
+  const bar = Math.min(24, Math.max(3, slot - 6));
+
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const i = pts.length <= 1 ? 0 : Math.round(((e.clientX - r.left - pad.l) / iw) * (pts.length - 1));
-    setHover(Math.max(0, Math.min(pts.length - 1, i)));
+    const left = e.currentTarget.getBoundingClientRect().left;
+    setHover(Math.max(0, Math.min(last, Math.floor((e.clientX - left - PAD.l) / slot))));
   };
-  const h = hover !== null ? byId.get(pts[hover].id) : undefined;
-  const fmt = (v: number) => (metric === "wr" ? winRate(v) : ratioText(v));
-  const lastVal = pts[pts.length - 1]?.value ?? 0;
-  const avg = pts.length ? pts.reduce((s, p) => s + p.value, 0) / pts.length : 0;
 
   return (
-    <div className="hi-trend-box pf-form-box" ref={box}>
-      {width > 0 && pts.length > 1 ? (
+    <div className="gtl-plot" ref={box} style={{ height: H }}>
+      {width > 0 && (
         <svg
           width={W}
           height={H}
-          className="hi-chart"
           onPointerMove={onMove}
           onPointerLeave={() => setHover(null)}
           role="img"
-          aria-label={metric === "wr" ? tf("Rolling win rate, currently {wr}", { wr: winRate(lastVal) }) : tf("KDA per game, average {kda}", { kda: ratioText(avg) })}
+          aria-label={
+            rate
+              ? tf("Rolling win rate, currently {wr}", { wr: winRate(pts[last].value) })
+              : tf("KDA per game, average {kda}", { kda: ratioText(pts.reduce((s, p) => s + p.value, 0) / pts.length) })
+          }
         >
-          <defs>
-            <linearGradient id="pf-area" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" className="hi-area-top" />
-              <stop offset="100%" className="hi-area-bot" />
-            </linearGradient>
-          </defs>
           {ticks.map((v) => (
             <g key={v}>
-              <line x1={pad.l} x2={W - pad.r} y1={y(v)} y2={y(v)} className={metric === "wr" && v === 0.5 ? "hi-grid-mid" : "hi-grid"} />
-              <text x={pad.l - 8} y={y(v) + 3.5} className="hi-axis" textAnchor="end">
-                {metric === "wr" ? `${v * 100}%` : Number.isInteger(v) ? v : v.toFixed(1)}
+              <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} className={rate && v === 0.5 ? "gtl-half" : "gtl-grid"} />
+              <text x={PAD.l - 10} y={y(v) + 4} textAnchor="end">
+                {rate ? `${v * 100}%` : v}
               </text>
             </g>
           ))}
-          {series.patchMarks.map((pm) => (
-            <g key={`${pm.index}-${pm.patch}`} className="pf-patch-mark">
-              <line x1={x(pm.index - 0.5)} x2={x(pm.index - 0.5)} y1={pad.t - 4} y2={H - pad.b} />
-              <text x={x(pm.index - 0.5) + 4} y={pad.t - 6} className="hi-axis">
-                {displayPatch(pm.patch)}
+          {series.patchMarks.map((mark) => (
+            <g key={mark.index} className="pf-patch-mark">
+              <line x1={x(mark.index) - slot / 2} x2={x(mark.index) - slot / 2} y1={PAD.t - 12} y2={BASE} />
+              <text x={x(mark.index) - slot / 2 + 6} y={PAD.t - 6}>
+                {displayPatch(mark.patch)}
               </text>
             </g>
           ))}
-          <path d={area} fill="url(#pf-area)" />
-          <path d={line} className="hi-line" />
-          {metric === "kda" &&
-            pts.map((p, i) => <circle key={p.id} cx={x(i)} cy={y(p.value)} r={2.6} className={p.win ? "pf-pt-w" : "pf-pt-l"} />)}
-          {pts.map((p, i) => (
-            <rect key={p.id} x={x(i) - 1.25} y={H - pad.b + 7} width={2.5} height={8} rx={1} className={p.win ? "hi-tick-w" : "hi-tick-l"} />
-          ))}
-          {hover !== null && (
-            <g>
-              <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b + 4} className="hi-cross" />
-              <circle cx={x(hover)} cy={y(pts[hover].value)} r={4.5} className="hi-dot" />
-            </g>
+          {hover !== null && <rect x={x(hover) - slot / 2} y={PAD.t} width={slot} height={H - PAD.t} className="gtl-band" />}
+          {rate ? (
+            <path d={line} className="gtl-line gtl-you" />
+          ) : (
+            pts.map((p, i) => <path key={p.id} className={p.win ? "pf-kda-win" : "pf-kda-loss"} d={`M${x(i) - bar / 2},${BASE}V${y(p.value) + 2}q0,-2 2,-2h${bar - 4}q2,0 2,2V${BASE}Z`} />)
           )}
-          {hover === null && <circle cx={x(pts.length - 1)} cy={y(lastVal)} r={4} className="hi-dot" />}
+          {pts.map((p, i) => (
+            <rect key={p.id} x={x(i) - 2} y={H - TICK - (p.win ? TICK + 1 : 0)} width={4} height={TICK} rx={1} className={p.win ? "pf-tick-win" : "pf-tick-loss"} />
+          ))}
+          {rate && <circle cx={x(hover ?? last)} cy={y(pts[hover ?? last].value)} r={4} className="gtl-dot gtl-you" />}
         </svg>
-      ) : (
-        <div className="hi-trend-empty dim small">{tx("Play a couple more games to see your trend.")}</div>
       )}
-      {h && hover !== null && (
-        <div
-          className={`hi-chart-tip pf-chart-tip ${x(hover) > W / 2 ? "pf-tip-left" : ""}`}
-          style={{ left: x(hover) + (x(hover) > W / 2 ? -12 : 12), top: pad.t }}
-        >
-          <span className={h.result === "Win" ? "hi-good" : "hi-bad"}>{resultWord(h.result === "Win")}</span>
+      {at && match && hover !== null && (
+        <div className={`gtl-tip tnum ${x(hover) > W / 2 ? "gtl-tip-left" : ""}`} style={{ left: x(hover) }}>
+          <strong className={at.win ? "ok" : "bad"}>{resultWord(at.win)}</strong>
           <span>
-            {champName(data, h.champion)} · {h.kills}/{h.deaths}/{h.assists}
+            {champName(data, match.champion)}, {match.kills} / {match.deaths} / {match.assists}
           </span>
-          <span className="dim">
-            {metric === "wr" ? tx("Rolling WR") : "KDA"} <strong className="tnum">{fmt(pts[hover].value)}</strong> · {relativeDate(h.date)}
-            {h.patch && ` · ${tf("Patch {patch}", { patch: displayPatch(h.patch) ?? h.patch })}`}
+          <span>
+            {rate ? tx("Rolling WR") : "KDA"} <b>{fmt(at.value)}</b>
           </span>
+          <span className="dim">{[relativeDate(match.date), match.patch && tf("Patch {patch}", { patch: displayPatch(match.patch) ?? match.patch })].filter(Boolean).join(", ")}</span>
         </div>
       )}
     </div>
@@ -125,19 +103,19 @@ function FormChart({ games, data, metric, last }: { games: MatchRecord[]; data: 
 export function ProfileForm({ games, data }: { games: MatchRecord[]; data: StaticData }) {
   const [metric, setMetric] = useState<FormMetric>("wr");
   const [range, setRange] = useState<Range>("20");
-  const last = Number(range);
-  const series = useMemo(() => formSeries(games, metric, last), [games, metric, last]);
-  const patches = useMemo(() => byPatch(games), [games]);
+  const series = useMemo(() => formSeries(games, metric, Number(range)), [games, metric, range]);
   const shown = series.points.length;
   const wins = series.points.filter((p) => p.win).length;
+  const enough = shown > 1;
+  const ranges = RANGES.filter((_, i) => i === 0 || games.length > Number(RANGES[i - 1]));
   return (
-    <div className="pf-form">
-      <Card
-        title="Form"
-        icon="tiers"
-        className="hi-trend pf-form-card"
-        extra={
-          <span className="pf-form-controls">
+    <section className="section pf-form" aria-labelledby="pf-form">
+      <header className="section-head">
+        <h2 className="section-title" id="pf-form">
+          {tx("Form")}
+        </h2>
+        {enough && (
+          <div className="pf-form-controls">
             <Segmented<FormMetric>
               size="sm"
               label="Chart"
@@ -148,70 +126,71 @@ export function ProfileForm({ games, data }: { games: MatchRecord[]; data: Stati
                 { value: "kda", label: "KDA" },
               ]}
             />
-            <Segmented<Range>
-              size="sm"
-              label="Games shown"
-              value={range}
-              onChange={setRange}
-              options={[
-                { value: "20", label: tf("Last {n}", { n: 20 }) },
-                { value: "50", label: tf("Last {n}", { n: 50 }) },
-                { value: "100", label: tf("Last {n}", { n: 100 }) },
-              ]}
-            />
-          </span>
-        }
-      >
-        <p className="hi-sub pf-form-sub tnum">
-          {gamesWord(shown)} · {wl(wins, shown - wins)}
-          {metric === "wr" ? ` · ${tf("Rolling {n}-game average", { n: series.window })}` : ` · ${tx("One point per game")}`}
-          {series.patchMarks.length > 0 && ` · ${tx("Dashed lines mark a new patch")}`}
-        </p>
-        <FormChart games={games} data={data} metric={metric} last={last} />
-      </Card>
-      <Card title="By patch" icon="book" pad={false} className="pf-patch-card">
-        {patches.length === 0 ? (
-          <p className="hi-sub pf-patch-empty">{tx("The patch is saved with each new game (and with games imported from the client), so this fills in as you play.")}</p>
-        ) : (
-          <div className="hi-table-wrap">
-            <table className="hi-table pf-patch-table">
-              <thead>
-                <tr>
-                  <th>{tx("Patch")}</th>
-                  <th className="num">{tx("Games")}</th>
-                  <th>{tx("Win rate||table header")}</th>
-                  <th className="num">KDA</th>
-                  <th className="num">CS/min</th>
-                </tr>
-              </thead>
-              <tbody>
-                {patches.map((p) => {
-                  const rate = p.wins / p.games;
-                  return (
-                    <tr key={p.patch}>
-                      <td className="tnum">
-                        <strong>{displayPatch(p.patch)}</strong>
-                      </td>
-                      <td className="num tnum">
-                        {p.games}
-                        <span className="hi-sub">{wl(p.wins, p.games - p.wins)}</span>
-                      </td>
-                      <td>
-                        <span className="hi-cell-wr">
-                          <WrBar rate={rate} />
-                          <span className={`tnum hi-wr-num hi-${wrTone(rate)}`}>{winRate(rate)}</span>
-                        </span>
-                      </td>
-                      <td className="num tnum">{p.kda.toFixed(2)}</td>
-                      <td className="num tnum">{p.csPerMin !== undefined ? p.csPerMin.toFixed(1) : <span className="hi-sub">—</span>}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            {ranges.length > 1 && <Segmented<Range> size="sm" label="Games shown" value={range} onChange={setRange} options={ranges.map((r) => ({ value: r, label: tf("Last {n}", { n: r }) }))} />}
           </div>
         )}
-      </Card>
-    </div>
+      </header>
+      <div className="panel">
+        {enough ? (
+          <>
+            <FormChart games={games} data={data} metric={metric} series={series} />
+            <p className="pf-form-note">
+              {[
+                `${gamesWord(shown)}, ${wl(wins, shown - wins)}`,
+                metric === "wr" ? tf("Rolling {n}-game average", { n: series.window }) : tx("One bar per game"),
+                tx("Marks below: up is a win, down is a loss"),
+                series.patchMarks.length > 0 && tx("Dashed lines mark a new patch"),
+              ]
+                .filter(Boolean)
+                .join(". ")}
+              .
+            </p>
+          </>
+        ) : (
+          <p className="pf-empty">{tx("Play a couple more games to see your trend.")}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function PatchTable({ games }: { games: MatchRecord[] }) {
+  const patches = useMemo(() => byPatch(games), [games]);
+  return (
+    <section className="section" aria-labelledby="pf-patch">
+      <h2 className="section-title" id="pf-patch">
+        {tx("By patch")}
+      </h2>
+      {patches.length === 0 ? (
+        <p className="pf-empty">{tx("The patch is saved with each new game (and with games imported from the client), so this fills in as you play.")}</p>
+      ) : (
+        <div className="panel card-flush">
+          <table className="table pf-patch-table">
+            <thead>
+              <tr>
+                <th>{tx("Patch")}</th>
+                <th className="num">{tx("Games")}</th>
+                <th className="num">{tx("Win rate||table header")}</th>
+                <th className="num">KDA</th>
+                <th className="num">CS/min</th>
+              </tr>
+            </thead>
+            <tbody>
+              {patches.map((p) => (
+                <tr key={p.patch}>
+                  <td>{displayPatch(p.patch)}</td>
+                  <td className="num" title={wl(p.wins, p.games - p.wins)}>
+                    {p.games}
+                  </td>
+                  <td className="num">{winRate(p.wins / p.games)}</td>
+                  <td className="num">{p.kda.toFixed(2)}</td>
+                  <td className="num">{p.csPerMin !== undefined ? p.csPerMin.toFixed(1) : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

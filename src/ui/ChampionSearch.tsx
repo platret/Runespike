@@ -4,10 +4,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { searchChampions } from "../engine/championSearch";
 import type { Champion } from "../engine/types";
-import { t as tx } from "../i18n";
+import { tf, t as tx } from "../i18n";
 import { ARCHETYPE_LABEL } from "./format";
 import { GameIcon } from "./GameIcon";
 import { Icon } from "./icons";
+import "./champion-search.css";
 
 interface Props {
   champions: Champion[];
@@ -92,7 +93,7 @@ export function ChampionSearch({ champions, onPick, current, placeholder = "Sear
             }
           }}
           placeholder={current ? `${current.name} · ${tx("type to switch")}` : tx(placeholder)}
-          aria-label={label}
+          aria-label={tx(label)}
           role="combobox"
           aria-expanded={showList}
           aria-controls={listId}
@@ -100,15 +101,15 @@ export function ChampionSearch({ champions, onPick, current, placeholder = "Sear
           spellCheck={false}
           autoComplete="off"
         />
-        {!q && slashFocus && <kbd className="csearch-slash">/</kbd>}
+        {!q && slashFocus && <kbd className="kbd">/</kbd>}
         {q && (
-          <button type="button" className="csearch-clear" onClick={() => setQ("")} aria-label="Clear">
-            <Icon name="close" size={12} />
+          <button type="button" className="icon-btn icon-btn-sm" onClick={() => setQ("")} aria-label={tx("Clear search")}>
+            <Icon name="close" size={14} />
           </button>
         )}
       </label>
       {showList && (
-        <ul className="csearch-list" id={listId} role="listbox" aria-label="Matching champions">
+        <ul className="csearch-list" id={listId} role="listbox" aria-label={tx("Matching champions")}>
           {results.length ? (
             results.map((c, i) => (
               <li
@@ -124,12 +125,12 @@ export function ChampionSearch({ champions, onPick, current, placeholder = "Sear
               >
                 <GameIcon src={c.icon} name={c.name} size={30} round />
                 <span className="csearch-name">{c.name}</span>
-                <span className="csearch-arch">{ARCHETYPE_LABEL[c.archetype]}</span>
-                {i === sel && <span className="csearch-enter">Enter</span>}
+                <span className="csearch-arch">{tx(ARCHETYPE_LABEL[c.archetype])}</span>
+                {i === sel && <kbd className="kbd csearch-enter">Enter</kbd>}
               </li>
             ))
           ) : (
-            <li className="csearch-empty">No champion matches “{q}”</li>
+            <li className="csearch-empty">{tf("No champion matches “{q}”", { q })}</li>
           )}
         </ul>
       )}

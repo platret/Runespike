@@ -90,6 +90,7 @@ describe("farm", () => {
       ),
     ).toBeUndefined();
     expect(gameCsPerMin(match())).toBeUndefined();
+    expect(gameCsPerMin({ ...a, gameMode: "CHERRY" })).toBeUndefined();
     expect(avgCsPerMin([a, match([[600, 50]]), match()])).toEqual({
       perMin: 6.3,
       games: 2,

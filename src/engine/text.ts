@@ -36,10 +36,6 @@ export function smoothedWinRate(wins: number, games: number, prior = 0.5, weight
   return (wins + prior * weight) / (games + weight);
 }
 
-export function pct(x: number, digits = 1): string {
-  return `${(x * 100).toFixed(digits)}%`;
-}
-
 export function clamp(x: number, lo = 0, hi = 1): number {
   return Math.max(lo, Math.min(hi, x));
 }

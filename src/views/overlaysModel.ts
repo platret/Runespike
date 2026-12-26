@@ -1,60 +1,37 @@
-// The Overlays page model: every overlay Nexis draws, which existing setting turns it on, what it
-// needs to work and where its options live in Settings. Pure (tested in overlays.test.ts).
-
 import type { Settings } from "../app/store";
 import type { IconName } from "../ui/icons";
 import { hudOf } from "./hudSettings";
-import type { SettingsSection } from "./settingsUi";
 
-export type OverlayId = "hud" | "augments" | "stats" | "picks" | "shop" | "levelup" | "loadingtags" | "champselect" | "postgame" | "discord";
-
-export type OverlayGroup = "game" | "client";
+export type OverlayId = "hud" | "loadingtags" | "levelup" | "shop" | "augments" | "picks" | "champselect" | "matchwindow" | "postgame" | "discord";
 
 export interface OverlayDef {
   id: OverlayId;
-  group: OverlayGroup;
   title: string;
   desc: string;
   icon: IconName;
-  /** Has options for the Customize drawer. */
-  customize: boolean;
-  /** Has a piece you can move with the in-game layout editor. */
-  positions: boolean;
-  /** Settings section with all of its options. */
-  section: SettingsSection;
+  only?: string;
 }
 
-export const OVERLAY_GROUPS: Array<{ id: OverlayGroup; label: string }> = [
-  { id: "game", label: "In game" },
-  { id: "client", label: "Client & more" },
-];
-
 export const OVERLAYS: OverlayDef[] = [
-  { id: "hud", group: "game", title: "In-game HUD", desc: "A small panel over the game: your next buy, core build, skill order and stats.", icon: "grid", customize: true, positions: true, section: "overlay" },
-  { id: "augments", group: "game", title: "Augment grades", desc: "Tier badges on the augment cards the moment they show up.", icon: "augments", customize: true, positions: true, section: "detection" },
-  { id: "stats", group: "game", title: "Stat Anvil picks", desc: "Rates each Stat Anvil card for your champion and marks the best one.", icon: "star", customize: true, positions: true, section: "detection" },
-  { id: "picks", group: "game", title: "Pick detection", desc: "Notices which augment you took, so your build follows it.", icon: "check", customize: true, positions: true, section: "detection" },
-  { id: "shop", group: "game", title: "Shop detection", desc: "Buy advice on the HUD while League's shop is open.", icon: "coin", customize: true, positions: true, section: "detection" },
-  { id: "levelup", group: "game", title: "Level-up arrow", desc: "A glowing arrow on League's ability bar over the skill to level next.", icon: "chevronUp", customize: true, positions: true, section: "detection" },
-  { id: "loadingtags", group: "game", title: "Loading screen tags", desc: "Each player's top scouting tags, like a loss streak or a first game on a champion, in the gap between the loading screen's two rows.", icon: "user", customize: true, positions: false, section: "overlay" },
-  { id: "champselect", group: "client", title: "Champ select pick bar", desc: "A slim bar over the League client with your pick and better ones you can still get.", icon: "user", customize: true, positions: false, section: "general" },
-  { id: "postgame", group: "client", title: "Post-game summary", desc: "A short recap of your game when it ends: KDA, build and awards. Off: it no longer opens by itself; open it from Last game in the top bar.", icon: "history", customize: false, positions: false, section: "general" },
-  { id: "discord", group: "client", title: "Discord status", desc: "Shows the champion and mode you're playing on your Discord profile.", icon: "play", customize: true, positions: false, section: "general" },
+  { id: "hud", title: "Item panel", desc: "Your next items and why, on screen for the whole game.", icon: "layers" },
+  { id: "loadingtags", title: "Loading screen tags", desc: "Short notes on each player, like a loss streak, between the two rows of cards.", icon: "user" },
+  { id: "levelup", title: "Level-up arrow", desc: "Points at the ability to level next, on League's ability bar.", icon: "chevronUp" },
+  { id: "shop", title: "Shop detection", desc: "Brings a faded item panel back while League's shop is open.", icon: "coin" },
+  { id: "augments", title: "Augment grades", desc: "Grades the augment and stat cards on offer and marks the best one.", icon: "star", only: "Mayhem and Arena" },
+  { id: "picks", title: "Pick detection", desc: "Notices which augment you took, so your build follows it.", icon: "check", only: "Mayhem and Arena" },
+  { id: "champselect", title: "Champ select pick bar", desc: "A slim bar over the League client with your pick and better ones you can still get.", icon: "window" },
+  { id: "matchwindow", title: "Match window", desc: "Both teams, the best picks against them and live numbers, on your second monitor.", icon: "grid" },
+  { id: "postgame", title: "Post-game summary", desc: "Opens a short recap when a game ends.", icon: "history" },
+  { id: "discord", title: "Discord status", desc: "Shows your champion and mode on your Discord profile.", icon: "play" },
 ];
 
-export const overlayDef = (id: OverlayId): OverlayDef => OVERLAYS.find((o) => o.id === id)!;
-
-/** A Discord application ID is 15–22 digits. */
 export const validDiscordAppId = (id: string) => /^\d{15,22}$/.test(id.trim());
 
-/** Whether an overlay is on (read from its existing setting). */
 export function overlayOn(id: OverlayId, s: Settings): boolean {
   switch (id) {
     case "hud":
       return s.hudEnabled;
     case "augments":
-    case "stats":
-      // One screen scan reads both the augment cards and the Stat Anvil cards.
       return s.autoDetectAugments;
     case "picks":
       return s.detectPicks;
@@ -66,6 +43,8 @@ export function overlayOn(id: OverlayId, s: Settings): boolean {
       return s.loadingTags;
     case "champselect":
       return s.autoShowChampSelect;
+    case "matchwindow":
+      return s.matchWindow;
     case "postgame":
       return s.showPostGame;
     case "discord":
@@ -73,13 +52,11 @@ export function overlayOn(id: OverlayId, s: Settings): boolean {
   }
 }
 
-/** The settings change that turns an overlay on or off (everything else is kept as it is). */
 export function overlayPatch(id: OverlayId, on: boolean, s: Settings): Partial<Settings> {
   switch (id) {
     case "hud":
       return { hudEnabled: on };
     case "augments":
-    case "stats":
       return { autoDetectAugments: on };
     case "picks":
       return { detectPicks: on };
@@ -90,8 +67,9 @@ export function overlayPatch(id: OverlayId, on: boolean, s: Settings): Partial<S
     case "loadingtags":
       return { loadingTags: on };
     case "champselect":
-      // Keeps the pick bar / full overlay choice for when it's turned back on.
       return { autoShowChampSelect: on };
+    case "matchwindow":
+      return { matchWindow: on };
     case "postgame":
       return { showPostGame: on };
     case "discord":
@@ -99,37 +77,29 @@ export function overlayPatch(id: OverlayId, on: boolean, s: Settings): Partial<S
   }
 }
 
-export interface OverlayWarning {
+interface OverlayWarning {
   text: string;
-  /** The overlay to turn on to fix it (none: the fix is in Customize). */
-  needs?: OverlayId;
+  fix?: { label: string; patch: Partial<Settings> };
 }
 
-/** Why an overlay that's on won't show up, if something it relies on is off or missing. */
+const NEEDS_PANEL: OverlayWarning = { text: "Only shows while the item panel is on.", fix: { label: "Turn on the item panel", patch: { hudEnabled: true } } };
+
 export function overlayWarning(id: OverlayId, s: Settings): OverlayWarning | null {
   if (!overlayOn(id, s)) return null;
+  const layerOn = s.hudEnabled || s.autoDetectAugments;
   switch (id) {
     case "shop":
-      // Shop advice is drawn on the HUD.
-      return s.hudEnabled ? null : { text: "Needs In-game HUD on", needs: "hud" };
+      return s.hudEnabled ? null : NEEDS_PANEL;
     case "levelup":
-      // The arrow lives on the in-game layer, which shows while the HUD or augment detection is on.
-      return s.hudEnabled || s.autoDetectAugments ? null : { text: "Needs In-game HUD on", needs: "hud" };
+      return layerOn ? null : NEEDS_PANEL;
     case "loadingtags":
-      // Drawn on the in-game layer, from scouted public profiles (web stats).
-      if (!s.hudEnabled && !s.autoDetectAugments) return { text: "Needs In-game HUD on", needs: "hud" };
-      return s.webStats ? null : { text: "Needs web stats on (Settings → Data & sources)" };
+      if (!layerOn) return NEEDS_PANEL;
+      return s.webStats ? null : { text: "Needs live stats to look up players.", fix: { label: "Turn on live stats", patch: { webStats: true } } };
     case "picks":
-      // Picks are read from the same scans that grade the augment cards.
-      return s.autoDetectAugments ? null : { text: "Needs Augment grades on", needs: "augments" };
+      return s.autoDetectAugments ? null : { text: "Only works together with augment grades.", fix: { label: "Turn on augment grades", patch: { autoDetectAugments: true } } };
     case "discord":
-      return validDiscordAppId(s.discord.appId) ? null : { text: "Add your Discord application ID in Customize" };
+      return validDiscordAppId(s.discord.appId) ? null : { text: "Add your Discord application ID under Options." };
     default:
       return null;
   }
-}
-
-/** How many of the overlays are on. */
-export function overlaysOnCount(s: Settings): number {
-  return OVERLAYS.filter((o) => overlayOn(o.id, s)).length;
 }

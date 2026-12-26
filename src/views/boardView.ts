@@ -1,0 +1,152 @@
+import type { PickReason, EnemyNote, LaneResult } from "../engine/counterPicks";
+import type { CounterCard } from "../engine/counterplay";
+import type { PickAdvice } from "../engine/pickTypes";
+import type { GameModeKind } from "../engine/mode";
+import type { Objectives } from "../engine/objectives";
+import type { ScoutTag } from "../engine/sources/opggProfile";
+import type { TierPosition } from "../engine/sources/tierlists";
+import type { Lang } from "../i18n";
+
+export const BOARD_VIEW_EVENT = "board-view";
+export const BOARD_VIEW_REQUEST = "request-board-view";
+export const PICK_BUILD_EVENT = "pick-build";
+
+export interface BoardChampion {
+  id: string;
+  name: string;
+  icon: string;
+}
+
+export interface BoardProfile {
+  level?: number;
+  rank: string;
+  tier?: string;
+  winRate?: number;
+  games: number;
+  champion?: { games: number; winRate: number };
+  form: boolean[];
+  tags: ScoutTag[];
+}
+
+export interface BoardLive {
+  level: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs?: number;
+  csPerMin?: number;
+  killShare?: number;
+  gold: number;
+  items: BoardItem[];
+}
+
+export interface BoardItem {
+  id: number;
+  name: string;
+  icon: string;
+}
+
+export interface BuildCard {
+  items: BoardItem[];
+  vs?: boolean;
+  tag?: "popular" | "best";
+  winRate: number;
+  games: number;
+}
+
+export interface BoardKit {
+  runes: BoardItem[];
+  spells: BoardItem[];
+  starter: BoardItem[];
+  boots?: BoardItem;
+  later: BoardItem[];
+  skills: string[];
+}
+
+export interface BoardBuilds {
+  champion: BoardChampion;
+  list: BuildCard[];
+  index: number;
+  source: string;
+  patch?: string;
+  laner?: string;
+  matchup: "none" | "loading" | "ok" | "few" | "error";
+  keys: [prev: string, next: string];
+  kit?: BoardKit;
+}
+
+export interface BoardPlayer {
+  key: string;
+  isMe: boolean;
+  role?: TierPosition;
+  champion?: BoardChampion;
+  locked: boolean;
+  name?: string;
+  grade?: string;
+  notes: EnemyNote[];
+  profile: BoardProfile | "loading" | "none";
+  live?: BoardLive;
+}
+
+export interface BoardPick {
+  champion: BoardChampion;
+  grade: string;
+  winRate: number;
+  lane?: LaneResult;
+  reasons: PickReason[];
+  favorite: boolean;
+}
+
+export interface BoardPicks {
+  status: "off" | "loading" | "error" | "ready";
+  best: BoardPick[];
+  yours: BoardPick[];
+  laneStatus: "none" | "loading" | "ok" | "error";
+}
+
+export interface BoardBan {
+  champion: BoardChampion;
+  winRate: number;
+  games: number;
+}
+
+export interface BoardLane {
+  role: TierPosition;
+  gold: number;
+  level: number;
+  cs?: number;
+  mine: boolean;
+}
+
+export interface BoardDamage {
+  ad: number;
+  ap: number;
+}
+
+export interface BoardView {
+  language: Lang;
+  theme: string;
+  vars: Record<string, string>;
+  hotkey: string;
+  stage: "idle" | "champselect" | "loading" | "game";
+  mode: GameModeKind;
+  role?: TierPosition;
+  allies: BoardPlayer[];
+  enemies: BoardPlayer[];
+  bans: { ally: BoardChampion[]; enemy: BoardChampion[] };
+  picks: BoardPicks;
+  builds?: BoardBuilds;
+  counters: CounterCard[];
+  buy?: Pick<PickAdvice, "top" | "more">;
+  laner?: BoardChampion;
+  lane?: LaneResult & { me: BoardChampion };
+  banFor?: BoardChampion;
+  banIdeas: BoardBan[];
+  damage?: { ally?: BoardDamage; enemy?: BoardDamage };
+  lanes: BoardLane[];
+  gold?: { ally: number; enemy: number };
+  goldHistory: Array<{ t: number; diff: number }>;
+  kills?: { ally: number; enemy: number };
+  gameTime: number;
+  objectives?: Objectives;
+}

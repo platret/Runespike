@@ -1,59 +1,46 @@
-// Post-game summary: shown right after a game ends (and from a match in History).
-//
-//   <PostGameSummary record={rec} onClose={…} onOpenHistory={…} />
-
-import { tf, t as tx } from "../i18n";
-import { te } from "../i18nText";
-import { wrappedPng } from "../ui/wrappedImage";
-import * as bridge from "../bridge";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { MODE_LABEL, modeFromGameMode, myOpggLink, useApp, webKey } from "../app/store";
-import { copyOpggLink } from "../ui/opggLink";
-import { datasetMode } from "../engine/mode";
+import { MODE_LABEL, myOpggLink, rolePosition, useApp, webKey } from "../app/store";
+import * as bridge from "../bridge";
 import { findAugment, rankAugments, type AugmentScore } from "../engine/augments";
-import { recommendBuild, type ItemRec } from "../engine/build";
+import { recommendBuild } from "../engine/build";
+import { DATA_SOURCE_LABEL, defaultWebSource } from "../engine/dataSource";
+import { datasetMode, matchMode } from "../engine/mode";
+import { kdaRatio, matchAwards, profileTotals } from "../engine/profile";
+import { baselineFor, roleOf } from "../engine/riftBaseline";
 import { getItemMap, itemMapFor, setItemMap } from "../engine/staticData";
 import { analyzeEnemies } from "../engine/threat";
-import type { ChampionStats, MatchRecord, PlayerState, StaticData } from "../engine/types";
-import { toast } from "../ui/Toasts";
+import type { ChampionStats, Item, MatchRecord, PlayerState, StaticData } from "../engine/types";
 import { applyVariant, pickVariant, variantsFor } from "../engine/variants";
-import { clock, kda, winRate } from "../ui/format";
+import { tf, t as tx } from "../i18n";
+import { te } from "../i18nText";
+import { ActionMenu } from "../ui/ActionMenu";
 import { GameIcon } from "../ui/GameIcon";
-import { Icon } from "../ui/icons";
 import { AugmentTip } from "../ui/GameTips";
-import { GameTimelinePanel } from "./GameTimeline";
-import { compareToUsual } from "../engine/gameReport";
-import { matchAwards } from "../engine/profile";
-import { AwardBadges } from "./profileParts";
 import { ItemIcon } from "../ui/ItemIcon";
-import { Tip } from "../ui/Tip";
+import { SectionTabs } from "../ui/SectionTabs";
+import { toast } from "../ui/Toasts";
+import { RARITY_LABEL, clock, winRate } from "../ui/format";
+import { Icon } from "../ui/icons";
+import { copyOpggLink } from "../ui/opggLink";
 import { useDialogFocus } from "../ui/useDialogFocus";
+import { wrappedPng } from "../ui/wrappedImage";
 import { EogStatsSection } from "./EogStats";
+import { BuiltItems, GameTimelinePanel, coreTiming } from "./GameTimeline";
+import { Awards, Figures, GameFigures, champName, modeLabel, ratioText, resultWord, wl } from "./profileParts";
 import "./postgame.css";
 
 const SPLASH = "https://ddragon.leagueoflegends.com/cdn/img/champion/centered";
+const JUST_ENDED_MS = 60 * 60_000;
 
-interface Props {
-  record: MatchRecord;
-  onClose: () => void;
-  /** "View in Profile": open this game's match page. */
-  onOpenHistory: () => void;
+type Tab = "summary" | "stats";
+
+interface BuildCheck {
+  core: Item[];
+  extra: Item[];
+  source: string;
 }
 
-function norm(name: string | undefined): string {
-  return (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function signed(n: number, digits = 0): string {
-  const v = n.toFixed(digits);
-  return n > 0 ? `+${v}` : v;
-}
-
-/**
- * Picture of the post-game panel exactly as shown (the whole thing, not just what's scrolled into
- * view), without the close button and the footer buttons.
- */
 async function shareRecap(record: MatchRecord, history: MatchRecord[], data: StaticData | null | undefined, how: "save" | "copy") {
   try {
     const png = await wrappedPng(record, history, data);
@@ -62,7 +49,7 @@ async function shareRecap(record: MatchRecord, history: MatchRecord[], data: Sta
       toast(tx("Image copied"), "good", { id: "recap", detail: tx("Paste it into Discord (Ctrl+V).") });
       return;
     }
-    const name = `nexis-${record.champion.toLowerCase()}-${record.date.slice(0, 10)}-${record.date.slice(11, 16).replace(":", "")}.png`;
+    const name = `runespike-${record.champion.toLowerCase()}-${record.date.slice(0, 10)}-${record.date.slice(11, 16).replace(":", "")}.png`;
     const saved = await bridge.saveExport(name, png).catch(() => undefined);
     if (saved) {
       toast(tx("Image saved"), "good", { id: "recap", detail: saved });
@@ -83,378 +70,267 @@ async function shareRecap(record: MatchRecord, history: MatchRecord[], data: Sta
   }
 }
 
-export function PostGameSummary({ record, onClose, onOpenHistory }: Props) {
+function useReview(record: MatchRecord) {
   const data = useApp((s) => s.data);
-  const history = useApp((s) => s.history);
   const settings = useApp((s) => s.settings);
-  const opgg = myOpggLink(settings);
   const dataset = useApp((s) => s.stats);
   const web = useApp((s) => s.web);
-  const lastPosition = useApp((s) => s.lastPosition);
-  // The demo's sample game is only shown, never saved.
-  const demo = useApp((s) => s.demoStage === "postgame");
-  const footNote = demo ? "Demo game: not saved to your match history." : "Saved to your match history on this PC.";
-  const [splashOk, setSplashOk] = useState(true);
-  const [tab, setTab] = useState<"summary" | "stats">("summary");
-  const closeBtn = useRef<HTMLButtonElement>(null);
-  const dialog = useRef<HTMLDivElement>(null);
-  useDialogFocus(dialog, { initial: closeBtn });
+  const lastRole = useApp(rolePosition);
+  const mode = matchMode(record);
+  const base = data?.championsById.get(record.champion);
+  const position = Date.now() - Date.parse(record.date) < JUST_ENDED_MS ? lastRole : undefined;
 
-  const win = record.result === "Win";
-  const mode = modeFromGameMode(record.gameMode);
-  const champ = data?.championsById.get(record.champion);
+  const variant = useMemo(() => (base ? pickVariant(base, settings.buildStyles[base.id]) : undefined), [base, settings.buildStyles]);
+  const champion = useMemo(() => (base ? applyVariant(base, variant) : undefined), [base, variant]);
+  const threat = useMemo(
+    () =>
+      analyzeEnemies(
+        record.enemies.map((id): PlayerState => {
+          const c = data?.championsById.get(id);
+          return { championName: c?.name ?? id, champion: c, riotId: "", team: "CHAOS", level: 18, items: [], kills: 0, deaths: 0, assists: 0, isMe: false };
+        }),
+      ),
+    [record.enemies, data],
+  );
+  const stats: ChampionStats | undefined = useMemo(() => {
+    if (!base || !mode) return undefined;
+    const own = dataset && datasetMode(dataset) === mode ? dataset.champions[base.id] : undefined;
+    if (own && own.games > 0) return own;
+    if (!settings.webStats) return undefined;
+    const site = web.champions[webKey(mode, base.id, position)];
+    return site && typeof site === "object" && site.games > 0 ? site : undefined;
+  }, [base, dataset, settings.webStats, web, mode, position]);
+
+  const build = useMemo((): BuildCheck | undefined => {
+    if (!data || !champion || !base || !mode) return undefined;
+    if (mode === "sr") {
+      const usual = baselineFor(data, champion, roleOf(position, champion), record.items, stats);
+      if (usual.source === "template") return undefined;
+      return { core: usual.core, extra: [], source: usual.source === "opgg" ? DATA_SOURCE_LABEL[defaultWebSource(mode)] : tx("the build that ships with the app") };
+    }
+    const before = getItemMap();
+    setItemMap(itemMapFor(mode));
+    try {
+      const variantIsDefault = !variant || variantsFor(base)[0]?.id === variant.id;
+      const plan = recommendBuild({ data, champion, threat, playstyle: settings.playstyle, stats: variantIsDefault ? stats : undefined, startGold: settings.startGold, variant, variantIsDefault, mode, augments: record.augments });
+      const core = plan.order.filter((r) => r.kind === "core").map((r) => r.item);
+      return { core, extra: plan.situational.filter((r) => r.kind === "situational" && !core.includes(r.item)).map((r) => r.item), source: plan.sourceLabel };
+    } catch {
+      return undefined;
+    } finally {
+      setItemMap(before);
+    }
+  }, [data, base, champion, threat, settings.playstyle, settings.startGold, stats, variant, mode, position, record]);
+
+  const augments = useMemo((): Array<{ name: string; score?: AugmentScore }> => {
+    if (!champion) return [];
+    const ranked = rankAugments(
+      record.augments.flatMap((name) => findAugment(name) ?? []),
+      { champion, threat, stats, global: settings.webStats && mode !== "arena" ? (web.global ?? undefined) : undefined, globalAvgWr: web.globalAvgWr, mode },
+    );
+    return record.augments.map((name) => ({ name, score: ranked.find((r) => r.augment.name === name) }));
+  }, [record.augments, champion, threat, stats, web.global, web.globalAvgWr, settings.webStats, mode]);
+
+  return { build, augments };
+}
+
+function BuildSection({ record, data, build }: { record: MatchRecord; data: StaticData | null | undefined; build?: BuildCheck }) {
+  const owned = new Set(record.items.map((id) => data?.items.get(id)?.name));
+  const core = build?.core ?? [];
+  const missing = core.filter((it) => !owned.has(it.name));
+  const answers = (build?.extra ?? []).filter((it) => owned.has(it.name));
+  const timing = coreTiming(record, data);
+  return (
+    <section className="section" aria-labelledby="pg-build">
+      <header className="section-head">
+        <h3 className="section-title" id="pg-build">
+          {tx("Your build")}
+        </h3>
+        {timing && <span className="dim tnum">{timing}</span>}
+      </header>
+      <BuiltItems record={record} data={data} core={new Set(core.map((it) => it.name))} />
+      {core.length > 0 && (
+        <p className="pg-core">
+          <span title={tf("Core build from {source}, for the patch you have now.", { source: build!.source })}>{tf("You built {built} of {total} core items.", { built: core.length - missing.length, total: core.length })}</span>
+          {missing.length > 0 && (
+            <>
+              {" "}
+              {tx("Not built:")}
+              {missing.map((it) => (
+                <span key={it.id} className="pg-missing">
+                  <ItemIcon item={it} size={24} note={tx("Not in your final build")} />
+                  {it.name}
+                </span>
+              ))}
+            </>
+          )}
+        </p>
+      )}
+      {answers.length > 0 && <p className="pg-core">{tf("Good call on {items} against this comp.", { items: answers.map((it) => it.name).join(", ") })}</p>}
+    </section>
+  );
+}
+
+function AugmentSection({ augments, champion }: { augments: Array<{ name: string; score?: AugmentScore }>; champion: string }) {
+  return (
+    <section className="section" aria-labelledby="pg-augs">
+      <header className="section-head">
+        <h3 className="section-title" id="pg-augs">
+          {tx("Augments")}
+        </h3>
+        <span className="dim">{tf("Graded for {champion}", { champion })}</span>
+      </header>
+      <ul className="rows pg-augs">
+        {augments.map(({ name, score }) => {
+          const rarity = findAugment(name)?.rarity;
+          return (
+            <li key={name} className="row">
+              <span className="badge pg-grade">{score?.grade ?? "?"}</span>
+              <span className="row-main">
+                <AugmentTip name={name}>
+                  <span className="row-name" tabIndex={0}>
+                    {name}
+                  </span>
+                </AugmentTip>
+                <span className="row-note">{te(score?.reasons[0]) ?? (rarity ? tx(RARITY_LABEL[rarity]) : tx("Unknown augment"))}</span>
+              </span>
+              {score?.winRate && (
+                <span className="pf-num">
+                  {winRate(score.winRate.rate)}
+                  <span className="row-note">{tx("Win rate")}</span>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function ChampionSection({ record, history, champion }: { record: MatchRecord; history: MatchRecord[]; champion: string }) {
+  const { now, before, nth } = useMemo(() => {
+    const others = history.filter((m) => m.champion === record.champion && m.id !== record.id);
+    return { now: profileTotals([...others, record]), before: others.length ? profileTotals(others) : undefined, nth: others.filter((m) => m.date < record.date).length + 1 };
+  }, [history, record]);
+  const change = before && (now.winRate - before.winRate) * 100;
+  const kda = kdaRatio(record.kills, record.deaths, record.assists);
+  return (
+    <section className="section" aria-labelledby="pg-mine">
+      <header className="section-head">
+        <h3 className="section-title" id="pg-mine">
+          {tf("Your {champion}", { champion })}
+        </h3>
+        <span className="dim">{tf("Game #{n} on this champion", { n: nth })}</span>
+      </header>
+      <Figures
+        items={[
+          { key: "games", value: now.games, label: now.games === 1 ? tx("Game") : tx("Games"), note: wl(now.wins, now.losses) },
+          {
+            key: "rate",
+            value: winRate(now.winRate),
+            label: tx("Win rate"),
+            note: change !== undefined && (Math.abs(change) < 0.5 ? tx("Unchanged") : tf("{n} pts this game", { n: `${change > 0 ? "+" : "−"}${Math.abs(change).toFixed(1)}` })),
+          },
+          { key: "kda", value: now.deaths === 0 ? tx("Perfect") : ratioText(now.kda), label: tx("Avg KDA"), note: before && tf("{n} this game", { n: record.deaths === 0 ? tx("Perfect") : ratioText(kda) }) },
+        ]}
+      />
+    </section>
+  );
+}
+
+export function PostGameSummary({ record, onClose, onOpenHistory }: { record: MatchRecord; onClose: () => void; onOpenHistory: () => void }) {
+  const data = useApp((s) => s.data);
+  const history = useApp((s) => s.history);
+  const opgg = useApp((s) => myOpggLink(s.settings));
+  const demo = useApp((s) => s.demoStage === "postgame");
+  const [tab, setTab] = useState<Tab>("summary");
+  const done = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const { build, augments } = useReview(record);
+  const awards = useMemo(() => matchAwards(record, history), [record, history]);
+  const name = champName(data, record.champion);
+  const mode = matchMode(record);
+  useDialogFocus(dialog, { initial: done });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
+      if (e.key !== "Escape" || dialog.current?.querySelector("[role=menu]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
-  // Enemy comp → threat report (same engine the live build uses).
-  const threat = useMemo(() => {
-    const enemies: PlayerState[] = record.enemies.map((id) => {
-      const c = data?.championsById.get(id);
-      return { championName: c?.name ?? id, champion: c, riotId: "", team: "CHAOS", level: 18, items: [], kills: 0, deaths: 0, assists: 0, isMe: false };
-    });
-    return analyzeEnemies(enemies);
-  }, [record.enemies, data]);
-
-  const stats: ChampionStats | undefined = useMemo(() => {
-    if (!champ) return undefined;
-    // The Riot dataset is for one queue (Mayhem by default): only use it for games of that mode.
-    const g = dataset && mode && datasetMode(dataset) === mode ? dataset.champions[champ.id] : undefined;
-    if (g && g.games > 0) return g;
-    if (!settings.webStats || !mode) return undefined;
-    const w = web.champions[webKey(mode, champ.id, lastPosition)];
-    return w && typeof w === "object" && w.games > 0 ? w : undefined;
-  }, [champ, dataset, settings.webStats, web, mode, lastPosition]);
-
-  const variant = useMemo(() => (champ ? pickVariant(champ, settings.buildStyles[champ.id]) : undefined), [champ, settings.buildStyles]);
-  const champion = useMemo(() => (champ ? applyVariant(champ, variant) : undefined), [champ, variant]);
-
-  // Recommended build for this champion vs this enemy team.
-  const plan = useMemo(() => {
-    if (!data || !champion) return undefined;
-    const prev = getItemMap();
-    setItemMap(itemMapFor(mode));
-    try {
-      const variantIsDefault = !variant || variantsFor(champ!)[0]?.id === variant.id;
-      return recommendBuild({
-        data,
-        champion,
-        threat,
-        playstyle: settings.playstyle,
-        stats: variantIsDefault ? stats : undefined,
-        startGold: mode === "sr" ? 500 : settings.startGold,
-        variant,
-        variantIsDefault,
-        mode,
-        augments: record.augments,
-      });
-    } catch {
-      return undefined;
-    } finally {
-      setItemMap(prev);
-    }
-  }, [data, champion, champ, threat, settings.playstyle, settings.startGold, stats, variant, mode, record.augments]);
-
-  const builtNames = useMemo(() => new Set(record.items.map((id) => norm(data?.items.get(id)?.name))), [record.items, data]);
-  const isBuilt = (r: ItemRec) => record.items.includes(r.item.id) || builtNames.has(norm(r.item.name));
-  const core = (plan?.order ?? []).filter((r) => r.kind === "core");
-  const coreBuilt = core.filter(isBuilt).length;
-  const recommendedNames = new Set((plan?.order ?? []).concat(plan?.situational ?? []).map((r) => norm(r.item.name)));
-  const counterBuilt = (plan?.situational ?? []).filter((r) => r.kind === "situational" && isBuilt(r) && !core.some((c) => c.item.id === r.item.id));
-
-  // Augments you took, graded for this champion (in the order you took them).
-  const graded = useMemo(() => {
-    if (!champion) return [] as Array<{ name: string; score?: AugmentScore }>;
-    const augs = record.augments.map(findAugment).filter((a): a is NonNullable<typeof a> => !!a);
-    const ranked = rankAugments(augs, {
-      champion,
-      threat,
-      stats,
-      // HexMayhem's mode-wide augment stats are Mayhem-only data; rank in this game's augment pool.
-      global: settings.webStats && mode !== "arena" ? (web.global ?? undefined) : undefined,
-      globalAvgWr: web.globalAvgWr,
-      mode,
-    });
-    return record.augments.map((name) => ({ name, score: ranked.find((r) => r.augment.name === name) }));
-  }, [record.augments, champion, threat, stats, web.global, web.globalAvgWr, settings.webStats, mode]);
-
-  // Your record on this champion, now vs before this game.
-  const champStats = useMemo(() => {
-    const all = history.filter((m) => m.champion === record.champion);
-    if (!all.some((m) => m.id === record.id)) all.push(record);
-    const before = all.filter((m) => m.id !== record.id);
-    const wr = (l: MatchRecord[]) => (l.length ? l.filter((m) => m.result === "Win").length / l.length : 0);
-    const sum = (l: MatchRecord[], k: "kills" | "deaths" | "assists") => l.reduce((s, m) => s + m[k], 0);
-    const avgRatio = (l: MatchRecord[]) => {
-      const d = sum(l, "deaths");
-      return d === 0 ? sum(l, "kills") + sum(l, "assists") : (sum(l, "kills") + sum(l, "assists")) / d;
-    };
-    return {
-      games: all.length,
-      wins: all.filter((m) => m.result === "Win").length,
-      wr: wr(all),
-      wrBefore: before.length ? wr(before) : undefined,
-      kda: kda(sum(all, "kills"), sum(all, "deaths"), sum(all, "assists")),
-      ratioBefore: before.length ? avgRatio(before) : undefined,
-      rank: all.sort((a, b) => a.date.localeCompare(b.date)).findIndex((m) => m.id === record.id) + 1,
-    };
-  }, [history, record]);
-
-  const usual = useMemo(() => compareToUsual(record, history, data), [record, history, data]);
-  const awards = useMemo(() => matchAwards(record, history), [record, history]);
-  const name = champ?.name ?? record.champion;
-  const ratio = record.deaths === 0 ? record.kills + record.assists : (record.kills + record.assists) / record.deaths;
-  const ratioDelta = champStats.ratioBefore !== undefined ? ratio - champStats.ratioBefore : undefined;
-  const wrDelta = champStats.wrBefore !== undefined ? (champStats.wr - champStats.wrBefore) * 100 : undefined;
-
-  const body = (
-    <div className="pg-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={dialog} className={`pg-card ${win ? "pg-win" : "pg-loss"}`} role="dialog" aria-modal="true" aria-labelledby="pg-title">
-        <header className="pg-banner">
-          {splashOk && champ && <img className="pg-splash" src={`${SPLASH}/${champ.id}_0.jpg`} alt="" draggable={false} onError={() => setSplashOk(false)} />}
-          <span className="pg-banner-shade" />
-          <button ref={closeBtn} type="button" className="pg-close" onClick={onClose} aria-label={tx("Close summary")}>
+  return createPortal(
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={dialog} className="pg-card" role="dialog" aria-modal="true" aria-labelledby="pg-title">
+        <header className="pg-head">
+          <img className="pg-splash" src={`${SPLASH}/${record.champion}_0.jpg`} alt="" width={1280} height={720} decoding="async" draggable={false} onError={(e) => (e.currentTarget.hidden = true)} />
+          <GameIcon src={data?.championsById.get(record.champion)?.icon} name={name} size={56} round />
+          <div className="pg-headline">
+            <h2 id="pg-title">{resultWord(record.result === "Win")}</h2>
+            <p>
+              <strong className="pg-champ">{name}</strong> · {mode ? tx(MODE_LABEL[mode]) : modeLabel(record)} · {clock(record.durationSec)}
+            </p>
+            <Awards awards={awards} champion={name} />
+          </div>
+          <button type="button" className="icon-btn pg-close" onClick={onClose} aria-label={tx("Close summary")}>
             <Icon name="close" size={16} />
           </button>
-          <div className="pg-banner-body">
-            <GameIcon src={champ?.icon} name={name} size={64} className="pg-portrait" />
-            <div className="pg-headline">
-              <span className="pg-eyebrow">
-                {mode ? tx(MODE_LABEL[mode]) : tx("Game")} · {clock(record.durationSec)}
-              </span>
-              <h2 id="pg-title" className="pg-result">
-                {win ? tx("Victory") : tx("Defeat")}
-              </h2>
-              <span className="pg-champ">{name}</span>
-              {awards.length > 0 && <AwardBadges awards={awards} champion={name} size="md" />}
-            </div>
-            <div className="pg-kda">
-              <span className="pg-kda-line tnum">
-                {record.kills}
-                <i>/</i>
-                <span className="pg-deaths">{record.deaths}</span>
-                <i>/</i>
-                {record.assists}
-              </span>
-              <span className="pg-kda-ratio tnum">
-                {record.deaths === 0 ? tx("Perfect KDA") : `${ratio.toFixed(2)} KDA`}
-                {ratioDelta !== undefined && Math.abs(ratioDelta) >= 0.05 && (
-                  <span className={ratioDelta > 0 ? "pg-up" : "pg-down"}> {tf("{n} vs your avg", { n: signed(ratioDelta, 1) })}</span>
-                )}
-              </span>
-            </div>
-          </div>
         </header>
-
-        <div className="pg-tabs" role="tablist" aria-label={tx("Post-game sections")}>
-          {(["summary", "stats"] as const).map((k) => (
-            <button key={k} type="button" role="tab" id={`pg-tab-${k}`} aria-controls={`pg-panel-${k}`} aria-selected={tab === k} className={`pg-tab ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
-              {k === "summary" ? tx("Summary") : tx("Stats")}
-            </button>
-          ))}
-        </div>
-
-        <div className="pg-body pg-body-stats" id="pg-panel-stats" role="tabpanel" aria-labelledby="pg-tab-stats" hidden={tab !== "stats"}>
-          <EogStatsSection record={record} data={data} />
-        </div>
-        <div className="pg-body" id="pg-panel-summary" role="tabpanel" aria-labelledby="pg-tab-summary" hidden={tab !== "summary"}>
-          <section className="pg-sec">
-            <div className="pg-sec-head">
-              <h3>{tx("Build check")}</h3>
-              {core.length > 0 && (
-                <span className={`pg-score ${coreBuilt === core.length ? "pg-score-full" : coreBuilt === 0 ? "pg-score-none" : ""}`}>
-                  {tf("{built}/{total} core items", { built: coreBuilt, total: core.length })}
-                </span>
-              )}
-            </div>
-            <div className="pg-build">
-              <div className="pg-build-row">
-                <span className="pg-row-label">{tx("Your build")}</span>
-                <span className="pg-items">
-                  {Array.from({ length: 6 }, (_, i) => {
-                    // Only items this patch's data knows (mode-only items like Mayhem's have no icon).
-                    const id = (data ? record.items.filter((x) => data.items.has(x)) : record.items)[i];
-                    const it = id !== undefined ? data?.items.get(id) : undefined;
-                    if (id === undefined) return <span key={i} className="pg-slot-empty" />;
-                    const rec = recommendedNames.has(norm(it?.name));
-                    return <ItemIcon key={i} item={it} name={tf("Item {id}", { id })} size={34} className={rec ? "pg-item-rec" : ""} note={rec ? tx("In Nexis' recommended build for this game") : undefined} />;
-                  })}
-                </span>
-              </div>
-              <div className="pg-build-row">
-                <span className="pg-row-label">
-                  {tx("Recommended")}
-                  {plan && (
-                    <Tip content={<span className="tt-plain">{tf("Core build from {source}, against this enemy team.", { source: plan.sourceLabel })}</span>}>
-                      <span className="pg-info" tabIndex={0}>
-                        <Icon name="info" size={12} />
-                      </span>
-                    </Tip>
-                  )}
-                </span>
-                <span className="pg-items">
-                  {core.length === 0 && <span className="pg-muted pg-items-none">{tf("No recommendation available for {champion}.", { champion: name })}</span>}
-                  {core.map((r) => {
-                    const ok = isBuilt(r);
-                    return (
-                      <ItemIcon key={r.item.id} item={r.item} rec={r} size={34} className={`pg-core ${ok ? "pg-core-ok" : "pg-core-miss"}`} note={ok ? undefined : tx("Not in your final build")}>
-                        <span className="pg-core-badge" aria-label={ok ? tx("Built") : tx("Not built")}>
-                          <Icon name={ok ? "check" : "close"} size={10} />
-                        </span>
-                      </ItemIcon>
-                    );
-                  })}
-                </span>
-                <p className="pg-note">
-                  {core.length === 0 ? (
-                    null
-                  ) : coreBuilt === core.length ? (
-                    tx("You finished the full recommended core.")
-                  ) : coreBuilt === 0 ? (
-                    tf("None of the recommended core — {items} — made it into your final build.", { items: core.map((r) => r.item.name).join(", ") })
-                  ) : (
-                    <>
-                      <span className="pg-note-miss">{tx("Missing:")}</span> {core.filter((r) => !isBuilt(r)).map((r) => r.item.name).join(", ")}.
-                    </>
-                  )}
-                  {counterBuilt.length > 0 && ` ${tf("Good call on {items} against this comp.", { items: counterBuilt.map((r) => r.item.name).join(", ") })}`}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {usual.length > 0 && (
-            <section className="pg-sec" aria-label={tx("Compared with your usual")}>
-              <div className="pg-sec-head">
-                <h3>{tx("Compared with your usual")}</h3>
-                <span className="pg-muted">{tx("Your earlier games on this champion")}</span>
-              </div>
-              <ul className="pg-usual">
-                {usual.map((r) => (
-                  <li key={r.key} className={r.better ? "pg-usual-up" : "pg-usual-down"}>
-                    <span className="pg-usual-icon" aria-hidden="true">
-                      <Icon name={r.better ? "check" : "info"} size={12} />
-                    </span>
-                    <span className="pg-usual-label">{tx(r.label)}</span>
-                    <span className="pg-usual-val tnum">{r.value}</span>
-                    <span className="pg-usual-avg tnum">
-                      {tx("usually")} {r.avg}
-                    </span>
-                    <span className="pg-usual-diff tnum">{r.diff.replace(/ (sooner|later|fewer|more)$/, (_, w: string) => ` ${tx(w)}`)}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+        <SectionTabs<Tab>
+          className="pg-tabs"
+          label="Post-game sections"
+          idPrefix="pg"
+          value={tab}
+          onChange={setTab}
+          sections={[
+            { id: "summary", label: "Summary" },
+            { id: "stats", label: "Stats" },
+          ]}
+        />
+        <div className="pg-body" key={tab} role="tabpanel" aria-labelledby={`pg-${tab}-tab`}>
+          {tab === "stats" ? (
+            <EogStatsSection record={record} data={data} />
+          ) : (
+            <>
+              <GameFigures record={record} history={history} data={data} />
+              <BuildSection record={record} data={data} build={build} />
+              <GameTimelinePanel record={record} data={data} />
+              {augments.length > 0 && <AugmentSection augments={augments} champion={name} />}
+              <ChampionSection record={record} history={history} champion={name} />
+            </>
           )}
-
-          {record.timeline && record.timeline.samples.length > 0 && (
-            <section className="pg-sec" aria-label={tx("Game timeline")}>
-              <div className="pg-sec-head">
-                <h3>{tx("Game timeline")}</h3>
-                <span className="pg-muted">{tx("From your scoreboard during the game")}</span>
-              </div>
-              <GameTimelinePanel timeline={record.timeline} data={data} final={record} />
-            </section>
-          )}
-
-          <section className="pg-sec">
-            <div className="pg-sec-head">
-              <h3>{tx("Augments")}</h3>
-              {graded.length > 0 && <span className="pg-muted">{tf("Graded for {champion}", { champion: name })}</span>}
-            </div>
-            {graded.length === 0 ? (
-              <p className="pg-muted pg-tight">{tx("No augments were recorded for this game.")}</p>
-            ) : (
-              <ul className="pg-augs">
-                {graded.map(({ name: a, score }) => {
-                  const aug = findAugment(a);
-                  return (
-                    <li key={a} className={`pg-aug pg-rar-${aug?.rarity ?? "silver"}`}>
-                      <span className={`pg-grade pg-grade-${score?.grade ?? "none"}`}>{score?.grade ?? "?"}</span>
-                      <span className="pg-aug-text">
-                        <AugmentTip name={a} className="pg-aug-tip">
-                          <span className="pg-aug-name gt-focus" tabIndex={0}>
-                            {a}
-                          </span>
-                        </AugmentTip>
-                        <span className="pg-aug-why">{te(score?.reasons[0]) ?? (aug ? tx(aug.rarity) : tx("Unknown augment"))}</span>
-                      </span>
-                      {score?.winRate && <span className="pg-aug-wr tnum">{winRate(score.winRate.rate)}</span>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          <section className="pg-sec pg-sec-stats">
-            <div className="pg-sec-head">
-              <h3>{tf("Your {champion}", { champion: name })}</h3>
-              <span className="pg-muted">{tf("Game #{n} on this champion", { n: champStats.rank })}</span>
-            </div>
-            <div className="pg-stats">
-              <div className="pg-stat">
-                <span className="pg-stat-label">{tx("Games")}</span>
-                <span className="pg-stat-val tnum">{champStats.games}</span>
-                <span className="pg-muted tnum">
-                  {tf("{w}W {l}L", { w: champStats.wins, l: champStats.games - champStats.wins })}
-                </span>
-              </div>
-              <div className="pg-stat">
-                <span className="pg-stat-label">{tx("Win rate")}</span>
-                <span className={`pg-stat-val tnum ${champStats.wr >= 0.5 ? "pg-up" : "pg-down"}`}>{winRate(champStats.wr)}</span>
-                <span className="pg-muted tnum">
-                  {wrDelta === undefined ? tx("First game recorded") : Math.abs(wrDelta) < 0.5 ? tx("Unchanged") : tf("{n} pts this game", { n: signed(wrDelta, 1) })}
-                </span>
-              </div>
-              <div className="pg-stat">
-                <span className="pg-stat-label">{tx("Avg KDA")}</span>
-                <span className="pg-stat-val tnum">{champStats.kda}</span>
-                <span className="pg-muted">{tx("across all games")}</span>
-              </div>
-            </div>
-          </section>
         </div>
-
         <footer className="pg-foot">
-          <span className="pg-foot-note pg-muted" title={tx(footNote)}>
-            <Icon name={demo ? "info" : "check"} size={12} />
-            <span>{tx(footNote)}</span>
-          </span>
-          <span className="pg-foot-actions">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void shareRecap(record, history, data, "save")} title={tx("Save a Wrapped-style picture of this game (PNG) to share")}>
-              {tx("Save image")}
+          <span className="pg-saved">{demo ? tx("Sample game. It isn't saved to your matches.") : tx("Saved to your match history on this PC.")}</span>
+          <ActionMenu
+            up
+            label={tx("Share")}
+            groups={[
+              {
+                actions: [
+                  { label: tx("Save image"), hint: tx("A picture of this game (PNG)"), run: () => void shareRecap(record, history, data, "save") },
+                  { label: tx("Copy image"), hint: tx("Paste it into Discord (Ctrl+V)."), run: () => void shareRecap(record, history, data, "copy") },
+                  ...(opgg ? [{ label: tx("Copy OP.GG link"), hint: tx("Your OP.GG profile, where this game is listed"), run: () => void copyOpggLink(opgg) }] : []),
+                ],
+              },
+            ]}
+          />
+          {!demo && (
+            <button type="button" className="btn" onClick={onOpenHistory}>
+              {tx("Open in Matches")}
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void shareRecap(record, history, data, "copy")} title={tx("Copy a Wrapped-style picture of this game to paste into Discord")}>
-              {tx("Copy image")}
-            </button>
-            {opgg && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyOpggLink(opgg)} title={tx("Copy the link to your OP.GG profile, where this game is listed")}>
-                <Icon name="external" size={14} /> {tx("Copy OP.GG link")}
-              </button>
-            )}
-            {!demo && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenHistory} title={tx("Open this game's page in Profile")}>
-                <Icon name="history" size={14} />
-                {tx("View in Profile")}
-              </button>
-            )}
-            <button type="button" className="btn btn-primary btn-sm" onClick={onClose}>
-              {tx("Done")}
-            </button>
-          </span>
+          )}
+          <button ref={done} type="button" className="btn btn-primary" onClick={onClose}>
+            {tx("Done")}
+          </button>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
-  return createPortal(body, document.body);
 }

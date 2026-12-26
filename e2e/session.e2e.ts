@@ -3,7 +3,7 @@
 // them behind without asking. The game ending clears the save.
 
 import type { Page } from "@playwright/test";
-import { act, emit, expect, liveGame, storeValue, test } from "./support";
+import { act, emit, expect, liveGame, ready, storeValue, test } from "./support";
 
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem("nexis:session.json") ?? "null") as { myAugments?: string[] } | null);
 
@@ -21,7 +21,7 @@ async function playAndPick(page: Page) {
 async function restartSameGame(page: Page) {
   // Nexis restarts (crash) while the game goes on: a few seconds later in the same game.
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
   expect(await storeValue<string[]>(page, "(s) => s.myAugments")).toEqual([]);
   const g = liveGame();
   await emit(page, "live-game", { ...g, gameData: { ...g.gameData, gameTime: g.gameData.gameTime + 5 } });
@@ -60,7 +60,7 @@ test("restarting on another champion (same lobby) doesn't ask", async ({ start }
   const page = await start();
   await playAndPick(page);
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
   const g = liveGame() as unknown as { gameData: { gameTime: number }; activePlayer: { riotId?: string }; allPlayers: Array<{ riotId: string; championName: string; rawChampionName?: string }> };
   const meIdx = g.allPlayers.findIndex((p) => p.riotId === g.activePlayer.riotId);
   const swapped = { ...g, gameData: { ...g.gameData, gameTime: g.gameData.gameTime + 5 }, allPlayers: g.allPlayers.map((p, i) => (i === meIdx ? { ...p, championName: "Lux", rawChampionName: "game_character_displayname_Lux" } : p)) };
@@ -75,7 +75,7 @@ test("restarting into a different game leaves the old picks behind", async ({ st
   const page = await start();
   await playAndPick(page);
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
   // Same players, but a game that started 10 minutes later (a new game in the same lobby).
   const g = liveGame();
   await emit(page, "live-game", { ...g, gameData: { ...g.gameData, gameTime: g.gameData.gameTime - 600 } });
@@ -91,7 +91,7 @@ test("restarting with other players in the game restores nothing", async ({ star
   const page = await start();
   await playAndPick(page);
   await page.reload();
-  await page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
+  await ready(page);
   const g = liveGame() as unknown as { allPlayers: Array<{ riotId: string }> };
   const other = { ...g, allPlayers: g.allPlayers.map((p, i) => (i === 3 ? { ...p, riotId: "Player Four#TEST" } : p)) };
   await emit(page, "live-game", other);

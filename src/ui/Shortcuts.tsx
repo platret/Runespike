@@ -6,9 +6,7 @@ import { actions, useApp } from "../app/store";
 import { t } from "../i18n";
 import { openSettingsSection } from "../views/settingsUi";
 import { Kbd } from "./controls";
-import { Icon } from "./icons";
 import { useDialogFocus } from "./useDialogFocus";
-import "./page.css";
 
 const OPEN_EVENT = "nexis:shortcuts";
 
@@ -25,10 +23,10 @@ function busyTarget(e: KeyboardEvent): boolean {
 }
 
 const APP_KEYS: Array<{ keys: string[]; label: string }> = [
-  { keys: ["Ctrl+K"], label: "Command palette: jump to any champion, page, section or setting" },
-  { keys: ["/"], label: "Search champions (Home and Champions)" },
-  { keys: ["←", "→"], label: "Move between section tabs" },
-  { keys: ["Esc"], label: "Close a dialog or menu; otherwise hide the overlay" },
+  { keys: ["Ctrl+K"], label: "Search champions, pages and settings" },
+  { keys: ["/"], label: "Search champions on this page" },
+  { keys: ["←", "→"], label: "Move between tabs" },
+  { keys: ["Esc"], label: "Close a dialog or menu, otherwise hide this window" },
   { keys: ["?"], label: "Show this list" },
 ];
 
@@ -57,16 +55,20 @@ function ShortcutsDialog({ onClose: close }: { onClose: () => void }) {
   useDialogFocus(dialog, { initial: ok });
   const s = useApp((st) => st.settings);
   const global: Array<{ combo: string; label: string }> = [
-    { combo: s.hotkeyToggle, label: "Show / hide overlay" },
-    { combo: s.hotkeyScan, label: "Scan augments" },
-    { combo: s.hotkeyHud, label: "Toggle in-game HUD" },
-    { combo: s.hotkeyHudEdit, label: "Edit HUD layout" },
+    ...(s.hudBig ? [{ combo: s.hotkeyBig, label: "Hold for the full view" }] : []),
+    { combo: s.hotkeyToggle, label: "Show or hide this window" },
+    { combo: s.hotkeyBoard, label: "Show or hide the match window" },
+    { combo: s.hotkeyScan, label: "Read augment cards" },
+    { combo: s.hotkeyHud, label: "Close or open the overlay" },
+    { combo: s.hotkeyHudEdit, label: "Move the overlay" },
+    { combo: s.hotkeyBuildPrev, label: "Previous build" },
+    { combo: s.hotkeyBuildNext, label: "Next build" },
   ];
   return (
-    <div className="ob-scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div
         ref={dialog}
-        className="ob-dialog sk-dialog"
+        className="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="sk-title"
@@ -78,8 +80,7 @@ function ShortcutsDialog({ onClose: close }: { onClose: () => void }) {
           close();
         }}
       >
-        <h2 className="sk-title" id="sk-title">
-          <Icon name="keyboard" size={16} />
+        <h2 className="dialog-title" id="sk-title">
           {t("Keyboard shortcuts")}
         </h2>
         <section className="sk-group" aria-labelledby="sk-app">
@@ -110,20 +111,19 @@ function ShortcutsDialog({ onClose: close }: { onClose: () => void }) {
             ))}
           </dl>
         </section>
-        <div className="sk-foot">
+        <div className="dialog-foot">
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost"
             onClick={() => {
               close();
               openSettingsSection("hotkeys");
               actions.setTab("settings");
             }}
           >
-            <Icon name="settings" size={13} />
-            {t("Change hotkeys")}
+            {t("Change shortcuts")}
           </button>
-          <button ref={ok} type="button" className="btn btn-primary btn-sm" onClick={close}>
+          <button ref={ok} type="button" className="btn btn-primary" onClick={close}>
             {t("Got it")}
           </button>
         </div>

@@ -34,7 +34,7 @@ function giveBack(el: Element | null) {
 export function TitleTips() {
   const [tip, setTip] = useState<Tip | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   // Place the tip once it's rendered and its real size is known: centered under the element (above
   // when there's no room below), never past the window's edges.
@@ -46,7 +46,7 @@ export function TitleTips() {
     const above = a.bottom + MARGIN + h > vh - MARGIN && a.top - MARGIN - h >= MARGIN;
     const left = Math.min(Math.max(MARGIN, a.left + a.width / 2 - w / 2), vw - w - MARGIN);
     const top = above ? a.top - MARGIN - h : a.bottom + MARGIN;
-    setPos({ left: Math.max(MARGIN, left), top: Math.max(MARGIN, Math.min(top, vh - h - MARGIN)), above });
+    setPos({ left: Math.max(MARGIN, left), top: Math.max(MARGIN, Math.min(top, vh - h - MARGIN)) });
   }, [tip]);
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export function TitleTips() {
     };
     const show = (el: Element) => {
       const text = el.getAttribute("data-nx-title");
-      if (!text || !el.isConnected) return;
+      if (!text || !el.isConnected || el.getAttribute("aria-expanded") === "true") return;
       setTip({ text, anchor: el.getBoundingClientRect() });
     };
     const onOver = (e: Event) => {
@@ -112,7 +112,7 @@ export function TitleTips() {
   return (
     <div
       ref={box}
-      className={`nx-tip ${pos ? "nx-tip-in" : ""} ${pos?.above ? "nx-tip-above" : ""}`}
+      className="nx-tip"
       role="tooltip"
       style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: "hidden" }}
     >

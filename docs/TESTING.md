@@ -1,61 +1,27 @@
-# Testing on Windows + League
+# First game checklist
 
-Automated tests (unit + end-to-end in a browser) cover the logic and the screens. These checks need
-a real Windows PC with League running. Play League in **Borderless** (Settings → Video → Window
-Mode). If something fails, send **Settings → Diagnostics → Copy diagnostics** with what you saw.
+Play League in **Borderless**. Start with Practice Tool and a few bots, then a normal game. If something is wrong, open **Settings > Diagnostics > Copy diagnostics** and keep the text.
 
-## 1. Before a game (League client open)
+## Before the game
+- [ ] The Play page says in one line that League runs in Borderless, the overlay is on and the builds are up to date. If something is missing, it shows a list with what to do.
+- [ ] **Preview overlay** on the Play page shows the panel.
 
-- [ ] The download isn't flagged by Defender / the browser.
-- [ ] First start: the **What's new** popup appears once (not again after a restart).
-- [ ] New graphite + violet look; Settings → Appearance → **Classic** brings back the gold look.
-- [ ] Nexis goes behind other windows when you click them; Settings → General → **Keep Nexis on top** keeps it in front.
-- [ ] Nexis detects the League client (Settings → Diagnostics). If not, set the League folder in Settings.
-- [ ] **Build tab:** type `yas`, `tahm`, `shyv`, `mf` → Enter opens the right champion; **All champions** opens the list.
-- [ ] Rift, role **Mid**: core build, boots, starter, runes, spells and skill order match op.gg for 2–3 champions (Settings → Data → **Refresh stats now** first). Switching the role loads another build.
-- [ ] ARAM: build matches op.gg/lol/modes/aram/…; Mayhem: build from HexMayhem with **Runes: OP.GG**.
-- [ ] Data source switch (Auto / OP.GG / My games / Baseline) changes the build.
-- [ ] **Share** copies an `NX1-…` code; **Paste code** imports it.
-- [ ] Guide → **Change champion**; History → **Export CSV** / **Backup** land in Downloads; **Copy for spreadsheet** pastes into Excel.
-- [ ] Home: **Patch changes for you** (with favorites), **Grow your pool** (after 5+ games in a mode).
-- [ ] Language: Settings → General → Español / Português, then back to English.
-- [ ] Sidebar **Demo** pill turns the demo on; it switches off in champ select.
-- [ ] Hover any button: styled tooltip (not the plain Windows one).
-- [ ] **Launch with Windows** on → reboot → Nexis starts; off → it doesn't.
-- [ ] Update: Settings → About → **Check for updates**.
+## On the loading screen
+- [ ] Small tags such as "Hot streak" appear between the two rows of players, if op.gg knows them. They need live stats and a normal game, not Practice Tool.
+- [ ] They cover no names, and they are gone when the game starts.
 
-## 2. Champ select
+## In the game
+- [ ] The panel appears at the bottom, between the quest box and the minimap, and covers neither.
+- [ ] It shows three items with a price and a reason.
+- [ ] Clicks and mouse movement go through it.
+- [ ] Holding Tab shows the full view beside the scoreboard. Letting go shrinks it.
+- [ ] Buying a component lowers the price of the item. Finishing an item changes the list.
+- [ ] Buying boots removes boots from the list.
+- [ ] Alt+Tab hides the panel, and going back shows it.
+- [ ] Alt+Shift+M lets you move it, and it stays there next game.
+- [ ] Ctrl+Alt+N brings the app window to the front, and the mouse works in it right away.
+- [ ] No drop in frame rate.
+- [ ] After the game the panel is gone and the game is under Matches.
 
-- [ ] The compact side window opens in a sensible spot (Keep on top off: it goes behind the client when you click it — say if that's a problem).
-- [ ] Rift: the role picker shows **Auto · your assigned role**.
-- [ ] Full overlay: **Teammates** OP.GG cards in normal queues (ranked solo/duo shows the "names hidden" note); **Your best picks** after a few games.
-- [ ] Import to League (turn on in Settings): a "Nexis: …" rune page and item set appear in the client.
-- [ ] Discord status (if set up): "In champ select" on your Discord profile.
-
-## 3. ARAM: Mayhem game
-
-- [ ] Ctrl+Shift+Space overlay, Ctrl+Shift+H HUD, Ctrl+Shift+L layout editor (Esc saves).
-- [ ] Clicking in the game never loses focus to Nexis.
-- [ ] Loading screen: Players tab with **Game plan** and scouting.
-- [ ] Augment cards: badges ~0.5 s after they pop, **above** the cards, reroll buttons clear; **Mark your augment pick** reminder at the top for ~8 s.
-- [ ] After choosing: **✓ Picked …** shows the right augment. If not, describe what the screen does right after your click.
-- [ ] Augments tab: the pick is listed; **Look for next** updates.
-- [ ] Dying: HUD opens with **Dead · Xs · shop now**, shop first; back to your layout after respawn.
-- [ ] HUD Minimal / Full preset; **Separate layout per mode**; Team power widget with **Next spike** line.
-- [ ] Streamer mode hides every player name.
-- [ ] Discord status (if set up): "Playing <champion> · ARAM: Mayhem".
-- [ ] After the game: summary, **Save image** / **Copy image** (pastes into Discord), game in History with augments.
-
-## 4. Summoner's Rift game
-
-- [ ] Players → **Roles**: the API roles look right; click two teammates to swap; Team power lanes, the HUD lane and Matchups follow; your own swap reloads your role's build; **Reset**; next game the swaps are gone.
-- [ ] ADC / support: **Duo partners** card with your lane partner.
-
-## 5. Arena
-
-- [ ] OP.GG Arena build and augments; badges and pick detection; **Duo partners** with your partner.
-
-## Older, never verified
-
-- [ ] Aphelios: the HUD shows the right main-hand weapon.
-- [ ] Augment OCR at your resolution: Settings → Diagnostics → **Test scan** with the cards on screen.
+## Do enemy items update at once?
+Riot doesn't say. Two players on opposing teams each turn on **Settings > Diagnostics > Record games for testing** in a custom game. One buys an item out of sight, waits a minute and then walks into view. If the item appears in the other recording only then, enemy items are "last seen", like on the scoreboard. If it appears at once, stop using the live advice and open an issue, because the overlay would show something you can't see.

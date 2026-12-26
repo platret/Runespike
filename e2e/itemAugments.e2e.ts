@@ -20,7 +20,7 @@ function game(): Game {
 }
 
 test("Build tab: items you built take their slot, a quest augment shows its progress and tags its items", async ({ start, context }) => {
-  const page = await start();
+  const page = await start({ settings: { hud: { showStats: true } } });
   const hud = await context.newPage();
   await hud.goto("/?view=hud");
   await emit(page, "live-game", game());
@@ -37,8 +37,8 @@ test("Build tab: items you built take their slot, a quest augment shows its prog
   await expect(lich).toHaveClass(/slot-owned/);
   await expect(lich).toHaveAttribute("title", "You built this");
   await expect(lich.locator(".slot-check")).toBeVisible();
-  // The potion never takes a slot; six slots in all.
-  await expect(order.locator(".order .slot")).toHaveCount(6);
+  await expect(order.locator(".order .slot")).toHaveCount(5);
+  await expect(order.getByRole("region", { name: "Boots" }).locator(".slot-icon")).toHaveCount(1);
   await expect(order.locator(".order .slot", { hasText: "Health Potion" })).toHaveCount(0);
   // The quest: Zhonya's owned, Rabadon's Deathcap next, Wooglet's Witchcap as the reward.
   const quest = order.locator(".aug-quest");
@@ -63,6 +63,7 @@ test("Build tab: items you built take their slot, a quest augment shows its prog
   expect(path.find((p) => p.item.name === "Rabadon's Deathcap")?.augment).toBe(true);
   // Shopping: the HUD shows the next buy, with the quest it belongs to.
   await emit(page, "shop-open", true);
+  await expect(hud.locator(".nl-next .nl-iaug")).toHaveText("Wooglet's Witchcapquest 1/2");
   await expect(hud.locator(".nl-stats-buy-wrap.nl-aug-mark")).toHaveAttribute("title", "Wooglet's Witchcap");
   await expect(hud.locator(".nl-stats-quest")).toContainText("Wooglet's Witchcap");
   await expect(hud.locator(".nl-stats-quest")).toContainText("1/2");

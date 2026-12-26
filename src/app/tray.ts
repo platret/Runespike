@@ -6,15 +6,15 @@ import { t, type Lang } from "../i18n";
 
 /** Menu id → English label (must match tray_menu.rs). */
 export const TRAY_ITEMS: Record<string, string> = {
-  show: "Show / Hide Nexis",
+  show: "Show / Hide Runespike",
+  match: "Show / Hide match window",
   hud: "Turn the in-game HUD on / off",
   "hud-edit": "Edit HUD layout",
   scan: "Scan augments now",
   overlays: "Overlays",
   settings: "Settings",
-  updates: "Check for updates",
   data: "Open data folder",
-  quit: "Quit Nexis",
+  quit: "Quit Runespike",
 };
 
 /** The labels in the current language. */

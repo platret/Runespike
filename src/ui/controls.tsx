@@ -1,59 +1,43 @@
 // Small shared building blocks: cards, toggles, segmented controls, meters…
 
 import { keyLabel } from "./keyLabel";
-import { t as tx } from "../i18n";
-import { t, tn } from "../i18n";
+import { t, t as tx, tn } from "../i18n";
 import { createContext, useContext, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { actions, getState, useApp } from "../app/store";
 import { isNetworkError } from "../app/net";
 
-export function Card({
-  title,
-  icon,
-  extra,
-  children,
-  className = "",
-  pad = true,
-  collapseId,
-}: {
-  title?: ReactNode;
-  icon?: IconName;
-  extra?: ReactNode;
-  children: ReactNode;
-  className?: string;
-  pad?: boolean;
-  /** Lets the user fold the card to its header (remembered in settings.collapsedCards). */
-  collapseId?: string;
-}) {
-  const collapsed = useApp((s) => (collapseId ? s.settings.collapsedCards.includes(collapseId) : false));
-  const toggle = () => {
-    if (!collapseId) return;
-    const cur = getState().settings.collapsedCards;
-    void actions.updateSettings({ collapsedCards: collapsed ? cur.filter((x) => x !== collapseId) : [...cur, collapseId] });
+export function Section({ title, extra, foldId, className = "", children }: { title: string; extra?: ReactNode; foldId?: string; className?: string; children: ReactNode }) {
+  const folded = useApp((s) => !!foldId && s.settings.collapsedCards.includes(foldId));
+  const fold = (id: string) => {
+    const list = getState().settings.collapsedCards;
+    void actions.updateSettings({ collapsedCards: folded ? list.filter((x) => x !== id) : [...list, id] });
   };
   return (
-    <section className={`card ${pad ? "" : "card-flush"} ${collapsed ? "card-collapsed" : ""} ${className}`}>
-      {(title || extra) && (
-        <header className="card-head">
-          {title &&
-            (collapseId ? (
-              <button type="button" className="card-title card-fold" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? "Show this card" : "Hide this card"}>
-                {icon && <Icon name={icon} size={15} />}
-                {tn(title)}
-                <Icon name="chevronDown" size={14} className="card-fold-chev" />
-              </button>
-            ) : (
-              <h3 className="card-title">
-                {icon && <Icon name={icon} size={15} />}
-                {tn(title)}
-              </h3>
-            ))}
-          {extra && !collapsed && <div className="card-extra">{tn(extra)}</div>}
-        </header>
-      )}
-      {!collapsed && children}
+    <section className={`section ${folded ? "is-folded" : ""} ${className}`} aria-label={tx(title)}>
+      <header className="section-head">
+        <h2 className="section-title">
+          {foldId ? (
+            <button type="button" className="section-fold" aria-expanded={!folded} title={tx(folded ? "Show this card" : "Hide this card")} onClick={() => fold(foldId)}>
+              {tx(title)}
+              <Icon name="chevronDown" size={14} className="section-chev" />
+            </button>
+          ) : (
+            tx(title)
+          )}
+        </h2>
+        {!folded && extra}
+      </header>
+      {!folded && children}
     </section>
+  );
+}
+
+export function Card({ title, extra, children, className, pad = true, foldId }: { title: string; extra?: ReactNode; children: ReactNode; className?: string; pad?: boolean; foldId?: string }) {
+  return (
+    <Section title={title} foldId={foldId} className={className} extra={extra && <div className="section-extra">{extra}</div>}>
+      <div className={`panel ${pad ? "" : "card-flush"}`}>{children}</div>
+    </Section>
   );
 }
 
@@ -133,9 +117,9 @@ export function Segmented<T extends string>({
   );
 }
 
-export type Tone = "teal" | "gold" | "green" | "red" | "orange" | "blue" | "purple" | "muted";
+export type Tone = "muted" | "orange" | "red";
 
-export function Meter({ value, tone = "teal", height = 6 }: { value: number; tone?: Tone; height?: number }) {
+export function Meter({ value, tone = "muted", height = 4 }: { value: number; tone?: Tone; height?: number }) {
   return (
     <div className="meter" style={{ height }}>
       <div className={`meter-fill tone-${tone}`} style={{ width: `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%` }} />
@@ -153,19 +137,10 @@ export function Kbd({ children }: { children: string }) {
   return (
     <span className="kbd-group">
       {parts.map((p, i) => (
-        <kbd key={i} className={p === "`" ? "kbd kbd-tick" : "kbd"} title={p === "`" ? "Backtick (the key left of 1)" : undefined}>
-          {p === "`" ? <span className="kbd-tick-glyph">`</span> : p}
+        <kbd key={i} className="kbd" title={p === "`" ? tx("Backtick (the key left of 1)") : undefined}>
+          {p}
         </kbd>
       ))}
-    </span>
-  );
-}
-
-export function Pill({ children, tone = "muted", dot = false, title }: { children: ReactNode; tone?: Tone; dot?: boolean; title?: string }) {
-  return (
-    <span className={`pill pill-${tone}`} title={title}>
-      {dot && <span className="pill-dot" />}
-      {children}
     </span>
   );
 }
@@ -213,14 +188,14 @@ export function friendlyError(error: string | undefined | null): string {
     const code = Number(http[1]);
     if (code === 403 || code === 429) return "The stats site is rate-limiting requests right now. Try again in a minute.";
     if (code >= 500) return "The stats site is having trouble right now. Try again in a few minutes.";
-    if (code === 404) return "The stats page wasn't found — the site may have changed. Try again later.";
+    if (code === 404) return "The stats page wasn't found. The site may have changed. Try again later.";
   }
   return e.replace(/^(Type|Syntax)?Error:\s*/i, "");
 }
 
 export const LEVEL_TONE: Record<"low" | "medium" | "high" | "extreme", Tone> = {
   low: "muted",
-  medium: "gold",
+  medium: "muted",
   high: "orange",
   extreme: "red",
 };
@@ -232,7 +207,7 @@ export const LEVEL_LABEL: Record<"low" | "medium" | "high" | "extreme", string> 
   extreme: "Extreme",
 };
 
-/** Shimmering placeholder block shown while data loads. */
+/** Placeholder block shown while data loads. */
 export function Skeleton({ w = "100%", h = 12, round = false, className = "" }: { w?: number | string; h?: number | string; round?: boolean; className?: string }) {
   return <span className={`skel ${round ? "skel-round" : ""} ${className}`} style={{ width: w, height: h }} aria-hidden="true" />;
 }
@@ -240,21 +215,17 @@ export function Skeleton({ w = "100%", h = 12, round = false, className = "" }: 
 /** A card-shaped loading placeholder: title + a few lines / icon rows. */
 export function SkeletonCard({
   title,
-  icon,
   rows = 3,
   icons = 0,
-  className = "",
   label = "Loading",
 }: {
-  title?: ReactNode;
-  icon?: IconName;
+  title: string;
   rows?: number;
   icons?: number;
-  className?: string;
   label?: string;
 }) {
   return (
-    <Card title={title} icon={icon} className={`skel-card ${className}`} extra={label ? <span className="skel-label">{tx(label)}</span> : undefined}>
+    <Card title={title} extra={label ? <span className="skel-label">{tx(label)}</span> : undefined}>
       <div className="skel-body" role="status" aria-label={tx(label || "Loading")}>
         {icons > 0 && (
           <div className="skel-icons">

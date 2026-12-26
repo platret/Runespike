@@ -105,8 +105,8 @@ describe("stat scoring per champion", () => {
 
   it("drain bruisers and AP sustain mages want omnivamp; enchanters don't", () => {
     for (const n of ["Aatrox", "Vladimir"]) expect(rankStats({ champion: champ(n) })[0].id, n).toBe("omnivamp");
-    expect(scoreStat("omnivamp", { champion: champ("Aatrox") }).reason).toBe("Drain bruiser – heals through fights");
-    expect(scoreStat("omnivamp", { champion: champ("Vladimir") }).reason).toBe("Drain mage – heals through fights");
+    expect(scoreStat("omnivamp", { champion: champ("Aatrox") }).reason).toBe("Drain bruiser, heals through fights");
+    expect(scoreStat("omnivamp", { champion: champ("Vladimir") }).reason).toBe("Drain mage, heals through fights");
     const janna = rankStats({ champion: champ("Janna") });
     expect(janna[0].id).toBe("hsp");
     expect(janna.findIndex((s) => s.id === "omnivamp")).toBeGreaterThan(6);

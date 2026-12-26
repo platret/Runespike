@@ -3,7 +3,7 @@
 
 import type { BenchCompare, BenchKey } from "../engine/benchmark";
 
-export type HudPosition = "top-right" | "top-left" | "right-middle" | "bottom-left";
+export type HudPosition = "items" | "top-right" | "top-left" | "right-middle" | "bottom-left" | "bottom-right";
 
 /** HUD widgets, drawn top to bottom in `order`. */
 export type HudWidget = "shop" | "path" | "skill" | "threats" | "augments" | "power" | "farm" | "stats";
@@ -53,7 +53,8 @@ export interface HudSettings {
   showTips: boolean;
   /** While you're dead: expand the HUD with the shop first ("shop now"). */
   deathShop: boolean;
-  /** ~8 s reminder to mark your augment pick in Nexis when an offer is detected. */
+  showCounter: boolean;
+  /** ~8 s reminder to mark your augment pick when an offer is detected. */
   pickReminder: boolean;
   /** Draw order of the widgets. */
   order: HudWidget[];
@@ -146,35 +147,36 @@ export function abilitySlotCss(h: Pick<HudSettings, "barX" | "barY" | "barGap">,
 export const HUD_WIDGETS: HudWidget[] = ["shop", "path", "skill", "threats", "augments", "power", "farm", "stats"];
 
 export const HUD_DEFAULTS: HudSettings = {
-  position: "right-middle",
+  position: "items",
   x: null,
   y: null,
-  scale: 1,
-  opacity: 0.55,
-  showNextItem: false,
+  scale: 0.85,
+  opacity: 0.45,
+  showNextItem: true,
   showThreats: false,
   showSkillOrder: false,
   showBuildPath: false,
   showAugments: false,
   showPower: false,
   showFarm: false,
-  showStats: true,
+  showStats: false,
   showHint: false,
-  pickReminder: true,
+  pickReminder: false,
   deathShop: true,
+  showCounter: true,
   showTips: false,
-  levelArrows: true,
+  levelArrows: false,
   barX: 0.463,
   barY: 0.932,
   barGap: 0.0435,
-  idleDim: true,
+  idleDim: false,
   idleOpacity: 0.2,
   hoverWake: false,
   order: [...HUD_WIDGETS],
-  compact: true,
+  compact: false,
   slim: true,
   collapsed: false,
-  hoverMode: "off",
+  hoverMode: "fade",
   hoverOpacity: 0.25,
   layout: LAYOUT_DEFAULTS,
   bench: BENCH_DEFAULTS,
@@ -184,10 +186,12 @@ export const HUD_SCALE = { min: 0.7, max: 1.6 } as const;
 export const HUD_OPACITY = { min: 0.15, max: 1 } as const;
 
 export const HUD_POSITIONS: Array<{ value: HudPosition; label: string }> = [
+  { value: "items", label: "Next to your items" },
   { value: "top-left", label: "Top left" },
   { value: "top-right", label: "Top right" },
   { value: "right-middle", label: "Right middle" },
   { value: "bottom-left", label: "Bottom left" },
+  { value: "bottom-right", label: "Bottom right" },
 ];
 
 /** The settings toggle that switches a widget on. */
@@ -214,14 +218,13 @@ export const HUD_FULL_WIDGETS = { showNextItem: true, showSkillOrder: true, show
 
 /**
  * Widget / look settings a preset sets (position, size, opacity and hover mode are kept).
- * Minimal (default): the small stats table. Standard: a slim panel with the next buy, what you're
- * saving for and the skill to level when a point is waiting. Full: every widget, tips and titles.
+ * Standard (default): only the item picks. Minimal: the small stats table. Full: every widget, tips and titles.
  */
 export function hudPreset(p: HudPreset): Partial<HudSettings> {
   if (p === "minimal")
     return { showNextItem: false, showSkillOrder: false, showBuildPath: false, showThreats: false, showAugments: false, showPower: false, showFarm: false, showStats: true, showHint: false, showTips: false, compact: true, slim: true, collapsed: false };
   if (p === "standard")
-    return { showNextItem: true, showSkillOrder: true, showBuildPath: false, showThreats: false, showAugments: false, showPower: false, showFarm: false, showStats: false, showHint: false, showTips: false, compact: false, slim: true, collapsed: false };
+    return { showNextItem: true, showSkillOrder: false, showBuildPath: false, showThreats: false, showAugments: false, showPower: false, showFarm: false, showStats: false, showHint: false, showTips: false, compact: false, slim: true, collapsed: false };
   return { ...HUD_FULL_WIDGETS, showFarm: true, showStats: false, showTips: true, compact: false, slim: false, collapsed: false };
 }
 
@@ -244,10 +247,18 @@ export function presetFrac(p: HudPosition): { x: number; y: number } {
       return { x: 1, y: 0.45 };
     case "bottom-left":
       return { x: 0, y: 0.6 };
+    case "bottom-right":
+      return { x: 1, y: 0.55 };
     default:
-      return { x: 1, y: 0.1 };
+      return { x: 1, y: 0.075 };
   }
 }
+
+const QUEST_EDGE = 8.35;
+
+export const besideItems = (h: Pick<HudSettings, "position" | "x">) => h.position === "items" && h.x === null;
+
+export const besideItemsCss = (h: Pick<HudSettings, "barX" | "barGap">) => `calc(${+(h.barX * 100).toFixed(3)}vw + ${+(h.barGap * QUEST_EDGE * 100).toFixed(3)}vh)`;
 
 /** Where the panel is drawn: the saved free position, else the preset's equivalent. */
 export function hudFrac(h: Pick<HudSettings, "x" | "y" | "position">): { x: number; y: number } {
@@ -257,6 +268,20 @@ export function hudFrac(h: Pick<HudSettings, "x" | "y" | "position">): { x: numb
 
 const clampNum = (v: unknown, lo: number, hi: number, fallback: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+
+export interface ScanRegion {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export const SCAN_REGION: ScanRegion = { x: 0.14, y: 0.16, w: 0.72, h: 0.46 };
+
+export function normalizeRegion(raw: unknown): ScanRegion {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const ok = ["x", "y", "w", "h"].every((k) => typeof r[k] === "number" && (r[k] as number) >= 0 && (r[k] as number) <= 1);
+  return ok && (r.w as number) > 0 && (r.h as number) > 0 ? (raw as ScanRegion) : SCAN_REGION;
+}
 
 const fracOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
 
@@ -292,17 +317,12 @@ export function normalizeHud(raw: unknown): HudSettings {
     showHint: bool("showHint"),
     pickReminder: bool("pickReminder"),
     deathShop: bool("deathShop"),
+    showCounter: bool("showCounter"),
     showTips: bool("showTips"),
     levelArrows: bool("levelArrows"),
-    // The first default (0.497 / 0.935 / 0.05) was a guess; League's standard HUD measures as the
-    // new default. Settings still on the old guess move over; a calibrated bar is kept.
-    ...(r.barX === 0.497 && r.barY === 0.935 && r.barGap === 0.05
-      ? { barX: HUD_DEFAULTS.barX, barY: HUD_DEFAULTS.barY, barGap: HUD_DEFAULTS.barGap }
-      : {
-          barX: clampNum(r.barX, BAR.x.min, BAR.x.max, HUD_DEFAULTS.barX),
-          barY: clampNum(r.barY, BAR.y.min, BAR.y.max, HUD_DEFAULTS.barY),
-          barGap: clampNum(r.barGap, BAR.gap.min, BAR.gap.max, HUD_DEFAULTS.barGap),
-        }),
+    barX: clampNum(r.barX, BAR.x.min, BAR.x.max, HUD_DEFAULTS.barX),
+    barY: clampNum(r.barY, BAR.y.min, BAR.y.max, HUD_DEFAULTS.barY),
+    barGap: clampNum(r.barGap, BAR.gap.min, BAR.gap.max, HUD_DEFAULTS.barGap),
     idleDim: bool("idleDim"),
     idleOpacity: clampNum(r.idleOpacity, HUD_IDLE_OPACITY.min, HUD_IDLE_OPACITY.max, HUD_DEFAULTS.idleOpacity),
     hoverWake: bool("hoverWake"),
@@ -310,7 +330,7 @@ export function normalizeHud(raw: unknown): HudSettings {
     compact: bool("compact"),
     slim: bool("slim"),
     collapsed: bool("collapsed"),
-    hoverMode: r.hoverMode === "fade" || r.hoverMode === "hide" ? r.hoverMode : "off",
+    hoverMode: r.hoverMode === "fade" || r.hoverMode === "hide" || r.hoverMode === "off" ? r.hoverMode : HUD_DEFAULTS.hoverMode,
     hoverOpacity: clampNum(r.hoverOpacity, HUD_HOVER_OPACITY.min, HUD_HOVER_OPACITY.max, HUD_DEFAULTS.hoverOpacity),
     layout: normalizeLayout(r.layout),
     bench: normalizeBench(r.bench),
@@ -331,18 +351,6 @@ export function normalizeLayout(raw: unknown): HudLayout {
     },
     notices: { x: clampNum(n.x, 0, 1, D.notices.x), y: clampNum(n.y, 0, 1, D.notices.y) },
   };
-}
-
-/**
- * Badge position / size used to be global settings (`badgeOffset`, `theme.badgeScale`). A stored
- * HUD without its own badge layout takes them over, so the badges stay exactly where they were.
- * `rawHud` is the HUD as stored (before defaults were applied).
- */
-export function migrateBadgeLayout(h: HudSettings, rawHud: unknown, legacy: { badgeOffset?: unknown; badgeScale?: unknown }): HudSettings {
-  const stored = (rawHud as { layout?: { badges?: unknown } } | null | undefined)?.layout?.badges;
-  if (stored && typeof stored === "object") return h;
-  const badges = normalizeLayout({ badges: { dx: 0, dy: legacy.badgeOffset, scale: legacy.badgeScale } }).badges;
-  return { ...h, layout: { ...h.layout, badges } };
 }
 
 /** The layout fields of the HUD settings (what the layout editor changes). */
@@ -397,51 +405,3 @@ export function moveWidget(order: HudWidget[], w: HudWidget, dir: -1 | 1): HudWi
   [next[i], next[j]] = [next[j]!, next[i]!];
   return next;
 }
-
-// ------------------------------------------------------------------ position math (layout editor)
-
-export interface DragResult {
-  x: number;
-  y: number;
-  /** Which guide the panel snapped to on each axis (for drawing guide lines). */
-  snapX?: "start" | "center" | "end";
-  snapY?: "start" | "center" | "end";
-}
-
-/**
- * Converts a panel's dragged pixel rect into free-space fractions, snapping to the screen edges
- * (inside `margin`) and center lines when within `snap` px. The panel is kept fully on screen.
- */
-export function dragToFrac(
-  rect: { left: number; top: number; width: number; height: number },
-  screen: { width: number; height: number },
-  margin: number,
-  snap: number,
-): DragResult {
-  const axis = (pos: number, size: number, total: number): { f: number; s?: "start" | "center" | "end" } => {
-    const free = total - 2 * margin - size;
-    if (free <= 0) return { f: 0.5, s: "center" };
-    const f = Math.min(1, Math.max(0, (pos - margin) / free));
-    const px = f * free; // distance from the start margin
-    if (px <= snap) return { f: 0, s: "start" };
-    if (free - px <= snap) return { f: 1, s: "end" };
-    if (Math.abs(px - free / 2) <= snap) return { f: 0.5, s: "center" };
-    return { f };
-  };
-  const ax = axis(rect.left, rect.width, screen.width);
-  const ay = axis(rect.top, rect.height, screen.height);
-  const out: DragResult = { x: round4(ax.f), y: round4(ay.f) };
-  if (ax.s) out.snapX = ax.s;
-  if (ay.s) out.snapY = ay.s;
-  return out;
-}
-
-/** Top-left pixel position of a panel at free-space fractions (inverse of dragToFrac). */
-export function fracToPx(frac: { x: number; y: number }, size: { width: number; height: number }, screen: { width: number; height: number }, margin: number) {
-  return {
-    left: margin + frac.x * Math.max(0, screen.width - 2 * margin - size.width),
-    top: margin + frac.y * Math.max(0, screen.height - 2 * margin - size.height),
-  };
-}
-
-const round4 = (v: number) => Math.round(v * 10000) / 10000;

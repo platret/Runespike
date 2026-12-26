@@ -6,8 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 // Tauri backend, and every external request is answered from e2e/fixtures (see e2e/support.ts).
 
 const PORT = Number(process.env.PW_PORT) || 4319;
-// Sandboxes with a preinstalled Chromium (no browser download); CI runs `npx playwright install chromium`.
 const LOCAL_CHROMIUM = "/opt/pw-browsers/chromium";
+const browser = process.platform === "win32" ? { channel: "msedge" } : !process.env.CI && existsSync(LOCAL_CHROMIUM) ? { executablePath: LOCAL_CHROMIUM } : {};
 
 export default defineConfig({
   testDir: "e2e",
@@ -25,7 +25,7 @@ export default defineConfig({
     viewport: { width: 1180, height: 760 },
     reducedMotion: "reduce",
     serviceWorkers: "block",
-    launchOptions: !process.env.CI && existsSync(LOCAL_CHROMIUM) ? { executablePath: LOCAL_CHROMIUM } : {},
+    launchOptions: browser,
   },
   webServer: {
     command: `npx vite --port ${PORT} --strictPort`,

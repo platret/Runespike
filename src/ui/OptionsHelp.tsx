@@ -10,10 +10,10 @@ export function OptionsHelp({ top4, note }: { top4?: boolean; note?: string }) {
       content={
         <div className="bo-help-tip">
           <p>
-            <b>{tx("Recommended")}</b> — {tf("the highest {rate} among builds with at least 3% of games.", { rate })}
+            <b>{tx("Recommended")}</b>: {tf("the highest {rate} among builds with at least 3% of games.", { rate })}
           </p>
           <p>
-            <b>{tx("Most played")}</b> — {tx("the option picked in the most games.")}
+            <b>{tx("Most played")}</b>: {tx("the option picked in the most games.")}
           </p>
           {note && <p className="bo-help-note">{note}</p>}
           <p className="bo-help-note">{tx("Your pick is saved per champion and mode.")}</p>

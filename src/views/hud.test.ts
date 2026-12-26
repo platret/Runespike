@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { riftData } from "../dev/riftData";
 import type { Champion, PlayerState } from "../engine/types";
-import { damageSplit, nextSkill, pendingPoints, powerOf, shopOf } from "./hudLogic";
-import { BENCH_DEFAULTS, HUD_DEFAULTS, HUD_WIDGETS, dragToFrac, fracToPx, hudFrac, hudPreset, moveWidget, normalizeHud, normalizeOrder, presetFrac } from "./hudSettings";
+import { counterRows, damageSplit, nextSkill, pendingPoints, powerOf, shopOf } from "./hudLogic";
+import { counterOf } from "./hudModel";
+import { BENCH_DEFAULTS, HUD_DEFAULTS, HUD_WIDGETS, hudFrac, hudPreset, moveWidget, normalizeHud, normalizeOrder, presetFrac } from "./hudSettings";
+import { bigFit, fullFit } from "./layoutMath";
 
-const SCREEN = { width: 1920, height: 1080 };
-const M = 14;
 
 describe("hud settings migration", () => {
   it("fills a v1 object (preset position only) with defaults and keeps its values", () => {
@@ -43,37 +44,6 @@ describe("hud settings migration", () => {
     expect(moveWidget(["shop", "path", "skill"], "path", -1)).toEqual(["path", "shop", "skill"]);
     expect(moveWidget(["shop", "path"], "shop", -1)).toEqual(["shop", "path"]);
     expect(moveWidget(["shop", "path"], "path", 1)).toEqual(["shop", "path"]);
-  });
-});
-
-describe("hud drag math", () => {
-  const size = { width: 300, height: 200 };
-  it("round-trips pixels <-> free-space fractions", () => {
-    const r = dragToFrac({ left: 700, top: 300, ...size }, SCREEN, M, 0);
-    const px = fracToPx(r, size, SCREEN, M);
-    expect(px.left).toBeCloseTo(700, 0);
-    expect(px.top).toBeCloseTo(300, 0);
-  });
-
-  it("snaps to edges and center", () => {
-    const right = dragToFrac({ left: SCREEN.width - M - size.width - 10, top: 500, ...size }, SCREEN, M, 18);
-    expect(right.x).toBe(1);
-    expect(right.snapX).toBe("end");
-    const left = dragToFrac({ left: M + 5, top: M + 3, ...size }, SCREEN, M, 18);
-    expect(left).toMatchObject({ x: 0, y: 0, snapX: "start", snapY: "start" });
-    const center = dragToFrac({ left: (SCREEN.width - size.width) / 2 + 7, top: 100, ...size }, SCREEN, M, 18);
-    expect(center.x).toBe(0.5);
-    expect(center.snapX).toBe("center");
-  });
-
-  it("keeps the panel on screen when dragged past the edges", () => {
-    const r = dragToFrac({ left: -500, top: 5000, ...size }, SCREEN, M, 0);
-    expect(r.x).toBe(0);
-    expect(r.y).toBe(1);
-  });
-
-  it("handles a panel larger than the screen", () => {
-    expect(dragToFrac({ left: 0, top: 0, width: 4000, height: 100 }, SCREEN, M, 18).x).toBe(0.5);
   });
 });
 
@@ -161,7 +131,7 @@ describe("hud power line", () => {
 });
 
 describe("HUD presets", () => {
-  it("Minimal is the small stats table, Full restores defaults", async () => {
+  it("Standard is the item panel alone, Minimal the small stats table, Full every widget", async () => {
     const { HUD_DEFAULTS, activeHudPreset, hudPreset, normalizeHud } = await import("./hudSettings");
     const custom = normalizeHud({ x: 0.3, y: 0.7, scale: 1.2, showPower: true });
     const min = normalizeHud({ ...custom, ...hudPreset("minimal") });
@@ -175,7 +145,7 @@ describe("HUD presets", () => {
     expect(full.showTips).toBe(true);
     expect(full.scale).toBe(1.2);
     expect(activeHudPreset(custom)).toBeUndefined();
-    expect(activeHudPreset(HUD_DEFAULTS)).toBe("minimal");
+    expect(activeHudPreset(HUD_DEFAULTS)).toBe("standard");
   });
 });
 
@@ -202,10 +172,10 @@ describe("HUD fade during play", () => {
     expect(hudWakeReason({ ...mid, canBuy: true })).toBe("buy");
     expect(hudWakeReason({ gameTime: 30 })).toBe("start");
   });
-  it("is on by default", async () => {
+  it("is off by default and its opacity is clamped", async () => {
     const { normalizeHud } = await import("./hudSettings");
-    expect(normalizeHud({})).toMatchObject({ idleDim: true, idleOpacity: 0.2 });
-    expect(normalizeHud({ idleDim: false, idleOpacity: 9 })).toMatchObject({ idleDim: false, idleOpacity: 0.6 });
+    expect(normalizeHud({})).toMatchObject({ idleDim: false, idleOpacity: 0.2 });
+    expect(normalizeHud({ idleDim: true, idleOpacity: 9 })).toMatchObject({ idleDim: true, idleOpacity: 0.6 });
   });
 });
 
@@ -231,8 +201,8 @@ describe("farming widget", () => {
 });
 
 describe("ability bar default", () => {
-  it("moves the old guessed default to League's measured bar, keeps a calibrated one", () => {
-    expect(normalizeHud({ barX: 0.497, barY: 0.935, barGap: 0.05 })).toMatchObject({ barX: HUD_DEFAULTS.barX, barY: HUD_DEFAULTS.barY, barGap: HUD_DEFAULTS.barGap });
+  it("is League's measured bar and a calibrated one is kept", () => {
+    expect(normalizeHud({})).toMatchObject({ barX: 0.463, barY: 0.932, barGap: 0.0435 });
     expect(normalizeHud({ barX: 0.48, barY: 0.94, barGap: 0.05 })).toMatchObject({ barX: 0.48, barY: 0.94, barGap: 0.05 });
   });
 });
@@ -258,24 +228,13 @@ describe("slim Standard", () => {
     expect(hudPreset("standard")).toMatchObject({ slim: true, showAugments: false });
     expect(hudPreset("full").slim).toBe(false);
   });
-  it("moves a HUD on the old Standard to the new one once", async () => {
-    const { normalizeSettings } = await import("../app/store");
-    const old = { hud: { showNextItem: true, showSkillOrder: true, showBuildPath: false, showThreats: false, showAugments: true, showPower: false, showHint: false, showTips: false, compact: false, collapsed: false, x: 0.9, y: 0.1 }, hudV2: true };
-    const s = normalizeSettings(old, true);
-    expect(s.hud).toMatchObject({ slim: true, showAugments: false, x: 0.9 });
-    const custom = normalizeSettings({ ...old, hud: { ...old.hud, showThreats: true } }, true);
-    expect(custom.hud.showAugments).toBe(true);
-  });
 });
 
-describe("existing HUDs keep their look", () => {
-  it("a Full or customized HUD saved before the stats table doesn't gain it", async () => {
+describe("saved HUDs", () => {
+  it("keep what the player switched on", async () => {
     const { normalizeSettings } = await import("../app/store");
-    const full = { showNextItem: true, showSkillOrder: true, showBuildPath: true, showThreats: true, showAugments: true, showPower: false, showHint: true, showTips: true, compact: false, collapsed: false };
-    const s = normalizeSettings({ hud: full, hudV2: true, hudV3: true }, true);
-    expect(s.hud).toMatchObject({ showStats: false, slim: false, showBuildPath: true });
-    const fresh = normalizeSettings({}, true);
-    expect(fresh.hud).toMatchObject({ showStats: true, compact: true });
+    const s = normalizeSettings({ hud: { showStats: true, showBuildPath: true, slim: false, x: 0.9, y: 0.1 } });
+    expect(s.hud).toMatchObject({ showStats: true, showBuildPath: true, slim: false, x: 0.9, y: 0.1, showNextItem: true });
   });
 });
 
@@ -289,5 +248,92 @@ describe("stats box options", () => {
     const junk = normalizeHud({ bench: { csm: "no", mode: "huge", compare: 3 } });
     expect(junk.bench).toEqual(BENCH_DEFAULTS);
     expect(normalizeHud({ bench: null }).bench).toEqual(BENCH_DEFAULTS);
+  });
+});
+
+describe("how to counter the lane opponent", () => {
+  const { championsById } = riftData();
+  const against = (me: string, enemy: string) => counterOf(championsById.get(me), championsById.get(enemy));
+
+  it("says what to dodge, one own answer and what to wait for", () => {
+    const c = against("Garen", "Darius")!;
+    expect(c).toMatchObject({ name: "Darius", wait: { key: "E" } });
+    expect(c.dodge.map((d) => [d.key, d.answer?.key])).toEqual([["Q", "Q"], ["E", undefined]]);
+    for (const text of [...c.dodge.map((d) => d.text), c.dodge[0]!.answer!.text, c.wait.text]) expect(text).toBeTruthy();
+  });
+
+  it("is empty without a known lane opponent", () => {
+    expect(counterOf(championsById.get("Garen"), undefined)).toBeUndefined();
+    expect(counterOf(championsById.get("Garen"), { ...championsById.get("Darius")!, id: "BrandNew" })).toBeUndefined();
+  });
+
+  it("is on by default, also for saved HUDs, and stays off once switched off", () => {
+    expect(normalizeHud({ showStats: true }).showCounter).toBe(true);
+    expect(normalizeHud({ showCounter: false }).showCounter).toBe(false);
+  });
+
+  it("keeps all five enemy lines at the default size on a 1080p screen", () => {
+    const panel = { ...hudFrac(HUD_DEFAULTS), scale: HUD_DEFAULTS.scale };
+    for (const enemy of championsById.values()) {
+      const c = counterOf(championsById.get("Garen"), enemy);
+      if (!c) continue;
+      const rows = counterRows(c);
+      expect(bigFit({ width: 1920, height: 1080 }, panel, 5 + rows)!.enemies - rows, enemy.id).toBe(5);
+    }
+  });
+
+  it("never pays for the tips with enemy lines, whatever the size", () => {
+    for (const screen of [{ width: 1920, height: 1080 }, { width: 2560, height: 1440 }, { width: 1366, height: 768 }])
+      for (const scale of [0.85, 1, 1.2])
+        for (const rows of [3, 4, 5]) {
+          const panel = { ...hudFrac(HUD_DEFAULTS), scale };
+          const full = fullFit(screen, panel, 5, rows)!;
+          expect(full.fit.enemies).toBe(bigFit(screen, panel, 5)!.enemies);
+          if (screen.width > 1366) expect(full.tips).toBe(true);
+        }
+  });
+});
+
+describe("item panel", () => {
+  const source = {
+    item: (name: string) => ({ id: name.length, name, icon: `${name}.png`, cost: 1000 }),
+    champion: (name: string) => ({ id: name, name, icon: `${name}.png` }),
+  };
+  const sample = async () => {
+    const { sampleModel } = await import("./MiniHud");
+    return sampleModel(source as never).picks!;
+  };
+
+  it("the sample shows several options, each with a reason", async () => {
+    const picks = await sample();
+    expect(picks.top).toHaveLength(3);
+    expect(picks.more).toHaveLength(3);
+    for (const p of picks.top) {
+      expect(p.icon).toMatch(/\.png$/);
+      expect(p.reason).toBeTruthy();
+      expect(p.affordable || !!p.buyNow).toBe(true);
+    }
+    expect(picks.team.enemies).toHaveLength(5);
+  });
+
+  it("stays hidden until the player is known and says so when the build is full", async () => {
+    const { picksShown } = await import("./PicksPanel");
+    const picks = await sample();
+    expect(picksShown(picks)).toBe(true);
+    expect(picksShown({ ...picks, status: "no-enemies" })).toBe(true);
+    expect(picksShown({ ...picks, status: "unknown-me" })).toBe(false);
+    expect(picksShown({ ...picks, top: [] })).toBe(false);
+    expect(picksShown({ ...picks, status: "full", top: [] })).toBe(true);
+  });
+
+  it("keeps the most fed enemies, in scoreboard order, when lines are dropped", async () => {
+    const { mostFed } = await import("./PicksPanel");
+    const { enemies } = (await sample()).team;
+    expect(mostFed(enemies, 5)).toEqual(enemies);
+    const two = mostFed(enemies, 2);
+    expect(two).toHaveLength(2);
+    expect(two.map((e) => e.name)).toContain("Syndra");
+    expect(enemies.filter((e) => two.includes(e))).toEqual(two);
+    expect(mostFed(enemies, 0)).toEqual([]);
   });
 });

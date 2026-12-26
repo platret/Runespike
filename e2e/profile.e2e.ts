@@ -1,10 +1,8 @@
 // Profile tab: header totals, matches by day with awards, the match page (Back keeps your place),
-// champion pool, form, streamer mode and "View in Profile" from the post-game summary.
+// champion pool, form, streamer mode and "Open in Matches" from the post-game summary.
 
 import type { Page } from "@playwright/test";
-import { act, emit, expect, liveGame, storeValue, test } from "./support";
-
-const tab = (page: Page, t: string) => page.locator(`[data-tab="${t}"]`);
+import { act, emit, expect, liveGame, nav, storeValue, test } from "./support";
 
 type Rec = Record<string, unknown> & { id: string };
 
@@ -59,7 +57,12 @@ const sample = (): Rec[] => [
 
 async function openProfile(page: Page, records: Rec[] = sample()) {
   await act(page, "importHistory", records);
-  await tab(page, "history").click();
+  await act(page, "setTab", "history");
+}
+
+async function choose(page: Page, filter: string, option: RegExp) {
+  await page.getByRole("button", { name: new RegExp(`^${filter}:`) }).click();
+  await page.getByRole("listbox", { name: filter }).getByRole("option", { name: option }).click();
 }
 
 const me = { myRiotId: "You#NA1", myRegion: "na" };
@@ -67,17 +70,15 @@ const me = { myRiotId: "You#NA1", myRegion: "na" };
 test("Profile header: your name, region and totals; streamer mode hides the name", async ({ start }) => {
   const page = await start({ settings: me });
   await openProfile(page);
-  const head = page.locator(".pf-head");
-  await expect(head.locator(".pf-name")).toHaveText(/^You#NA1\s*NA$/);
-  const totals = head.locator(".pf-totals");
-  await expect(totals).toContainText("Games7");
-  await expect(totals).toContainText("W-L4-3");
+  const head = page.locator(".page-head");
+  await expect(head).toContainText("You#NA1 · NA");
+  const totals = page.locator(".hi-totals");
+  await expect(totals).toContainText("Games74W 3L");
   await expect(totals).toContainText("57.1%");
-  await expect(totals).toContainText("ARAM: Mayhem");
-  await expect(head.getByRole("button", { name: "Copy OP.GG link" })).toBeVisible();
+  await expect(totals).toContainText("Best champion");
   await expect(head.getByRole("button", { name: "Manage history" })).toBeVisible();
   await act(page, "updateSettings", { streamerMode: true });
-  await expect(head.locator(".pf-name")).toContainText("Name hidden");
+  await expect(head).toContainText("Name hidden");
   await expect(head).not.toContainText("You#NA1");
 });
 
@@ -85,7 +86,8 @@ test("Copy OP.GG link: the toast leaves the link out in streamer mode", async ({
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await start({ settings: { ...me, streamerMode: true } });
   await openProfile(page);
-  await page.locator(".pf-head").getByRole("button", { name: "Copy OP.GG link" }).click();
+  await page.getByRole("button", { name: "Manage history" }).click();
+  await page.getByRole("menuitem", { name: /Copy OP\.GG link/ }).click();
   const toast = page.locator(".toast").filter({ hasText: "OP.GG link copied" });
   await expect(toast).toBeVisible();
   await expect(toast).not.toContainText("op.gg/");
@@ -95,25 +97,24 @@ test("Copy OP.GG link: the toast leaves the link out in streamer mode", async ({
 test("Overview: matches grouped by day with the day's record, awards and augment icons", async ({ start }) => {
   const page = await start({ settings: me });
   await openProfile(page);
-  const days = page.locator(".pf-day");
+  const days = page.locator(".hi-day");
   await expect(days).toHaveCount(4);
   // Today: 2W 1L, KDA (16 + 38) / 9 = 6.0.
-  await expect(days.first().locator(".pf-day-head")).toHaveText("Today · 2W 1L (67%) · 6.0 KDA");
-  await expect(days.nth(1).locator(".pf-day-head")).toHaveText(/^Yesterday · 1W 1L \(50%\)/);
+  await expect(days.first().locator(".hi-day-head")).toHaveText("Today 2W 1L, 6.0 KDA");
+  await expect(days.nth(1).locator(".hi-day-head")).toHaveText(/^Yesterday 1W 1L/);
   await expect(days.first().locator(".hi-match")).toHaveCount(3);
   const first = days.first().locator(".hi-match").first();
-  await expect(first).toHaveClass(/hi-match-win/);
+  await expect(first.locator(".hi-result")).toContainText("Win");
   await expect(first.locator(".pf-award-perfect")).toHaveText("Perfect game");
   await expect(first.locator(".pf-award-teamPlayer")).toBeVisible();
   await expect(first.locator(".pf-aug-icon")).toHaveCount(2);
-  await expect(first.locator(".hi-m-kda")).toContainText("Perfect KDA");
-  await expect(days.first().locator(".hi-match").nth(1)).toHaveClass(/hi-match-loss/);
+  await expect(first.locator(".hi-kda")).toContainText("Perfect KDA");
+  await expect(days.first().locator(".hi-match").nth(1).locator(".hi-result")).toContainText("Loss");
   // The imported Rift game: CS/min and its multi-kill.
   const rift = days.nth(2).locator(".hi-match").first();
-  await expect(rift.locator(".hi-m-kda")).toContainText("8.7 CS/min");
+  await expect(rift.locator(".hi-kda")).toContainText("8.7 CS/min");
   await expect(rift.locator(".pf-award-triple")).toHaveText("Triple kill");
   await expect(rift.locator(".pf-award-farmer")).toHaveText("Farmer");
-  await expect(rift.locator(".hi-src")).toHaveText("Imported");
 });
 
 test("Overview filters: mode, result, champion and imported games", async ({ start }) => {
@@ -121,14 +122,13 @@ test("Overview filters: mode, result, champion and imported games", async ({ sta
   await openProfile(page);
   const cards = page.locator(".hi-match");
   await expect(cards).toHaveCount(7);
-  await page.getByRole("radiogroup", { name: "Game mode" }).getByRole("radio", { name: "Rift" }).click();
+  await choose(page, "Game mode", /^Summoner's Rift/);
   await expect(cards).toHaveCount(2);
-  await page.getByRole("radiogroup", { name: "Result" }).getByRole("radio", { name: "Wins" }).click();
+  await choose(page, "Result", /^Wins/);
   await expect(cards).toHaveCount(1);
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(cards).toHaveCount(7);
-  await page.getByRole("button", { name: "Champion", exact: true }).click();
-  await page.getByRole("listbox", { name: "Champion" }).getByRole("option", { name: /^Lux/ }).click();
+  await choose(page, "Champion", /^Lux/);
   await expect(cards).toHaveCount(2);
   await page.getByRole("button", { name: "Reset filters" }).click();
   await page.getByRole("checkbox", { name: /Imported games/ }).uncheck();
@@ -155,14 +155,14 @@ test("Match page: overview and stats; Back returns to the same place with focus 
   expect(before).toBeGreaterThan(100);
   await target.click();
   const match = page.locator(".pf-match");
-  await expect(match.locator(".pf-mh-champ")).toHaveText("Jinx");
+  await expect(match.getByRole("heading", { level: 1 })).toHaveText("Jinx Victory");
   await expect(match).toContainText("Patch 26.22");
   await expect(match.locator(".pf-award-triple")).toBeVisible();
   await expect(match.getByRole("heading", { name: "Final build" })).toBeVisible();
-  await expect(match.getByRole("heading", { name: "Compared with your usual" })).toBeVisible();
+  await expect(match.getByRole("region", { name: "Compared with your usual" })).toBeVisible();
   // Stats: only what the client recorded, grouped.
   await match.getByRole("tab", { name: "Stats" }).click();
-  await expect(match.locator(".pf-stat-card .card-title")).toHaveText(["Combat", "Damage", "Income", "Vision", "Game"]);
+  await expect(match.locator(".pf-stat-group .section-title")).toHaveText(["Combat", "Damage", "Income", "Vision", "Game"]);
   await expect(match.locator(".pf-stat-damage")).toContainText("Damage to champions28,400");
   await expect(match.locator(".pf-stat-vision")).toContainText("Vision score31");
   await expect(match).not.toContainText("Wards placed");
@@ -187,32 +187,32 @@ test("Match page opens the post-game summary", async ({ start }) => {
 test("Champion pool: grouped by mode, sorted by games; a tile filters the overview", async ({ start }) => {
   const page = await start();
   await openProfile(page);
-  await page.getByRole("tab", { name: "Champion pool" }).click();
-  const cards = page.locator(".pf-pool-card");
-  await expect(cards.locator(".card-title")).toHaveText(["ARAM: Mayhem", "ARAM", "Summoner's Rift"]);
-  await expect(cards.first().locator(".pf-tile .hi-champ-name")).toHaveText(["Ahri", "Lux"]);
+  await page.getByRole("tab", { name: "Your stats" }).click();
+  const cards = page.locator(".pf-pool");
+  await expect(cards.locator(".pf-pool-mode")).toHaveText([/^ARAM: Mayhem/, /^Summoner's Rift/, /^ARAM/]);
+  await expect(cards.first().locator(".pf-tile .row-name")).toHaveText(["Ahri", "Lux"]);
   await expect(page.getByRole("heading", { name: "Your best augments" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your best items" })).toBeVisible();
-  await page.getByRole("radiogroup", { name: "Game mode" }).getByRole("radio", { name: "Rift" }).click();
+  await choose(page, "Game mode", /^Summoner's Rift/);
   await expect(cards).toHaveCount(1);
   await cards.locator(".pf-tile").first().click();
-  await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".hi-champ-filter .tb-style-value")).toHaveText("Jinx");
+  await expect(page.getByRole("tab", { name: "Games" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".hi-champ-filter button")).toHaveText("Jinx");
   await expect(page.locator(".hi-match")).toHaveCount(2);
 });
 
 test("Form: win rate or KDA chart with patch marks, and a by-patch table", async ({ start }) => {
   const page = await start();
   await openProfile(page);
-  await page.getByRole("tab", { name: "Form" }).click();
-  const chart = page.locator(".pf-form-card svg[role=img]");
+  await page.getByRole("tab", { name: "Your stats" }).click();
+  const chart = page.locator(".pf-form svg[role=img]");
   await expect(chart).toHaveAttribute("aria-label", /Rolling win rate/);
   await expect(page.locator(".pf-patch-mark")).toHaveCount(1);
   await chart.hover();
-  const tip = page.locator(".hi-chart-tip");
+  const tip = page.locator(".gtl-tip");
   await expect(tip).toBeVisible();
-  // The tooltip stays inside the chart, below the card's title line, at both ends of the chart.
-  const head = await page.locator(".pf-form-card .card-title").first().boundingBox();
+  // The tooltip stays inside the chart, below the title line, at both ends of the chart.
+  const head = await page.getByRole("heading", { name: "Form" }).boundingBox();
   const box = (await chart.boundingBox())!;
   for (const fx of [0.05, 0.95]) {
     await page.mouse.move(box.x + box.width * fx, box.y + box.height / 2);
@@ -228,17 +228,17 @@ test("Form: win rate or KDA chart with patch marks, and a by-patch table", async
   await expect(page.locator(".pf-patch-table tbody tr").first()).toContainText("26.23");
 });
 
-test("post-game summary shows awards, and View in Profile opens that match", async ({ start }) => {
+test("post-game summary shows awards, and Open in Matches opens that match", async ({ start }) => {
   const page = await start();
   await act(page, "importHistory", sample());
   const g1 = await storeValue<Rec>(page, "(s) => s.history.find((m) => m.id === 'g1')");
   await page.evaluate((r) => (window as unknown as { __nexis: { devHooks: { set: (p: unknown) => void } } }).__nexis.devHooks.set({ postGame: r }), g1);
   const dialog = page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
   await expect(dialog.locator(".pf-award-perfect")).toHaveText("Perfect game");
-  await dialog.getByRole("button", { name: "View in Profile" }).click();
+  await dialog.getByRole("button", { name: "Open in Matches" }).click();
   await expect(dialog).toBeHidden();
-  await expect(tab(page, "history")).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".pf-match .pf-mh-champ")).toHaveText("Ahri");
+  await expect(nav(page, "Matches")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".pf-match h1")).toHaveText("Ahri Victory");
   await page.getByRole("button", { name: "Back to matches" }).click();
   await expect(page.locator('[data-match="g1"]')).toBeFocused();
 });
@@ -255,18 +255,17 @@ test("a live game is recorded with your team's kills and the patch", async ({ st
 test("Profile in Spanish and Portuguese", async ({ start }) => {
   const page = await start({ settings: { ...me, language: "es" } });
   await openProfile(page);
-  await expect(page.getByRole("tab", { name: "Pool de campeones" })).toBeVisible();
-  await expect(page.locator(".pf-day-head").first()).toHaveText(/^Hoy · 2V 1D/);
+  await expect(page.getByRole("tab", { name: "Tus estadísticas" })).toBeVisible();
+  await expect(page.locator(".hi-day-head").first()).toHaveText(/^Hoy 2V 1D/);
   await expect(page.locator(".pf-award-perfect").first()).toHaveText("Partida perfecta");
   await act(page, "updateSettings", { language: "pt" });
-  await tab(page, "history").click();
-  await expect(page.locator(".pf-day-head").first()).toHaveText(/^Hoje · /);
-  await expect(page.getByRole("tab", { name: "Forma" })).toBeVisible();
+  await expect(page.locator(".hi-day-head").first()).toHaveText(/^Hoje /);
+  await expect(page.getByRole("tab", { name: "Suas estatísticas" })).toBeVisible();
 });
 
 test("empty Profile offers importing past games or a backup", async ({ start }) => {
   const page = await start();
-  await tab(page, "history").click();
+  await nav(page, "Matches").click();
   await expect(page.getByText("No games recorded yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Import past games" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import a backup" })).toBeVisible();

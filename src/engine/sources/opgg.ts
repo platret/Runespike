@@ -56,11 +56,11 @@ export function opggSlug(championId: string): string {
 }
 
 /** Champion page URL. `position` only applies to Summoner's Rift. */
-export function opggChampionUrl(mode: OpggMode, championId: string, position?: string, page: OpggPage = "build"): string {
+export function opggChampionUrl(mode: OpggMode, championId: string, position?: string, page: OpggPage = "build", vs?: string): string {
   const slug = opggSlug(championId);
   if (mode !== "ranked") return `${OPGG_SITE}/lol/modes/${mode}/${slug}/${page}`;
   const pos = opggPosition(position);
-  return `${OPGG_SITE}/lol/champions/${slug}/${page}${pos ? `/${pos}` : ""}`;
+  return `${OPGG_SITE}/lol/champions/${slug}/${page}${pos ? `/${pos}` : ""}${vs ? `?target_champion=${opggSlug(vs)}` : ""}`;
 }
 
 // ---------------------------------------------------------------- parsed shape
@@ -84,7 +84,9 @@ export interface OpggChampion {
   tier?: number;
   position?: OpggPosition;
   positions?: string[];
+  patch?: string;
   coreBuilds: Array<OpggRate & { items: number[] }>;
+  later?: Array<OpggRate & { slot: number; id: number }>;
   boots: Array<OpggRate & { id: number }>;
   starters: Array<OpggRate & { items: number[] }>;
   /** Per-item stats (items page only). */
@@ -131,6 +133,17 @@ const pct = (s: string | undefined) => (s === undefined ? undefined : Math.round
 
 /** Stats at the end of a row: "<pick>% <games> Games <win>%" (pick may be "-" on ARAM). */
 const ROW_STATS = /(?:(\d+(?:\.\d+)?)\s*%|-)\s+([\d,]+)\s*Games(?:\s+(\d+(?:\.\d+)?)\s*%)?/i;
+
+const LATER_ROW = /\{item:(\d+)\}\s*(\d+(?:\.\d+)?)\s*%\s*([\d,]+)\s*Games/i;
+
+function parseLater(html: string): NonNullable<OpggChampion["later"]> {
+  return [...html.replace(/<!--.*?-->/g, "").matchAll(/<caption>\s*Depth (\d) Items Table\s*<\/caption>([\s\S]*?)<\/table>/gi)].flatMap((table) =>
+    table[2]!.split(/<tr\b/).flatMap((tr) => {
+      const m = LATER_ROW.exec(flattenHtml(`<tr${tr}`));
+      return m ? [{ slot: Number(table[1]), id: Number(m[1]), winRate: pct(m[2]) ?? 0, games: toNum(m[3]) ?? 0 }] : [];
+    }),
+  );
+}
 
 interface Row {
   tokens: Array<{ kind: string; id: string }>;
@@ -362,6 +375,9 @@ export function parseOpggChampionPage(html: string): OpggChampion | undefined {
     }
   }
 
+  const later = parseLater(html);
+  if (later.length) res.later = later;
+  res.patch = /<title>[^<]*?Patch (\d+\.\d+)/i.exec(html)?.[1];
   res.counters = parseCounters(html);
   res.games = estimateGames(res);
 
@@ -370,13 +386,13 @@ export function parseOpggChampionPage(html: string): OpggChampion | undefined {
   return has ? res : undefined;
 }
 
-/** OP.GG shows no total game count; recover it from the best-populated "every game" table. */
+/** OP.GG shows no total game count; recover it from the best-populated table (each has its own sample). */
 function estimateGames(c: OpggChampion): number | undefined {
   const est = (rows: OpggRate[]) => {
     const r = [...rows].filter((x) => (x.pickRate ?? 0) > 0.05 && x.games > 0).sort((a, b) => b.games - a.games)[0];
-    return r?.pickRate ? Math.round(r.games / r.pickRate) : undefined;
+    return r?.pickRate ? Math.round(r.games / r.pickRate) : 0;
   };
-  return est(c.spells) ?? est(c.runes) ?? est(c.starters) ?? est(c.boots);
+  return Math.max(est(c.spells), est(c.runes), est(c.starters), est(c.boots)) || undefined;
 }
 
 /** Combine several parsed pages of the same champion/mode (e.g. build + items + runes). */
@@ -387,7 +403,9 @@ export function mergeOpggChampion(...parts: Array<OpggChampion | undefined>): Op
     ps.map((p) => p[k]).filter((v) => Array.isArray(v) && v.length).sort((a, b) => (b as unknown[]).length - (a as unknown[]).length)[0];
   const first = <K extends keyof OpggChampion>(k: K) => ps.map((p) => p[k]).find((v) => v !== undefined);
   return {
-    games: first("games"),
+    games: Math.max(...ps.map((p) => p.games ?? 0)) || undefined,
+    patch: first("patch"),
+    later: longest("later") as OpggChampion["later"],
     winRate: first("winRate"),
     pickRate: first("pickRate"),
     banRate: first("banRate"),
@@ -467,6 +485,8 @@ export function opggToChampionStats(parsed: OpggChampion, data: StaticData): Cha
     builds: parsed.coreBuilds.map((b) => ({ items: b.items, ...winStat(b.games, b.winRate, b.pickRate) })),
     starters: parsed.starters.map((s) => ({ items: s.items, ...winStat(s.games, s.winRate, s.pickRate) })),
     bestBuild: top?.items,
+    ...(parsed.patch ? { patch: parsed.patch } : {}),
+    ...(parsed.later?.length ? { later: parsed.later.map((l) => ({ slot: l.slot, id: l.id, ...winStat(l.games, l.winRate) })) } : {}),
     runes: parsed.runes.map((r) => ({ primary: r.primary, sub: r.sub, perks: r.perks, ...(r.shards ? { shards: r.shards } : {}), ...winStat(r.games, r.winRate, r.pickRate) })),
     spells,
     skillOrders: parsed.skillOrder?.map((s) => ({ order: s.order, ...winStat(s.games, s.winRate, s.pickRate) })),
@@ -477,6 +497,20 @@ export function opggToChampionStats(parsed: OpggChampion, data: StaticData): Cha
 }
 
 // ---------------------------------------------------------------- synergies (duo partners)
+
+export interface OpggMatchup {
+  championKey: string;
+  winRate: number;
+  games: number;
+}
+
+export function parseOpggMatchups(html: string): OpggMatchup[] {
+  const from = html.indexOf('id="championSearchAndFilter"');
+  if (from < 0) return [];
+  const to = html.indexOf("</ul>", from);
+  const text = flattenHtml(`<${html.slice(from, to < 0 ? undefined : to)}`);
+  return [...text.matchAll(/\{champion:([^}]+)\}[^{]*?(\d+(?:\.\d+)?)\s*%\s*([\d,]+)/g)].map((m) => ({ championKey: m[1]!, winRate: pct(m[2]) ?? 0, games: toNum(m[3]) ?? 0 }));
+}
 
 export interface OpggSynergy {
   /** Data Dragon id of the partner (OP.GG image key). */

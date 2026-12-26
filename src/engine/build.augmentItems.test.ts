@@ -1,7 +1,7 @@
 // Items you built off the plan (they take their slot, consumables don't, redundant planned items
 // are dropped) and item-related augments (quests, granted components, upgrades, re-weighting).
 
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { makeFixtureRaw } from "../dev/fixture";
 import { AUGMENT_ITEMS, augmentItemRule, itemGroup } from "./augmentItems";
 import { recommendBuild, type BuildContext, type BuildPlan } from "./build";
@@ -9,8 +9,13 @@ import { assembleStaticData, findChampion } from "./staticData";
 import { analyzeEnemies } from "./threat";
 import type { PlayerState } from "./types";
 import AUGMENTS from "../data/augments.json";
-import { setLanguage } from "../i18n";
+import { loadLanguage, setLanguage } from "../i18n";
 import { te } from "../i18nText";
+
+beforeAll(async () => {
+  await loadLanguage("es");
+  await loadLanguage("pt");
+});
 
 const raw = makeFixtureRaw();
 const add = (id: number, name: string, total: number, tags: string[], from: number[] = [], extra: Record<string, unknown> = {}) => {

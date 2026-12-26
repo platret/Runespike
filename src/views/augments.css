@@ -1,366 +1,393 @@
-/* Augments tab: combo tags, reroll advice and the "Combos for <champion>" card.
-   Uses the theme tokens from src/ui/theme.css (works in all themes, incl. Daylight). */
-
-/* -------------------------------------------------- reroll advice */
-
-.reroll-banner {
+.aug-scan {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: calc(12px * var(--d));
-  padding: 10px 14px 10px 12px;
-  border-radius: var(--r-md);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--orange) 14%, transparent), color-mix(in srgb, var(--orange) 3%, transparent));
-  border: 1px solid color-mix(in srgb, var(--orange) 32%, transparent);
-  animation: reroll-in 0.25s var(--ease) both;
+  margin-top: -12px;
+  color: var(--muted);
 }
-.reroll-icon {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--orange);
-  background: color-mix(in srgb, var(--orange) 16%, transparent);
+.aug-scan > p {
+  flex: 1;
 }
-.reroll-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-.reroll-text strong {
-  font-size: 13px;
-  color: var(--orange-text);
-}
-:root[data-theme="light"] .reroll-text strong {
-  color: var(--orange);
-}
-@keyframes reroll-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
-/* -------------------------------------------------- combo reason on offer cards / tooltips */
-
-.combo-tag {
-  align-self: flex-start;
+.scan-status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 3px 9px 3px 7px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 650;
-  color: var(--gold-text);
-  background: var(--gold-bg);
-  border: 1px solid rgba(250, 204, 21, 0.32);
-  white-space: nowrap;
+  gap: 8px;
+  color: var(--text-2);
+}
+.scan-ok svg {
+  color: var(--good);
+}
+.scan-error svg {
+  color: var(--ad);
+}
+.live-offers {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.live-offers-scan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offer-lead {
+  flex: 1;
+  color: var(--muted);
+}
+.offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.offer {
+  container-type: inline-size;
+  display: flex;
+  flex: 1 1 216px;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+}
+.offer-best {
+  flex-grow: 1.45;
+  padding: 15px;
+  border: 2px solid var(--gold);
+}
+.offer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--r-icon);
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: var(--fw-title);
+}
+.offer-hint {
+  color: var(--muted);
+  font-weight: var(--fw-strong);
+}
+.offer-id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.offer-title {
+  flex: 1;
+  min-width: 0;
+}
+.offer-name {
+  font-size: var(--fs-lead);
+}
+.offer-best .offer-name {
+  font-size: var(--fs-title);
+}
+@container (max-width: 240px) {
+  .offer-best .offer-name {
+    font-size: var(--fs-lead);
+  }
+}
+.offer-sub {
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.offer-grade {
+  display: grid;
+  justify-items: center;
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  line-height: 1.2;
+}
+.grade-big {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-title);
+  line-height: 1.1;
+}
+.offer-best .grade-big {
+  color: var(--text);
+  font-size: var(--fs-hero);
+}
+.offer-why,
+.offer-desc,
+.offer-reasons {
+  margin: 0;
+}
+.offer-why {
+  font-weight: var(--fw-strong);
+}
+.offer-desc,
+.offer-reasons {
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+.offer-reasons {
+  padding-left: 16px;
+}
+.aug-wr {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+.offer > .aug-wr {
+  margin-top: auto;
+}
+
+.aug-champ {
+  padding-inline: 8px 12px;
+}
+.aug-note-line,
+.aug-sub {
+  font-size: var(--fs-small);
+}
+.aug-sub {
+  color: var(--muted);
+}
+.aug-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.aug-name,
+.lfn-name,
+.aug-sub {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.combo-tag svg {
+.lfn-name + .aug-sub {
+  white-space: normal;
+}
+.aug-name,
+.lfn-name {
+  font-weight: var(--fw-strong);
+}
+.aug-grade {
   flex: none;
+  width: 20px;
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-title);
+  text-align: center;
 }
-:root[data-theme="light"] .combo-tag {
-  color: #92400e;
+.g-S,
+.g-A {
+  color: var(--text);
 }
-.tt-list li.tt-combo {
-  color: var(--gold-text);
-  font-weight: 600;
+.g-B {
+  color: var(--text-2);
 }
-:root[data-theme="light"] .tt-list li.tt-combo {
-  color: #92400e;
-}
-.chip-combo {
-  display: inline-grid;
-  place-items: center;
-  color: var(--gold);
-  margin: 0 -2px;
+.g-C,
+.g-D {
+  color: var(--muted);
 }
 
-/* -------------------------------------------------- combos card */
-
-.combo-list {
-  list-style: none;
+.my-augs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
   margin: 0;
   padding: 0;
+  list-style: none;
+}
+.my-aug {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: var(--fw-strong);
+}
+
+.lfn-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px 28px;
+}
+.lfn-col {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
+}
+.lfn-col > h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+}
+.lfn-item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 0;
+}
+
+.tier-card > .section-head {
+  flex-wrap: wrap;
+}
+.tier-help {
+  margin: 0 0 8px;
+}
+.tier-row {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.tier-row:last-child {
+  padding-bottom: 0;
+}
+.tier-label {
+  display: flex;
+  flex-direction: column;
+  padding-top: 6px;
+  color: var(--muted);
+  font-size: var(--fs-caption);
+}
+.tier-label > .aug-grade {
+  width: auto;
+  font-size: var(--fs-title);
+  line-height: 1.2;
+  text-align: left;
+}
+.tier-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 4px;
+  min-width: 0;
+}
+.aug-chip-wrap {
+  position: relative;
+  min-width: 0;
+}
+.tier-chips .aug-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  text-align: left;
+  transition: background-color var(--t-press);
+}
+.tier-chips .aug-chip:hover,
+.tier-chips .aug-chip.is-marked,
+.tier-chips .aug-chip[aria-expanded="true"] {
+  background: var(--hover);
+}
+.aug-chip-wrap .tip-anchor {
+  min-width: 0;
+}
+.aug-chip .badge {
+  padding: 0 5px;
+}
+.aug-chip-menu {
+  left: 0;
+  display: flex;
+  flex-direction: column;
+}
+.aug-chip-menu .btn {
+  justify-content: flex-start;
+  padding-inline: 8px 12px;
+}
+.aug-chip-menu .btn:hover {
+  background: var(--pressed);
+}
+.tier-more {
+  align-self: flex-start;
+  min-height: 32px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-icon);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+}
+.tier-more:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.tier-chips .aug-name {
+  font-size: var(--fs-small);
+}
+
+.combos-card > .section-head {
+  flex-wrap: wrap;
 }
 .combo-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: calc(14px * var(--d));
-  padding: 8px 12px;
-  border-radius: var(--r-md);
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  transition: border-color 0.15s, background 0.15s;
-}
-.combo-row:hover {
-  background: var(--panel-3);
-  border-color: var(--border-2);
-}
-.combo-on-offer {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  background: var(--teal-bg);
-}
-.combo-main {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
+  flex-wrap: wrap;
 }
 .combo-augs {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 4px 12px;
 }
 .combo-aug {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
+  min-height: 32px;
   padding: 0;
   border: 0;
   background: none;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text);
-  cursor: pointer;
-}
-.combo-aug + .combo-aug::before {
-  content: "+";
-  margin-right: 4px;
-  color: var(--muted);
-  font-weight: 500;
+  font-weight: var(--fw-strong);
 }
 .combo-aug:hover {
-  color: var(--teal-2);
-}
-.combo-aug-mine {
-  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .combo-items {
   display: flex;
   gap: 4px;
 }
 .combo-wr {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 52px;
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1.1;
-  color: var(--green);
+  min-width: 80px;
+  font-weight: var(--fw-strong);
+  text-align: right;
 }
 .combo-wr small {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--muted);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-body);
 }
 
-@media (max-width: 560px) {
-  .combo-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .combo-items {
-    grid-column: 1 / -1;
-    order: 3;
-  }
-}
-
-/* -------------------------------------------------- offer cards */
-
-/* Stats line on one row: the "· this champion" suffix is dropped (wraps out of view) when it won't fit. */
-.offer .aug-wr {
-  display: flex;
-  flex-wrap: wrap;
-  line-height: 1.4;
-  max-height: 1.4em;
-  overflow: hidden;
-}
-.offer .aug-wr-main {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.offer .aug-wr-src {
-  white-space: nowrap;
-}
-.offer .offer-desc {
-  -webkit-line-clamp: 4;
-}
-/* Secondary "Take" (cards 2–3): an outlined button, not bare text. */
-.offer .offer-take.btn-ghost {
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-  color: var(--text);
-}
-.offer .offer-take.btn-ghost:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-/* "Offered now" empty state: one compact row. */
-.offered-empty {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 2px;
-}
-.offered-empty-icon {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-.offered-empty-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  font-size: 12.5px;
-}
-.offered-empty-text strong {
-  font-size: 13px;
-  color: var(--text);
-}
-
-/* -------------------------------------------------- tier list */
-
-.chip-wr-none {
-  opacity: 0.6;
-}
-.tier-more {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px dashed var(--border-2, var(--border));
-  border-radius: var(--r-sm);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.tier-more:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-/* Same tier colours as the Tiers tab; light letter on the slate C / D tiles. */
-.tier-card .tier-label.g-C,
-.tier-card .tier-label.g-D {
-  color: #fff !important;
-}
-
-/* -------------------------------------------------- look for next */
-
-.lfn-card .lfn-col .tip-block > .lfn-item {
-  flex: 1;
-  min-width: 0;
-}
-.lfn-card .lfn-grade.g-S {
-  background: var(--grad-s);
-}
-.lfn-card .lfn-grade.g-A {
-  background: var(--tier-a);
-}
-.lfn-card .lfn-grade.g-B {
-  background: var(--tier-b);
-}
-.lfn-card .lfn-grade.g-C {
-  background: var(--tier-c);
-  color: #fff;
-}
-.lfn-card .lfn-grade.g-D {
-  background: var(--tier-d);
-  color: #fff;
-}
-
-/* ------------------------------------------------------------------ stat picks (Stat Anvil) */
-
-.stat-pick-best {
-  margin-bottom: calc(10px * var(--d));
-  font-weight: 700;
-  color: var(--gold);
-}
-.stat-offer .stat-offer-values {
-  overflow-wrap: anywhere;
-}
 .stat-priority {
-  list-style: none;
+  display: grid;
+  grid-template-columns: auto max-content 1fr;
+  gap: 8px 12px;
+  align-items: baseline;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 6px;
+  list-style: none;
 }
 .stat-priority li {
-  display: grid;
-  grid-template-columns: 20px minmax(90px, auto) 1fr;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
+  display: contents;
 }
-.stat-priority li .dim {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.stat-priority span:last-child {
+  color: var(--muted);
 }
-
-/* Augment pictures (CommunityDragon) with a rarity-coloured frame. */
-.aug-icon {
-  flex: none;
-  border-radius: 5px;
-  object-fit: cover;
-  background: rgba(0, 0, 0, 0.35);
-  box-shadow: 0 0 0 1px var(--aug-frame, rgba(255, 255, 255, 0.18));
-}
-.aug-icon-prismatic { --aug-frame: #c38bff; }
-.aug-icon-gold { --aug-frame: #e3b04b; }
-.aug-icon-silver { --aug-frame: #9aa6b8; }
-.my-aug .aug-icon { margin-left: -2px; }
-
-/* Tier-list chip: click opens a small menu right below it (no scrolling to the top). */
-.aug-chip-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.aug-chip-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 60;
+.aug-foot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: 210px;
-  padding: 8px;
-  border: 1px solid var(--border-2, var(--border));
-  border-radius: 10px;
-  /* Solid: panel tokens can be translucent, and the chips below must not show through. */
-  background: linear-gradient(var(--panel-2, var(--panel)), var(--panel-2, var(--panel))), rgb(var(--bg-rgb));
-  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.75);
+  gap: 12px;
 }
-.aug-chip-menu .btn { justify-content: flex-start; gap: 6px; white-space: nowrap; }
-.chip-mine-check { color: var(--green); }

@@ -62,7 +62,7 @@ pub struct Placement {
     pub h: u32,
 }
 
-fn overlap(a: (i32, i32, i32, i32), s: &Screen) -> i64 {
+pub fn overlap(a: (i32, i32, i32, i32), s: &Screen) -> i64 {
     let w = (a.0 + a.2).min(s.x + s.w) - a.0.max(s.x);
     let h = (a.1 + a.3).min(s.y + s.h) - a.1.max(s.y);
     if w <= 0 || h <= 0 {
@@ -141,7 +141,7 @@ fn suppress() {
     }
 }
 
-fn screens(w: &WebviewWindow) -> Vec<Screen> {
+pub fn screens(w: &WebviewWindow) -> Vec<Screen> {
     let mut list: Vec<Screen> = Vec::new();
     let primary = w.primary_monitor().ok().flatten();
     let mut monitors = w.available_monitors().unwrap_or_default();
@@ -167,7 +167,7 @@ fn screens(w: &WebviewWindow) -> Vec<Screen> {
 }
 
 /// Index of the monitor League's game window (or client) is on, if it's running.
-fn league_screen(list: &[Screen]) -> Option<usize> {
+pub fn league_screen(list: &[Screen]) -> Option<usize> {
     let (cx, cy) = league_window_center()?;
     list.iter().position(|s| cx >= s.x && cx < s.x + s.w && cy >= s.y && cy < s.y + s.h)
 }
@@ -176,7 +176,7 @@ fn load_saved(app: &AppHandle) -> Option<Geometry> {
     store::read_json(app, FILE).and_then(|v| serde_json::from_value(v).ok())
 }
 
-fn current(w: &WebviewWindow) -> Option<Placement> {
+pub fn current(w: &WebviewWindow) -> Option<Placement> {
     let pos = w.outer_position().ok()?;
     let size = w.inner_size().ok()?;
     Some(Placement { x: pos.x, y: pos.y, w: size.width, h: size.height })
@@ -194,6 +194,9 @@ fn apply(w: &WebviewWindow, p: Placement) {
 
 /// Put the window at its saved spot (clamped), or centered on League's monitor. Call before showing.
 pub fn restore(app: &AppHandle, w: &WebviewWindow) {
+    if w.is_maximized().unwrap_or(false) {
+        return;
+    }
     let list = screens(w);
     let preferred = league_screen(&list).unwrap_or(0);
     if let Some(p) = place(load_saved(app), &list, preferred) {
@@ -209,7 +212,7 @@ pub fn save_now(app: &AppHandle) {
         return;
     }
     let Some(w) = app.get_webview_window("main") else { return };
-    if w.is_minimized().unwrap_or(false) {
+    if w.is_minimized().unwrap_or(false) || w.is_maximized().unwrap_or(false) {
         return;
     }
     let (Some(p), Ok(scale)) = (current(&w), w.scale_factor()) else { return };
@@ -432,6 +435,7 @@ pub fn focus(w: &WebviewWindow) {
             }
         }
     }
+    #[cfg(not(windows))]
     let _ = w.set_focus();
 }
 
@@ -632,9 +636,16 @@ pub async fn league_window_mode(app: &AppHandle) -> Value {
     json!({ "mode": Value::Null })
 }
 
+fn leave_maximized(w: &WebviewWindow) {
+    if w.is_maximized().unwrap_or(false) {
+        let _ = w.unmaximize();
+    }
+}
+
 /// Resize to a preset, keeping the window's center on the same monitor.
 pub fn apply_preset(app: &AppHandle, w: &WebviewWindow, name: &str) -> Result<(), String> {
     let size = preset_size(name).ok_or_else(|| format!("unknown size preset: {name}"))?;
+    leave_maximized(w);
     let cur = current(w).ok_or("window not available")?;
     let p = resize_around_center(cur, &screens(w), size);
     apply(w, p);
@@ -645,6 +656,7 @@ pub fn apply_preset(app: &AppHandle, w: &WebviewWindow, name: &str) -> Result<()
 
 /// Forget the saved spot and re-center on League's monitor at the standard size.
 pub fn reset(app: &AppHandle, w: &WebviewWindow) {
+    leave_maximized(w);
     let list = screens(w);
     let preferred = league_screen(&list).unwrap_or(0);
     if let Some(p) = place(None, &list, preferred) {
@@ -670,6 +682,16 @@ mod tests {
     const PRIMARY: Screen = Screen { x: 0, y: 0, w: 1920, h: 1040, scale: 1.0 };
     const RIGHT_4K: Screen = Screen { x: 1920, y: 0, w: 3840, h: 2120, scale: 2.0 };
     const LEFT: Screen = Screen { x: -1920, y: 0, w: 1920, h: 1080, scale: 1.0 };
+
+    #[test]
+    fn focusing_never_goes_through_tao_which_presses_alt() {
+        for source in [include_str!("lib.rs"), include_str!("hud.rs"), include_str!("hotkey_poll.rs")] {
+            assert!(!source.contains(".set_focus()"));
+        }
+        let guarded = "#[cfg(not(windows))] let _ = w.set_focus();";
+        let window = include_str!("window.rs").split("mod tests").next().unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        assert_eq!(window.matches(".set_focus()").count(), window.matches(guarded).count());
+    }
 
     #[test]
     fn nothing_saved_centers_on_preferred_monitor() {

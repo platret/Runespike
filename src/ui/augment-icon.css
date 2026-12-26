@@ -1,0 +1,22 @@
+.aug-icon {
+  --aug-frame: #9aa6b8;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border: 2px solid var(--aug-frame);
+  border-radius: var(--r-icon);
+  background: #12181c;
+  object-fit: cover;
+}
+.aug-icon-gold {
+  --aug-frame: #c99a3c;
+}
+.aug-icon-prismatic {
+  --aug-frame: #a987f0;
+}
+.rar-dot {
+  width: 30%;
+  aspect-ratio: 1;
+  background: var(--aug-frame, var(--faint));
+  transform: rotate(45deg);
+}

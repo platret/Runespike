@@ -4,6 +4,7 @@
 import { fetchJson } from "../bridge";
 import { CHAMPION_KB } from "../data/championKb";
 import type { Archetype, Champion, ChampionSpell, DamageType, Item, Rune, StaticData, SummonerSpell } from "./types";
+import { itemAliases, itemTraits } from "./itemTraits";
 import { norm } from "./text";
 import { abilityCost, abilityRange, cleanGameText, type DDSpellLike } from "./tooltipText";
 
@@ -33,7 +34,7 @@ interface DDChampion {
   name: string;
   tags: string[];
   info: { attack: number; defense: number; magic: number };
-  stats: { attackrange: number };
+  stats: { attackrange: number; hp?: number; hpperlevel?: number; armor?: number; armorperlevel?: number; spellblock?: number; spellblockperlevel?: number };
   image: { full: string };
 }
 
@@ -41,7 +42,7 @@ interface DDItem {
   name: string;
   description?: string;
   plaintext?: string;
-  gold: { total: number; purchasable: boolean };
+  gold: { total: number; base?: number; purchasable: boolean };
   tags?: string[];
   from?: string[];
   into?: string[];
@@ -52,6 +53,8 @@ interface DDItem {
   requiredChampion?: string;
   requiredAlly?: string;
   inStore?: boolean;
+  hideFromAll?: boolean;
+  specialRecipe?: number;
 }
 
 export function buildChampion(c: DDChampion, version: string): Champion {
@@ -67,6 +70,18 @@ export function buildChampion(c: DDChampion, version: string): Champion {
     ranged: kb?.r ?? c.stats.attackrange >= 325,
     traits: { heal: kb?.heal ?? 0, shield: kb?.shield ?? 0, cc: kb?.cc ?? 0, suppress: kb?.sup },
     icon: `${DD}/cdn/${version}/img/champion/${c.image.full}`,
+    ...(c.stats.hp === undefined
+      ? {}
+      : {
+          base: {
+            hp: c.stats.hp,
+            hpPerLevel: c.stats.hpperlevel ?? 0,
+            armor: c.stats.armor ?? 0,
+            armorPerLevel: c.stats.armorperlevel ?? 0,
+            mr: c.stats.spellblock ?? 0,
+            mrPerLevel: c.stats.spellblockperlevel ?? 0,
+          },
+        }),
   };
 }
 
@@ -81,6 +96,7 @@ const sameName = (a?: string, b?: string) => !!a && !!b && norm(a) === norm(b);
 
 export function buildItems(raw: Record<string, DDItem>, version: string): Map<number, Item> {
   const items = new Map<number, Item>();
+  const transformed = new Map(Object.values(raw).flatMap((it) => (it.specialRecipe ? [[it.specialRecipe, it] as const] : [])));
   for (const [id, it] of Object.entries(raw)) {
     const nId = Number(id);
     const onArena = it.maps?.[ARENA_MAP] === true;
@@ -93,7 +109,8 @@ export function buildItems(raw: Record<string, DDItem>, version: string): Map<nu
     const copy = raw[String(nId + ARENA_COPY_OFFSET)];
     const arena = onArena || (!!copy && copy.maps?.[ARENA_MAP] === true && sameName(copy.name, it.name));
     const into = (it.into ?? []).map(Number);
-    const tags = it.tags ?? [];
+    const traits = itemTraits(nId, raw, transformed.get(nId));
+    const tags = traits.bootsTier && !it.tags?.includes("Boots") ? [...(it.tags ?? []), "Boots"] : (it.tags ?? []);
     items.set(nId, {
       id: nId,
       name: it.name,
@@ -109,6 +126,7 @@ export function buildItems(raw: Record<string, DDItem>, version: string): Map<nu
       completed: prismatic || (it.gold.purchasable && (into.length === 0 || tags.includes("Boots")) && it.gold.total >= 900),
       plaintext: it.plaintext ?? "",
       ...parseItemDescription(it.description ?? ""),
+      traits,
     });
   }
   return items;
@@ -163,10 +181,18 @@ interface DDSummoner {
   summonerLevel?: number;
 }
 
+export const patchVersions = () => fetchJson<string[]>(`${DD}/api/versions.json`, "versions.json", 6);
+
 export async function loadStaticData(onProgress?: (msg: string) => void): Promise<StaticData> {
   onProgress?.("Checking latest patch…");
-  const versions = await fetchJson<string[]>(`${DD}/api/versions.json`, "versions.json", 6);
-  const version = versions[0];
+  const [latest, previous] = await patchVersions();
+  return loadPatch(latest!, onProgress).catch((e: unknown) => {
+    if (!previous) throw e;
+    return loadPatch(previous, onProgress);
+  });
+}
+
+async function loadPatch(version: string, onProgress?: (msg: string) => void): Promise<StaticData> {
   onProgress?.(`Loading patch ${version} data…`);
   const base = `${DD}/cdn/${version}/data/en_US`;
   const [champs, items, runes, spells] = await Promise.all([
@@ -236,6 +262,7 @@ export function assembleStaticData(
     championsByName,
     championsByKey: new Map(champions.map((c) => [c.key, c])),
     items: itemMap,
+    itemAliases: itemAliases(items),
     itemsByName: indexItemsByName(itemMap, "aram"),
     itemsByNameSr: indexItemsByName(itemMap, "sr"),
     itemsByNameArena: indexItemsByName(itemMap, "arena"),
@@ -324,9 +351,6 @@ export interface ChampionDetail {
   info: { attack?: number; defense?: number; magic?: number; difficulty?: number };
   resource?: string;
 }
-
-/** Splash art of a champion's default skin (not versioned in Data Dragon). */
-export const championSplash = (id: string) => `${DD}/cdn/img/champion/splash/${id}_0.jpg`;
 
 const detailCache = new Map<string, Promise<DDChampionDetail>>();
 /** The raw champion/<id>.json (cached per patch; a failed fetch is retried next time). */

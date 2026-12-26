@@ -1,260 +1,218 @@
-// "Team power" card on the Players tab: team item gold / levels / kills, Summoner's Rift lanes and
-// what each enemy is building toward. Scoreboard information only (see engine/power.ts).
-
-import { tf, t as tx } from "../i18n";
-import { memo, type ReactNode } from "react";
-import { CATEGORY_LABEL, LANE_LABEL, shortGold, signedGold, type EnemyBuild, type LaneMatchup, type PlayerPower, type TeamPower } from "../engine/power";
-import type { BuildCategory } from "../engine/power";
-import { Card } from "../ui/controls";
+import { memo, useMemo } from "react";
+import { useApp, type Derived } from "../app/store";
+import { powerSpikes } from "../engine/intel";
+import { CATEGORY_LABEL, LANE_LABEL, shortGold, signedGold, type BuildingToward, type EnemyBuild, type LaneMatchup, type PlayerPower, type TeamPower } from "../engine/power";
+import type { StaticData } from "../engine/types";
+import { t, tf } from "../i18n";
+import { te } from "../i18nText";
 import { gold } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
 import { ItemIcon } from "../ui/ItemIcon";
 import { Tip } from "../ui/Tip";
+import { Face } from "./liveParts";
 import "./power.css";
 
 const EVEN_GOLD = 300;
+const EVEN_CS = 10;
+const SLOTS = 6;
 
-function tone(diff: number, even: number): "good" | "bad" | "even" {
-  return Math.abs(diff) < even ? "even" : diff > 0 ? "good" : "bad";
-}
+const signed = (n: number) => (n === 0 ? "±0" : `${n > 0 ? "+" : "−"}${Math.abs(n)}`);
 
-/** engine/power teamDiffText() in the UI language. */
-function diffText(diff: number): string {
-  if (Math.abs(diff) < EVEN_GOLD) return tx("Even item gold");
+function verdict(diff: number): string {
+  if (Math.abs(diff) < EVEN_GOLD) return t("Even item gold");
   return tf(diff > 0 ? "Your team +{gold} item gold" : "Enemy team +{gold} item gold", { gold: shortGold(diff) });
 }
 
-/** A counter hint ("Consider Mortal Reminder or anti-heal") in the UI language; item names stay. */
 function hintText(hint: string): string {
   const m = /^Consider (.+)$/.exec(hint);
-  if (!m) return tx(hint);
-  return tf("Consider {what}", { what: m[1].split(" or ").map((s) => tx(s)).join(tx(" or ")) });
+  if (!m) return t(hint);
+  return tf("Consider {what}", { what: m[1].split(" or ").map(t).join(t(" or ")) });
 }
 
-function signed(n: number): string {
-  return n === 0 ? "±0" : `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
+function Diff({ value, even = 1, format = signed }: { value?: number; even?: number; format?: (n: number) => string }) {
+  if (value === undefined) return <span className="dim">–</span>;
+  if (Math.abs(value) < even) return <span className="dim">{t("Even")}</span>;
+  return <span className={value > 0 ? "ok" : "bad"}>{format(value)}</span>;
 }
 
-/** One "tug of war" row: your team left, enemy team right. */
-function Versus({ label, ally, enemy, fmt, diff, even, tip }: { label: string; ally: number; enemy: number; fmt: (n: number) => string; diff: string; even: number; tip: ReactNode }) {
-  const total = ally + enemy;
-  const pct = total ? (ally / total) * 100 : 50;
-  const t = tone(ally - enemy, even);
+function Total({ label, ally, enemy, format = String, even, sign, tip }: { label: string; ally: number; enemy: number; format?: (n: number) => string; even?: number; sign?: (n: number) => string; tip: string }) {
   return (
-    <div className="tp-vs">
-      <span className="tp-vs-val tp-ally tnum">{fmt(ally)}</span>
-      <div className="tp-vs-mid">
-        <div className="tp-vs-head">
-          <Tip content={<div className="tt">{typeof tip === "string" ? tx(tip) : tip}</div>}>
-            <span className="tp-vs-label">{tx(label)}</span>
-          </Tip>
-          <span className={`tp-diff tp-${t} tnum`}>{t === "even" ? tx("Even") : diff}</span>
-        </div>
-        <div className="tp-bar" role="img" aria-label={tf("{label}: your team {ally}, enemy team {enemy}", { label: tx(label), ally: fmt(ally), enemy: fmt(enemy) })}>
-          <span className="tp-bar-ally" style={{ width: `${pct}%` }} />
-          <span className="tp-bar-enemy" style={{ width: `${100 - pct}%` }} />
-          <i className="tp-bar-mid" />
-        </div>
-      </div>
-      <span className="tp-vs-val tp-enemy tnum">{fmt(enemy)}</span>
+    <div className="tp-total" role="group" aria-label={tf("{label}: your team {ally}, enemy team {enemy}", { label: t(label), ally: format(ally), enemy: format(enemy) })}>
+      <span title={t(tip)}>
+        {t(label)}
+      </span>
+      <span className="tp-value tnum">{format(ally)}</span>
+      <span className="tp-bar" aria-hidden="true">
+        <i style={{ flexGrow: ally || 1 }} />
+        <i style={{ flexGrow: enemy || 1 }} />
+      </span>
+      <span className="tp-value tp-value-enemy tnum">{format(enemy)}</span>
+      <span className="tp-diff tnum">
+        <Diff value={ally - enemy} even={even} format={sign} />
+      </span>
     </div>
   );
 }
 
-function Avatar({ p, size = 30 }: { p: PlayerPower; size?: number }) {
+function LaneSide({ p }: { p: PlayerPower }) {
   return (
-    <span className={`tp-avatar tp-${p.side}`}>
-      <GameIcon src={p.champion?.icon} name={p.championName} size={size} />
-      <span className="tp-lvl tnum">{p.level}</span>
+    <span className="tp-side">
+      <Face icon={p.champion?.icon} name={p.championName} level={p.level} size={32} />
+      <span className="tp-side-name">
+        {p.championName}
+        {p.isMe && <span className="badge">{t("You")}</span>}
+      </span>
     </span>
   );
 }
 
-function Stat({ label, v, even = 0, fmt = signed }: { label: string; v?: number; even?: number; fmt?: (n: number) => string }) {
-  if (v === undefined) return null;
+function Lanes({ lanes }: { lanes: LaneMatchup[] }) {
+  const creeps = lanes.some((l) => l.cs !== undefined);
   return (
-    <span className={`tp-stat tp-${tone(v, even || 1)}`}>
-      <small>{tx(label)}</small>
-      <b className="tnum">{Math.abs(v) < (even || 1) && even ? tx("Even") : fmt(v)}</b>
-    </span>
-  );
-}
-
-function LaneRow({ l, max }: { l: LaneMatchup; max: number }) {
-  const t = tone(l.itemGold, EVEN_GOLD);
-  const w = max ? Math.min(50, (Math.abs(l.itemGold) / max) * 50) : 0;
-  return (
-    <li className={`tp-lane ${l.mine ? "tp-mine" : ""}`}>
-      <span className="tp-lane-tag">{tx(LANE_LABEL[l.lane])}</span>
-      <span className="tp-lane-side">
-        <Avatar p={l.ally} size={28} />
-        <span className="tp-lane-name">{l.ally.isMe ? tx("You") : l.ally.championName}</span>
-      </span>
-      <span className="tp-lane-diff">
-        <span className="tp-dbar" aria-hidden="true">
-          <i className={`tp-dfill tp-${t}`} style={l.itemGold >= 0 ? { left: "50%", width: `${w}%` } : { right: "50%", width: `${w}%` }} />
-          <i className="tp-dbar-mid" />
-        </span>
-        <span className={`tp-lane-gold tp-${t} tnum`}>{t === "even" ? tx("Even") : signedGold(l.itemGold)}</span>
-      </span>
-      <span className="tp-lane-side tp-right">
-        <span className="tp-lane-name">{l.enemy.championName}</span>
-        <Avatar p={l.enemy} size={28} />
-      </span>
-      <span className="tp-lane-stats">
-        <Stat label="LVL" v={l.level} />
-        <Stat label="CS" v={l.cs} even={10} />
-      </span>
-    </li>
-  );
-}
-
-const CAT_TONE: Record<BuildCategory, string> = {
-  antiheal: "red",
-  lethality: "red",
-  armorpen: "orange",
-  magicpen: "purple",
-  mr: "blue",
-  armor: "gold",
-  healing: "green",
-  shield: "blue",
-  crit: "orange",
-  attackspeed: "orange",
-  health: "green",
-  support: "green",
-  ap: "purple",
-  ad: "orange",
-};
-
-function BuildRow({ b }: { b: EnemyBuild }) {
-  const t = b.toward;
-  const slots = 6;
-  return (
-    <li className="tp-build">
-      <span className="tp-avatar tp-enemy">
-        <GameIcon src={b.champion?.icon} name={b.championName} size={32} />
-        <span className="tp-lvl tnum">{b.level}</span>
-      </span>
-      <span className="tp-build-who">
-        <span className="tp-build-name">{b.championName}</span>
-        <span className="tp-build-gold tnum">{tf("{gold} in items", { gold: gold(b.itemGold) })}</span>
-      </span>
-      <span className="tp-build-items">
-        {b.completed.slice(0, slots).map((it, i) => (
-          <ItemIcon key={`${it.id}-${i}`} item={it} size={24} />
+    <table className="table tp-lanes">
+      <thead>
+        <tr>
+          <th scope="col">{t("Lane")}</th>
+          <th scope="col">{t("Your team")}</th>
+          <th scope="col">{t("Enemy team")}</th>
+          <th scope="col" className="num">
+            {t("Item gold")}
+          </th>
+          <th scope="col" className="num">
+            {t("Level")}
+          </th>
+          {creeps && (
+            <th scope="col" className="num">
+              {t("CS")}
+            </th>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {lanes.map((l) => (
+          <tr key={l.lane}>
+            <th scope="row">{t(LANE_LABEL[l.lane])}</th>
+            <td>
+              <LaneSide p={l.ally} />
+            </td>
+            <td>
+              <LaneSide p={l.enemy} />
+            </td>
+            <td className="num">
+              <Diff value={l.itemGold} even={EVEN_GOLD} format={signedGold} />
+            </td>
+            <td className="num">
+              <Diff value={l.level} />
+            </td>
+            {creeps && (
+              <td className="num">
+                <Diff value={l.cs} even={EVEN_CS} />
+              </td>
+            )}
+          </tr>
         ))}
-        {b.components.slice(0, Math.max(0, slots - b.completed.length)).map((it, i) => (
-          <ItemIcon key={`c-${it.id}-${i}`} item={it} size={24} className="tp-part" />
-        ))}
-        {Array.from({ length: Math.max(0, slots - b.completed.length - b.components.length) }, (_, i) => (
-          <span key={`e-${i}`} className="tp-slot" />
-        ))}
-      </span>
-      {t ? (
-        <Tip
-          content={
-            <div className="tt tp-tt">
-              <strong>
-                {tf(t.confidence === "likely" ? "Likely building {item}" : "Possibly building {item}", { item: t.item.name })}
-              </strong>
-              <div className="dim small">
-                {tf("Holds {parts} · {pct}% of the recipe, {gold} gold to go", { parts: t.parts.map((p) => p.name).join(" + "), pct: Math.round(t.progress * 100), gold: gold(t.missing) })}
-              </div>
-              <div className="tp-tt-hint">{hintText(t.hint)}</div>
-            </div>
-          }
-        >
-          <span className={`tp-toward tp-c-${CAT_TONE[t.category]}`} tabIndex={0}>
-            <span className="tp-toward-icon">
-              <GameIcon src={t.item.icon} name={t.item.name} size={22} />
-              <svg viewBox="0 0 24 24" className="tp-ring" aria-hidden="true">
-                <circle cx="12" cy="12" r="10.5" pathLength={100} strokeDasharray={`${Math.round(t.progress * 100)} 100`} />
-              </svg>
-            </span>
-            <span className="tp-toward-text">
-              <span className="tp-toward-cat">
-                {tx(CATEGORY_LABEL[t.category])}
-                <span className="tp-toward-item"> · {t.confidence === "likely" ? t.item.name : tf("maybe {item}", { item: t.item.name })}</span>
-              </span>
-              <span className="tp-toward-hint">{hintText(t.hint)}</span>
-            </span>
-          </span>
-        </Tip>
-      ) : (
-        <span className="tp-toward tp-none">{b.completed.length >= 5 ? tx("Full build") : tx("No components")}</span>
-      )}
-    </li>
+      </tbody>
+    </table>
   );
 }
 
 export const TeamPowerCard = memo(function TeamPowerCard({ power }: { power: TeamPower }) {
-  const { ally, enemy, diff } = power;
-  const t = tone(diff.itemGold, EVEN_GOLD);
-  const maxLane = Math.max(1000, ...power.lanes.map((l) => Math.abs(l.itemGold)));
+  const { ally, enemy } = power;
+  if (!power.teamsComparable && !power.lanes.length) return null;
   return (
-    <Card
-      title="Team power"
-      icon="power"
-      className="tp-card"
-      extra={
-        power.teamsComparable ? (
-          <span className={`tp-verdict tp-${t}`}>{diffText(diff.itemGold)}</span>
-        ) : (
-          <span className="dim small">{tx("Arena \u00b7 enemy duos aren't shown on the scoreboard")}</span>
-        )
-      }
-    >
-      {power.teamsComparable && (
-        <div className="tp-teams">
-          <div className="tp-legend">
-            <span className="tp-ally">{tx("Your team")}</span>
-            <span className="tp-enemy">{tx("Enemy team")}</span>
+    <section className="section tp-card" aria-labelledby="tp-title">
+      <header className="section-head">
+        <h2 className="section-title" id="tp-title">
+          {t("Team power")}
+        </h2>
+        {power.teamsComparable && <span className="dim tnum">{verdict(power.diff.itemGold)}</span>}
+      </header>
+      <div className="panel card-flush">
+        {power.teamsComparable && (
+          <div className="tp-totals">
+            <div className="tp-total tp-heads" aria-hidden="true">
+              <span className="tp-value">{t("Your team")}</span>
+              <span className="tp-value-enemy">{t("Enemy team")}</span>
+              <span className="tp-diff">{t("Difference")}</span>
+            </div>
+            <Total
+              label="Item gold"
+              ally={ally.itemGold}
+              enemy={enemy.itemGold}
+              format={shortGold}
+              even={EVEN_GOLD}
+              sign={signedGold}
+              tip="Value of the items each team holds (completed items and components), from the scoreboard. Unspent gold isn't visible."
+            />
+            <Total label="Levels" ally={ally.levels} enemy={enemy.levels} tip="Sum of champion levels on each team." />
+            <Total label="Kills" ally={ally.kills} enemy={enemy.kills} tip="Team kills from the scoreboard." />
           </div>
-          <Versus
-            label="Item gold"
-            ally={ally.itemGold}
-            enemy={enemy.itemGold}
-            fmt={shortGold}
-            diff={signedGold(diff.itemGold)}
-            even={EVEN_GOLD}
-            tip="Value of the items each team holds (completed items and components), from the scoreboard. Unspent gold isn't visible."
-          />
-          <Versus
-            label="Levels"
-            ally={ally.levels}
-            enemy={enemy.levels}
-            fmt={String}
-            diff={`${signed(diff.levels)} · ${tf("avg {a} vs {b}", { a: ally.avgLevel.toFixed(1), b: enemy.avgLevel.toFixed(1) })}`}
-            even={1}
-            tip="Sum of champion levels on each team."
-          />
-          <Versus label="Kills" ally={ally.kills} enemy={enemy.kills} fmt={String} diff={signed(diff.kills)} even={1} tip="Team kills from the scoreboard." />
-        </div>
-      )}
-      {power.lanes.length > 0 && (
-        <div className="tp-sec">
-          <div className="tp-sec-head">
-            <span>{tx("Lanes")}</span>
-            <span className="dim">{tx("Item gold \u00b7 level \u00b7 CS difference")}</span>
-          </div>
-          <ul className="tp-lanes">
-            {power.lanes.map((l) => (
-              <LaneRow key={l.lane} l={l} max={maxLane} />
-            ))}
-          </ul>
-        </div>
-      )}
-      <div className="tp-sec">
-        <div className="tp-sec-head">
-          <span>{tx("Enemy builds")}</span>
-          <span className="dim">{tx("Building toward \u2014 from components held")}</span>
-        </div>
-        <ul className="tp-builds">
-          {power.builds.map((b) => (
-            <BuildRow key={b.riotId} b={b} />
-          ))}
-        </ul>
+        )}
+        {power.lanes.length > 0 && <Lanes lanes={power.lanes} />}
       </div>
-    </Card>
+    </section>
   );
 });
+
+function Toward({ b, toward }: { b: EnemyBuild; toward?: BuildingToward }) {
+  if (!toward) return <span className="tp-toward dim">{b.completed.length < 5 && t("No components")}</span>;
+  const { item, confidence, parts, progress, missing, hint, category } = toward;
+  return (
+    <Tip
+      className="tp-toward"
+      content={
+        <div className="tt">
+          <strong>{item.name}</strong>
+          <span>{t(CATEGORY_LABEL[category])}</span>
+          <span className="dim">
+            {tf("Holds {parts} · {pct}% of the recipe, {gold} gold to go", { parts: parts.map((p) => p.name).join(" + "), pct: Math.round(progress * 100), gold: gold(missing) })}
+          </span>
+        </div>
+      }
+    >
+      <span className="tp-toward-in" tabIndex={0}>
+        <GameIcon src={item.icon} name="" size={28} />
+        <span className="tp-toward-text">
+          <span>{tf(confidence === "likely" ? "Likely {item}" : "Maybe {item}", { item: item.name })}</span>
+          <span className="row-note">{hintText(hint)}</span>
+        </span>
+      </span>
+    </Tip>
+  );
+}
+
+export function EnemyBuilds({ d, power, data }: { d: Derived; power: TeamPower; data: StaticData }) {
+  const intel = useApp((s) => s.intel);
+  const { enemies } = d.game!;
+  const spikes = useMemo(() => new Map(powerSpikes(enemies, data, intel ?? []).map((s) => [s.riotId || s.championName, s])), [enemies, data, intel]);
+  return (
+    <section className="section" aria-labelledby="tp-builds">
+      <header className="section-head">
+        <h2 className="section-title" id="tp-builds">
+          {t("Enemy builds")}
+        </h2>
+        {!power.teamsComparable && <span className="dim">{t("Arena \u00b7 enemy duos aren't shown on the scoreboard")}</span>}
+      </header>
+      <ul className="panel card-flush rows">
+        {power.builds.map((b, i) => {
+          const spike = spikes.get(b.riotId || b.championName);
+          return (
+            <li key={`${b.riotId}-${i}`} className="row tp-build">
+              <Face icon={b.champion?.icon} name={b.championName} level={b.level} />
+              <span className="tp-build-who">
+                <span className="row-name">{b.championName}</span>
+                <span className="row-note">{[spike && te(spike.label), tf("{gold} in items", { gold: shortGold(b.itemGold) })].filter(Boolean).join(" · ")}</span>
+              </span>
+              <span className="tp-build-items">
+                {[...b.completed, ...b.components].slice(0, SLOTS).map((it, j) => (
+                  <ItemIcon key={`${it.id}-${j}`} item={it} size={28} className={it.id === spike?.newest?.id ? "tp-newest" : ""} note={it.id === spike?.newest?.id ? t("Newest item") : undefined} />
+                ))}
+              </span>
+              <Toward b={b} toward={b.toward} />
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

@@ -330,10 +330,10 @@ const GOOD_REASON: Record<StatId, string> = {
   omnivamp: "Heals off all your damage",
   lifesteal: "Heals off every auto attack",
   ad: "Core damage stat for your kit",
-  ap: "Core damage stat – scales every ability",
-  as: "More autos per second – your main damage",
-  crit: "Crit carry – multiplies every auto",
-  hp: "Frontline health – survive the dive",
+  ap: "Core damage stat, scales every ability",
+  as: "More autos per second, your main damage",
+  crit: "Crit carry, multiplies every auto",
+  hp: "Frontline health, survive the dive",
   armor: "Durability for a frontliner",
   mr: "Durability for a frontliner",
   haste: "More spells cast per fight",
@@ -368,7 +368,7 @@ export function scoreStat(id: StatId, ctx: StatContext): StatScore {
   const drain = c.traits.heal >= 2 && c.archetype !== "enchanter";
   if (drain && id === "omnivamp") {
     s += c.traits.heal >= 3 ? 0.2 : 0.1;
-    reason = c.damage === "ap" ? "Drain mage – heals through fights" : "Drain bruiser – heals through fights";
+    reason = c.damage === "ap" ? "Drain mage, heals through fights" : "Drain bruiser, heals through fights";
   }
   if (drain && id === "hsp") {
     s = Math.max(s, 0.45);
@@ -409,7 +409,7 @@ export function scoreStatCard(card: StatCard, ctx: StatContext): StatCardScore {
   if (!parts.length) return { card, score: 0, grade: "D", reason: "" };
   const avg = parts.reduce((a, p) => a + p.score, 0) / parts.length;
   const score = Math.max(0, Math.min(1, parts.length > 1 ? avg * 1.15 : avg));
-  const reason = parts.length > 1 && parts.every((p) => p.score >= 0.6) && parts.every((p) => p.id === "armor" || p.id === "mr") ? "Both resists – tanky against any damage" : parts[0].reason;
+  const reason = parts.length > 1 && parts.every((p) => p.score >= 0.6) && parts.every((p) => p.id === "armor" || p.id === "mr") ? "Both resists, tanky against any damage" : parts[0].reason;
   return { card, score, grade: grade(score), reason };
 }
 

@@ -7,7 +7,7 @@
 
 import { LANGUAGES, type Lang } from "../i18n";
 import type { HudModel } from "./MiniHud";
-import { normalizeHud, type HudSettings } from "./hudSettings";
+import { SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings, type ScanRegion } from "./hudSettings";
 import type { LoadingPlayerTags } from "./loadingTagSpot";
 
 /** Main → HUD: the view changed (only the changed top-level keys, unless `full`). */
@@ -26,8 +26,12 @@ export interface LayerSettings {
   hotkeyToggle: string;
   hotkeyHud: string;
   hotkeyHudEdit: string;
+  hotkeyBuildPrev: string;
+  hotkeyBuildNext: string;
+  hotkeyBig: string;
   hudEnabled: boolean;
-  scanRegion: { x: number; y: number; w: number; h: number };
+  hudBig: boolean;
+  scanRegion: ScanRegion;
   badgePlacement: "above" | "below";
   hud: HudSettings;
 }
@@ -35,11 +39,15 @@ export interface LayerSettings {
 /** Defaults for the fields above (must match DEFAULT_SETTINGS in app/store.ts; a test checks). */
 export const LAYER_DEFAULTS: Omit<LayerSettings, "hud"> = {
   language: "en",
-  hotkeyToggle: "`",
-  hotkeyHud: "Ctrl+Shift+H",
-  hotkeyHudEdit: "Ctrl+Shift+L",
+  hotkeyToggle: "Ctrl+Alt+N",
+  hotkeyHud: "Alt+Shift+X",
+  hotkeyHudEdit: "Alt+Shift+M",
+  hotkeyBuildPrev: "Alt+Shift+Left",
+  hotkeyBuildNext: "Alt+Shift+Right",
+  hotkeyBig: "Tab",
   hudEnabled: true,
-  scanRegion: { x: 0.14, y: 0.16, w: 0.72, h: 0.46 },
+  hudBig: true,
+  scanRegion: SCAN_REGION,
   badgePlacement: "above",
 };
 
@@ -49,25 +57,22 @@ export const LAYER_DEFAULTS: Omit<LayerSettings, "hud"> = {
  */
 export function layerSettingsOf(raw: Record<string, unknown>): LayerSettings {
   const r = raw as Partial<LayerSettings>;
-  const region = r.scanRegion;
-  const okRegion = !!region && (["x", "y", "w", "h"] as const).every((k) => typeof region[k] === "number");
+  const str = (k: "hotkeyToggle" | "hotkeyHud" | "hotkeyHudEdit" | "hotkeyBuildPrev" | "hotkeyBuildNext" | "hotkeyBig") => (typeof r[k] === "string" ? r[k] : LAYER_DEFAULTS[k]);
+  const bool = (k: "hudEnabled" | "hudBig") => (typeof r[k] === "boolean" ? r[k] : LAYER_DEFAULTS[k]);
   return {
     language: LANGUAGES.some((l) => l.value === r.language) ? (r.language as Lang) : LAYER_DEFAULTS.language,
-    hotkeyToggle: typeof r.hotkeyToggle === "string" ? r.hotkeyToggle : LAYER_DEFAULTS.hotkeyToggle,
-    hotkeyHud: typeof r.hotkeyHud === "string" ? r.hotkeyHud : LAYER_DEFAULTS.hotkeyHud,
-    hotkeyHudEdit: typeof r.hotkeyHudEdit === "string" ? r.hotkeyHudEdit : LAYER_DEFAULTS.hotkeyHudEdit,
-    hudEnabled: typeof r.hudEnabled === "boolean" ? r.hudEnabled : LAYER_DEFAULTS.hudEnabled,
-    scanRegion: okRegion ? region! : LAYER_DEFAULTS.scanRegion,
+    hotkeyToggle: str("hotkeyToggle"),
+    hotkeyHud: str("hotkeyHud"),
+    hotkeyHudEdit: str("hotkeyHudEdit"),
+    hotkeyBuildPrev: str("hotkeyBuildPrev"),
+    hotkeyBuildNext: str("hotkeyBuildNext"),
+    hotkeyBig: str("hotkeyBig"),
+    hudEnabled: bool("hudEnabled"),
+    hudBig: bool("hudBig"),
+    scanRegion: normalizeRegion(r.scanRegion),
     badgePlacement: r.badgePlacement === "below" ? "below" : "above",
     hud: normalizeHud(r.hud),
   };
-}
-
-/** The theme's CSS variables, applied on the layer's root like the main window applies its own. */
-export interface LayerTheme {
-  vars: Record<string, string>;
-  preset: string;
-  density: string;
 }
 
 /** One line of a tier badge under an augment / stat card. */
@@ -94,12 +99,12 @@ export interface LayerBadge extends BadgeData {
 
 export interface LayerView {
   settings: LayerSettings;
-  theme: LayerTheme | null;
   /** A real game (Live Client API), not the demo. */
   live: { loading: boolean } | null;
   /** The game the HUD panel follows: the real one, else the demo's sample game. */
-  game: { dead: boolean; respawnIn?: number } | null;
+  game: { dead: boolean; respawnIn?: number; fresh?: boolean } | null;
   demo: boolean;
+  augments: boolean;
   /** The mini HUD's content, and sample content for the layout editor. */
   model: HudModel;
   sample: HudModel;

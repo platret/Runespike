@@ -1,8 +1,7 @@
-// Patch movers: a compact per-patch snapshot of each tier list (kept in the data dir as
-// tierHistory.json) and the champions whose tier / win rate moved since the previous patch.
+// A compact per-patch snapshot of each tier list, kept in the data dir as tierHistory.json.
 // Everything here is pure; persistence lives in src/app/tierHistory.ts.
 
-import { TIER_RANK, type ChampionTierRow, type Tier, type TierPosition } from "./sources/tierlists";
+import type { ChampionTierRow, Tier, TierPosition } from "./sources/tierlists";
 
 /** One champion (in one role on Summoner's Rift) in a snapshot. Short keys keep the file small. */
 export interface SnapshotRow {
@@ -30,9 +29,6 @@ export interface TierHistory {
 }
 
 export const MAX_PATCHES = 3;
-/** Minimum win-rate change (0..1) to count as a mover without a tier change. */
-export const MIN_WR_DELTA = 0.01;
-
 export const emptyHistory = (): TierHistory => ({ v: 1, modes: {} });
 
 /** "16.23.1" / "16.23" → [16, 23]; undefined when it isn't a patch. */
@@ -113,87 +109,3 @@ export function previousSnapshot(history: TierHistory | undefined, mode: string,
   return older.sort((a, b) => comparePatch(a.patch, b.patch))[older.length - 1];
 }
 
-export interface Mover {
-  id: string;
-  position?: TierPosition;
-  oldTier: Tier;
-  newTier: Tier;
-  /** Tiers gained (+) or lost (−): A → S = +1. */
-  tierDelta: number;
-  oldWr: number;
-  newWr: number;
-  /** newWr − oldWr (0..1 scale) */
-  wrDelta: number;
-  pickRate?: number;
-}
-
-export interface Movers {
-  risers: Mover[];
-  fallers: Mover[];
-}
-
-const key = (id: string, pos?: string) => `${id}|${pos ?? ""}`;
-
-/** Compare one snapshot row with the current one. */
-function diff(prev: SnapshotRow, cur: ChampionTierRow): Mover {
-  return {
-    id: cur.championKey,
-    ...(cur.position ? { position: cur.position } : {}),
-    oldTier: prev.tier,
-    newTier: cur.tier,
-    tierDelta: TIER_RANK[prev.tier] - TIER_RANK[cur.tier],
-    oldWr: prev.wr,
-    newWr: cur.winRate,
-    wrDelta: r4(cur.winRate - prev.wr),
-    ...(cur.pickRate !== undefined ? { pickRate: cur.pickRate } : {}),
-  };
-}
-
-/**
- * Risers / fallers between the previous patch's snapshot and the current rows. A champion moves
- * when its tier changed or its win rate moved by at least `minWrDelta` (1.0 pt). Direction
- * follows the tier first, then the win rate. Sorted by size of the move: tiers, then win rate.
- * `position` narrows Summoner's Rift to one role.
- */
-export function computeMovers(
-  prev: TierSnapshot | undefined,
-  rows: ChampionTierRow[] | undefined,
-  opts: { position?: string; limit?: number; minWrDelta?: number } = {},
-): Movers {
-  const out: Movers = { risers: [], fallers: [] };
-  if (!prev || !rows?.length) return out;
-  const min = opts.minWrDelta ?? MIN_WR_DELTA;
-  const hasPos = rows.some((r) => r.position);
-  const pos = hasPos ? opts.position : undefined;
-  const before = new Map(prev.rows.map((r) => [key(r.id, r.pos), r]));
-  const seen = new Set<string>();
-  for (const r of rows) {
-    if (pos && r.position !== pos) continue;
-    const k = key(r.championKey, r.position);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    const p = before.get(k);
-    if (!p) continue;
-    const m = diff(p, r);
-    // 1e-9: float noise on exactly 1.0 pt.
-    const wrMoved = Math.abs(m.wrDelta) + 1e-9 >= min;
-    if (m.tierDelta > 0 || (m.tierDelta === 0 && wrMoved && m.wrDelta > 0)) out.risers.push(m);
-    else if (m.tierDelta < 0 || (m.tierDelta === 0 && wrMoved && m.wrDelta < 0)) out.fallers.push(m);
-  }
-  out.risers.sort((a, b) => b.tierDelta - a.tierDelta || b.wrDelta - a.wrDelta || a.id.localeCompare(b.id));
-  out.fallers.sort((a, b) => a.tierDelta - b.tierDelta || a.wrDelta - b.wrDelta || a.id.localeCompare(b.id));
-  const n = opts.limit ?? 5;
-  return { risers: out.risers.slice(0, n), fallers: out.fallers.slice(0, n) };
-}
-
-/**
- * A champion's tier change since the previous patch (for a badge), for its current row (same
- * role on Summoner's Rift); undefined when its tier didn't change or it wasn't listed before.
- */
-export function tierChange(prev: TierSnapshot | undefined, row: ChampionTierRow | undefined): Mover | undefined {
-  if (!prev || !row) return undefined;
-  const p = prev.rows.find((r) => r.id === row.championKey && (r.pos ?? "") === (row.position ?? ""));
-  if (!p) return undefined;
-  const m = diff(p, row);
-  return m.tierDelta !== 0 ? m : undefined;
-}

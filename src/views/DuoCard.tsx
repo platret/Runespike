@@ -1,12 +1,12 @@
-// Duo partners (OP.GG synergies): Arena — your 2v2 partner; Summoner's Rift — your bot-lane partner
-// (ADC ↔ support). Shows your current partner's numbers when known, and the best partners.
 import { tf, t as tx } from "../i18n";
 import { useEffect, useState } from "react";
 import { useApp, type Derived } from "../app/store";
 import * as bridge from "../bridge";
 import { OPGG_SITE, opggPosition, opggSlug, parseOpggSynergies, type OpggSynergy } from "../engine/sources/opgg";
-import { Card } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
+import { gamesText } from "../ui/OptionRow";
+import { Section } from "../ui/controls";
+import { pct } from "../ui/format";
 
 type Load = OpggSynergy[] | "loading" | "error";
 
@@ -52,43 +52,32 @@ export function DuoCard({ d }: { d: Derived }) {
   const list = Array.isArray(rows) ? rows : [];
   const mine = partner ? list.find((r) => r.championKey === partner.id) : undefined;
   const minGames = arena ? 150 : 500;
-  const best = list.filter((r) => r.games >= minGames).sort((a, b) => b.winRate - a.winRate).slice(0, 5);
-  const metric = arena ? tx("win") : "WR";
-  const fmt = (r: OpggSynergy) =>
-    `${(r.winRate * 100).toFixed(1)}% ${metric}${r.avgPlace !== undefined ? ` · ${tf("avg place {n}", { n: r.avgPlace.toFixed(2) })}` : ""} · ${r.games.toLocaleString("en-US")} ${tx("games")}`;
+  const best = list.filter((r) => r.games >= minGames).sort((a, b) => b.winRate - a.winRate).slice(0, 6);
+  const fmt = (r: OpggSynergy) => `${pct(r.winRate, 1)} ${tx("win rate")}${r.avgPlace !== undefined ? ` · ${tf("avg place {n}", { n: r.avgPlace.toFixed(2) })}` : ""} · ${gamesText(r.games)} ${tx("games")}`;
+  const row = (key: string, icon: string | undefined, name: string, note: string) => (
+    <li key={key} className="row">
+      <GameIcon src={icon} name={name} size={32} round />
+      <span className="row-main">
+        <span className="row-name">{name}</span>
+        <span className="row-note">{note}</span>
+      </span>
+      {partner?.id === key && <span className="badge">{tx("Your partner")}</span>}
+    </li>
+  );
 
   return (
-    <Card collapseId="build.duo" title="Duo partners" icon="user" className="duo-card" extra={<span className="dim small">OP.GG {arena ? "Arena" : tx("bot lane")}</span>}>
+    <Section title="Duo partners" foldId="build.duo" className="sit" extra={<span className="bo-note">OP.GG {arena ? "Arena" : tx("bot lane")}</span>}>
       {rows === "loading" ? (
-        <span className="dim small">{tx("Loading partners\u2026")}</span>
+        <p className="panel dim no-margin">{tx("Loading partners…")}</p>
       ) : (
-        <>
-          {partner && (
-            <div className={`duo-now ${mine ? "" : "duo-none"}`}>
-              <GameIcon src={partner.icon} name={partner.name} size={30} round />
-              <span>
-                <strong>
-                  {champ.name} + {partner.name}
-                </strong>
-                <span className="dim small">{mine ? fmt(mine) : tx("Not enough games together for numbers")}</span>
-              </span>
-            </div>
-          )}
-          <ul className="duo-list">
-            {best.map((r) => {
-              const c = data?.championsById.get(r.championKey);
-              return (
-                <li key={r.championKey} className={partner?.id === r.championKey ? "duo-is-partner" : ""}>
-                  <GameIcon src={c?.icon} name={c?.name ?? r.championKey} size={24} round />
-                  <span className="duo-name">{c?.name ?? r.championKey}</span>
-                  <span className="duo-wr">{(r.winRate * 100).toFixed(1)}%</span>
-                  <span className="dim small">{r.games.toLocaleString("en-US")}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </>
+        <ul className="panel card-flush rows sit-list">
+          {partner && !best.some((r) => r.championKey === partner.id) && row(partner.id, partner.icon, partner.name, mine ? fmt(mine) : tx("Not enough games together for numbers"))}
+          {best.map((r) => {
+            const c = data?.championsById.get(r.championKey);
+            return row(r.championKey, c?.icon, c?.name ?? r.championKey, fmt(r));
+          })}
+        </ul>
       )}
-    </Card>
+    </Section>
   );
 }

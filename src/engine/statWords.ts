@@ -2,9 +2,9 @@
 // hover cards can colour each stat: Armor orange, Magic Resist blue, Ability Power purple, Attack
 // Damage red-orange, Health / healing green, Ability Haste light blue, Move Speed white…
 
-export type StatTone = "armor" | "mr" | "ap" | "ad" | "health" | "haste" | "ms" | "as" | "crit" | "shield" | "true" | "gold";
+type StatTone = "armor" | "mr" | "ap" | "ad" | "health" | "haste" | "ms" | "as" | "crit" | "shield" | "true" | "gold";
 
-export interface StatRun {
+interface StatRun {
   t: string;
   tone?: StatTone;
 }

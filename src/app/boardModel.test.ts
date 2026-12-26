@@ -1,0 +1,185 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { makeFixtureStaticData } from "../dev/fixture";
+import { teamPower } from "../engine/power";
+import { parseOpggMatchups } from "../engine/sources/opgg";
+import type { ChampionTierRow } from "../engine/sources/tierlists";
+import { findChampion } from "../engine/staticData";
+import type { GameSnapshot, PlayerState } from "../engine/types";
+import { buildBoard, matchChampions, type BoardInput } from "./boardModel";
+import { DEFAULT_SETTINGS, matchupKey, parseChampSelect, type ChampSelectRaw } from "./store";
+
+const data = makeFixtureStaticData();
+const key = (id: string) => findChampion(data, id)!.key;
+const row = (championKey: string, winRate: number, position: string, pickRate = 0.1) => ({ championKey, tier: "A", winRate, position, pickRate }) as unknown as ChampionTierRow;
+const rows = [row("Jinx", 0.51, "adc"), row("MissFortune", 0.52, "adc"), row("Ezreal", 0.49, "adc"), row("Lux", 0.5, "mid"), row("Garen", 0.5, "top"), row("Malphite", 0.5, "top")];
+const ally = (cellId: number, champion: string | null, assignedPosition: string, more = {}) => ({ cellId, championId: champion ? key(champion) : 0, assignedPosition, gameName: `P${cellId}`, tagLine: "EUW", nameVisibilityType: "VISIBLE", ...more });
+const raw = (patch: Partial<ChampSelectRaw> = {}): ChampSelectRaw => ({
+  localPlayerCellId: 1,
+  myTeam: [ally(0, "Garen", "top"), ally(1, null, "bottom", { championPickIntent: key("Jinx") })],
+  theirTeam: [
+    { cellId: 5, championId: key("Ezreal"), assignedPosition: "" },
+    { cellId: 6, championId: 0, assignedPosition: "" },
+    { cellId: 7, championId: key("Malphite"), assignedPosition: "" },
+  ],
+  ...patch,
+});
+const draft = (r: ChampSelectRaw, patch: Partial<BoardInput> = {}) =>
+  buildBoard({ data, settings: { ...DEFAULT_SETTINGS, favorites: ["Jinx"] }, mode: "sr", champSelect: parseChampSelect(r, data), game: null, profiles: {}, tierList: { status: "ok", rows }, matchups: {}, timeline: [], ...patch });
+
+describe("champ select session", () => {
+  it("reads their picks, both teams' bans and who has locked in", () => {
+    const cs = parseChampSelect(
+      raw({
+        bans: { myTeamBans: [key("Lux")], theirTeamBans: [] },
+        actions: [
+          [
+            { actorCellId: 0, championId: key("Lux"), completed: true, isAllyAction: true, type: "ban" },
+            { actorCellId: 5, championId: key("Ahri"), completed: true, isAllyAction: false, type: "ban" },
+          ],
+          [{ actorCellId: 0, championId: key("Garen"), completed: false, isAllyAction: true, type: "pick" }],
+        ],
+      }),
+      data,
+    )!;
+    expect(cs.foes?.map((f) => f.champion?.id)).toEqual(["Ezreal", undefined, "Malphite"]);
+    expect(cs.bans?.ally.map((c) => c.id)).toEqual(["Lux"]);
+    expect(cs.bans?.enemy.map((c) => c.id)).toEqual(["Ahri"]);
+    expect(cs.mates?.[0]).toMatchObject({ locked: false });
+  });
+
+  it("copes with sessions that list no enemies, bans or actions", () => {
+    const cs = parseChampSelect({ localPlayerCellId: 0, myTeam: [ally(0, "Garen", "")] }, data)!;
+    expect(cs).toMatchObject({ foes: [], bans: { ally: [], enemy: [] } });
+    expect(cs.mates?.[0]?.locked).toBe(true);
+  });
+});
+
+describe("match window in champ select", () => {
+  it("shows both teams by role, with their laner found from the picks", () => {
+    const { view, needs } = draft(raw());
+    expect(view).toMatchObject({ stage: "champselect", role: "adc", laner: { id: "Ezreal" } });
+    expect(view.allies.map((p) => [p.role, p.champion?.id, p.isMe, p.locked])).toEqual([
+      ["top", "Garen", false, true],
+      ["adc", "Jinx", true, false],
+    ]);
+    expect(view.enemies.map((p) => [p.role, p.champion?.id])).toEqual([
+      ["top", "Malphite"],
+      ["adc", "Ezreal"],
+      [undefined, undefined],
+    ]);
+    expect(needs).toEqual({ position: "adc", champions: ["Ezreal"] });
+  });
+
+  it("ranks your role's champions without the ones that are gone", () => {
+    const { view } = draft(raw({ bans: { myTeamBans: [key("MissFortune")], theirTeamBans: [] } }));
+    expect(view.picks).toMatchObject({ status: "ready", laneStatus: "loading" });
+    expect(view.picks.best.map((p) => [p.champion.id, p.favorite])).toEqual([["Jinx", true]]);
+  });
+
+  it("adds the lane numbers once they have loaded, for your pick as well", () => {
+    const table = { status: "ok" as const, at: 0, rows: parseOpggMatchups(readFileSync(new URL("../../e2e/fixtures/opgg-sr-caitlyn-counters.html", import.meta.url), "utf8")) };
+    const { view } = draft(raw({ myTeam: [ally(1, "Jinx", "bottom")] }), { matchups: { [matchupKey("Ezreal", "adc")]: table } });
+    expect(view.lane).toMatchObject({ me: { id: "Jinx" }, games: 6753 });
+    expect(view.lane?.winRate).toBeCloseTo(0.5247);
+    expect(view.picks.best.find((p) => p.champion.id === "Jinx")?.lane?.games).toBe(6753);
+  });
+
+  it("suggests bans for the champion you want while nobody is picked", () => {
+    const open = raw({ theirTeam: [] });
+    expect(draft(open).needs).toEqual({ position: "adc", champions: ["Jinx"] });
+    const { view } = draft(open, { matchups: { [matchupKey("Jinx", "adc")]: { status: "ok", at: 0, rows: [{ championKey: "Ezreal", winRate: 0.47, games: 4000 }] } } });
+    expect(view.banFor?.id).toBe("Jinx");
+    expect(view.banIdeas.map((b) => [b.champion.id, b.winRate])).toEqual([["Ezreal", 0.47]]);
+  });
+
+  it("never shows a player League hides", () => {
+    const { view } = draft(raw({ myTeam: [ally(0, "Garen", "top", { nameVisibilityType: "HIDDEN" }), ally(1, "Jinx", "bottom")] }), { profiles: { "P0#EUW": { ranks: [], topChampions: [], recent: [], level: 99 } as never } });
+    expect(view.allies[0]).toMatchObject({ profile: "none" });
+    expect(view.allies[0]).not.toHaveProperty("name");
+    expect(view.allies[1]).toMatchObject({ name: "P1" });
+  });
+
+  it("hides names in streamer mode and has no pick list outside the Rift", () => {
+    expect(draft(raw(), { settings: { ...DEFAULT_SETTINGS, streamerMode: true } }).view.allies.every((p) => !p.name)).toBe(true);
+    const aram = draft(raw({ theirTeam: [] }), { mode: "aram" });
+    expect(aram.view.picks.status).toBe("off");
+    expect(aram.needs).toBeUndefined();
+  });
+
+  it("tells how to counter their team, lane opponent first, with your own abilities", () => {
+    const theirTeam = [
+      { cellId: 5, championId: key("Malphite"), assignedPosition: "" },
+      { cellId: 6, championId: 0, assignedPosition: "" },
+      { cellId: 7, championId: key("Ezreal"), assignedPosition: "" },
+    ];
+    const { view } = draft(raw({ theirTeam }));
+    expect(view.counters.map((c) => [c.enemy.id, c.me?.id])).toEqual([
+      ["Ezreal", "Jinx"],
+      ["Malphite", "Jinx"],
+    ]);
+    expect(view.counters[1].dodge.find((d) => d.threat === "d")?.answer?.ability).toEqual({ key: "E" });
+    expect(draft(raw({ theirTeam: [] })).view.counters).toEqual([]);
+    const aram = draft(raw({ theirTeam }), { mode: "aram" });
+    expect(aram.view.laner).toBeUndefined();
+    expect(aram.view.counters.map((c) => c.enemy.id)).toEqual(["Malphite", "Ezreal"]);
+  });
+
+  it("says so when live stats are off or OP.GG fails", () => {
+    expect(draft(raw(), { settings: { ...DEFAULT_SETTINGS, webStats: false } }).view.picks.status).toBe("off");
+    expect(draft(raw(), { tierList: { status: "error" } }).view.picks.status).toBe("error");
+    expect(draft(raw(), { tierList: undefined }).view.picks.status).toBe("loading");
+  });
+});
+
+describe("match window in a game", () => {
+  const player = (id: string, team: "ORDER" | "CHAOS", position: string, more: Partial<PlayerState> = {}): PlayerState => ({ championName: id, champion: findChampion(data, id), riotId: `${id}#EUW`, team, position, level: 6, items: [], kills: 1, deaths: 2, assists: 3, creepScore: 60, isMe: false, ...more });
+  const game = (patch: Partial<GameSnapshot> = {}): GameSnapshot => ({ source: "live", gameMode: "CLASSIC", gameTime: 700, gold: 0, me: player("Jinx", "ORDER", "BOTTOM", { isMe: true, level: 8 }), allies: [player("Garen", "ORDER", "TOP")], enemies: [player("Ezreal", "CHAOS", "BOTTOM"), player("Malphite", "CHAOS", "TOP")], ...patch });
+  const profile = { level: 321, rank: { queue: "SOLORANKED", tier: "Gold", division: 2, lp: 40, wins: 60, losses: 40, winRate: 60 }, ranks: [], topChampions: [], recent: [] } as never;
+  const play = (snap: GameSnapshot, patch: Partial<BoardInput> = {}) =>
+    buildBoard({ data, settings: DEFAULT_SETTINGS, mode: "sr", champSelect: null, game: snap, power: teamPower(snap, data, { mode: "sr" }), profiles: { "Ezreal#EUW": profile, "Garen#EUW": "loading" }, tierList: { status: "ok", rows }, matchups: {}, timeline: [{ t: 600, teamItemGold: 1200, enemyItemGold: 1000 } as never], ...patch });
+
+  it("shows rank and level for everyone on the loading screen, without live numbers", () => {
+    const { view } = play(game({ loading: true }));
+    expect(view.stage).toBe("loading");
+    expect(view.enemies.find((p) => p.champion?.id === "Ezreal")?.profile).toMatchObject({ level: 321, tier: "Gold", winRate: 60 });
+    expect(view.allies[0]).toMatchObject({ role: "top", profile: "loading" });
+    expect(view.enemies.every((p) => !p.live)).toBe(true);
+    expect(view.objectives).toBeUndefined();
+  });
+
+  it("adds score, lanes, gold and objectives once it starts", () => {
+    const { view, needs } = play(game());
+    expect(view).toMatchObject({ stage: "game", gameTime: 700, laner: { id: "Ezreal" }, kills: { ally: 2, enemy: 2 } });
+    expect(view.allies.find((p) => p.isMe)?.live).toMatchObject({ level: 8, cs: 60, csPerMin: 5.1, killShare: 1, kills: 1 });
+    expect(view.lanes.map((l) => [l.role, l.level, l.mine])).toEqual([
+      ["top", 0, false],
+      ["adc", 2, true],
+    ]);
+    expect(view.goldHistory).toEqual([{ t: 600, diff: 1000 }]);
+    expect(view.objectives?.timers.length).toBeGreaterThan(0);
+    expect(view.picks.status).toBe("off");
+    expect(needs).toEqual({ position: "adc", champions: ["Ezreal"] });
+  });
+
+  it("shows ability names, icons and cooldowns once they have loaded", () => {
+    const spell = { key: "R" as const, name: "Unstoppable Force", icon: "malphite-r.png", description: "", cooldown: "130/105/80" };
+    const { view } = play(game({ loading: true }), { book: { Malphite: [spell] } });
+    expect(view.counters.map((c) => c.enemy.id)).toEqual(["Ezreal", "Malphite"]);
+    expect(view.counters[0].wait.ability).toEqual({ key: "E" });
+    expect(view.counters[1].wait.ability).toEqual({ key: "R", name: "Unstoppable Force", icon: "malphite-r.png", cooldown: "130–80" });
+  });
+
+  it("asks for the abilities of the enemies and your own champion", () => {
+    expect(matchChampions(null, game()).map((c) => c.id)).toEqual(["Jinx", "Ezreal", "Malphite"]);
+    expect(matchChampions(parseChampSelect(raw(), data), null).map((c) => c.id)).toEqual(["Jinx", "Ezreal", "Malphite"]);
+    expect(matchChampions(null, null)).toEqual([]);
+  });
+
+  it("is idle without champ select or a game", () => {
+    const { view, needs } = buildBoard({ data, settings: DEFAULT_SETTINGS, mode: "sr", champSelect: null, game: null, profiles: {}, matchups: {}, timeline: [], position: "adc" });
+    expect(view).toMatchObject({ stage: "idle", allies: [], enemies: [], counters: [] });
+    expect(view.role).toBeUndefined();
+    expect(needs).toBeUndefined();
+  });
+});

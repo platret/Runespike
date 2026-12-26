@@ -3,9 +3,9 @@ import { matchMode } from "./mode";
 import type { MatchRecord, StaticData } from "./types";
 
 const MODE_NAME: Record<string, string> = { mayhem: "ARAM: Mayhem", aram: "ARAM", sr: "Summoner's Rift", arena: "Arena" };
-export const EXPORT_HEADERS = ["Date", "Mode", "Champion", "Result", "Kills", "Deaths", "Assists", "KDA", "Minutes", "Items", "Augments", "Enemies"];
+const EXPORT_HEADERS = ["Date", "Mode", "Champion", "Result", "Kills", "Deaths", "Assists", "KDA", "Minutes", "Items", "Augments", "Enemies"];
 
-export function historyRows(history: MatchRecord[], data?: StaticData | null): string[][] {
+function historyRows(history: MatchRecord[], data?: StaticData | null): string[][] {
   const champ = (id: string) => data?.champions.find((c) => c.id === id)?.name ?? id;
   const item = (id: number) => data?.items.get(id)?.name ?? String(id);
   return [...history]

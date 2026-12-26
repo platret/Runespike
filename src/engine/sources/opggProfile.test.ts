@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { setLanguage } from "../../i18n";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { loadLanguage, setLanguage } from "../../i18n";
 import { te } from "../../i18nText";
 import {
   championExperience,
@@ -16,6 +16,11 @@ import {
   type PlayerProfile,
   type RecentGame,
 } from "./opggProfile";
+
+beforeAll(async () => {
+  await loadLanguage("es");
+  await loadLanguage("pt");
+});
 
 // SYNTHETIC fixture shaped like OP.GG's real `ai.json` (made-up player, made-up numbers).
 const NOW = Date.parse("2026-11-19T12:00:00+09:00");

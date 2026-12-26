@@ -1,232 +1,245 @@
 <div align="center">
 
-<img src="docs/brand/header.svg" alt="Nexis Overlay: a calm League of Legends companion" width="100%" />
+<br>
 
-<br />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+  <img src="docs/brand/logo-light.svg" alt="Runespike" width="520">
+</picture>
 
-<a href="https://github.com/exodux-dev/NexisOverlay/releases/latest"><img src="https://img.shields.io/github/v/release/exodux-dev/NexisOverlay?style=for-the-badge&label=Download&color=7c6cff&labelColor=1a1d2b" alt="Download the latest release" /></a>
-<a href="https://ko-fi.com/exoduxdev"><img src="https://img.shields.io/badge/Support-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white&labelColor=1a1d2b" alt="Support on Ko-fi" /></a>
+<br><br>
 
-![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-5eead4?style=flat-square&labelColor=1a1d2b)
-![Size](https://img.shields.io/badge/download-~2%20MB%20portable-a99bff?style=flat-square&labelColor=1a1d2b)
-![Tauri](https://img.shields.io/badge/built%20with-Tauri%202%20%2B%20React-24c8db?style=flat-square&labelColor=1a1d2b)
-![License](https://img.shields.io/badge/license-MIT-3fb950?style=flat-square&labelColor=1a1d2b)
-![Built with Claude](https://img.shields.io/badge/built%20with-Claude-d97757?style=flat-square&labelColor=1a1d2b)
+**Know what to buy next.**
 
-<br />
+A small, free overlay for League of Legends on Windows.<br>
+It reads the enemy team and shows your three best items, right next to the ones you own.
 
-<a href="docs/trailer/nexis-trailer.mp4"><img src="docs/trailer/nexis-trailer.avif" alt="Nexis Overlay trailer: the pick helper in champ select, the in-game HUD and augment grades in a real ARAM: Mayhem game, the live build and your post-game stats" width="100%" /></a>
+<br>
 
-<sub>▶ <a href="docs/trailer/nexis-trailer.mp4">Watch in full quality</a> (27 s, 1440p)</sub>
+[![Release](https://img.shields.io/github/v/release/platret/Runespike?style=flat-square&label=release&labelColor=0b1720&color=c9973f)](https://github.com/platret/Runespike/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/platret/Runespike/total?style=flat-square&labelColor=0b1720&color=0aa6a3)](https://github.com/platret/Runespike/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/platret/Runespike/build.yml?branch=main&style=flat-square&labelColor=0b1720)](https://github.com/platret/Runespike/actions/workflows/build.yml)
+[![License](https://img.shields.io/badge/license-MIT-c9973f?style=flat-square&labelColor=0b1720)](LICENSE)
+
+### [Download for Windows](https://github.com/platret/Runespike/releases/latest/download/Runespike.zip)
+
+[Features](#features) · [Get started](#get-started) · [Shortcuts](#shortcuts) · [How it decides](#how-it-decides) · [Privacy](#privacy) · [Build it](#build-it-yourself)
+
+<br>
+
+<img src="docs/screenshots/live.png" alt="A sample game: what to buy next on Vayne, and what the enemy team is doing" width="880">
 
 </div>
 
-<img src="docs/brand/divider.svg" width="100%" alt="" />
-
-## Why Nexis
-
-<img src="docs/brand/why.svg" alt="Why Nexis: a 2 MB portable download versus 100+ MB installers, 40-80 MB of memory versus 300-600 MB, no ads or tracking, your data stays in a local folder, and it's open source (MIT)." width="100%" />
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
-
-## Highlights
-
-<img src="docs/screenshots/live-game.png" alt="The Nexis Live game page: augments on offer, both teams and your build" width="100%" />
-
-<p align="center"><b>One page that follows your game</b><br /><sub>The Live game page opens by itself: augment offers graded for your champion, both teams and their damage split, then your build.</sub></p>
-
-<img src="docs/screenshots/ingame-augments.png" alt="Nexis grading the augment cards in ARAM: Mayhem" width="100%" />
-
-<p align="center"><b>Augment grades, right on the cards</b><br /><sub>A grade, win rate and pick rate over each card, the #1 pick marked and a reroll hint.</sub></p>
-
-<details>
-<summary><b>🖼️ See 9 more screenshots</b>&nbsp;&nbsp;<kbd>click to open</kbd></summary>
-
-<br />
-
-<p align="center"><img src="docs/screenshots/ingame-levelup.png" alt="The level-up ring on League's ability bar" width="70%" /><br /><b>Level-up arrow on League's ability bar</b><br /><sub>When you have a point, Nexis rings the ability to level next, right on League's own bar.</sub></p>
-
-<p align="center"><img src="docs/screenshots/augments-live.png" alt="Augments for your champion" width="100%" /><br /><b>Augments for your champion</b><br /><sub>The cards on offer, graded for your champion, with the best picks still to look for.</sub></p>
-
-<p align="center"><img src="docs/screenshots/build.png" alt="Your build" width="100%" /><br /><b>Your build</b><br /><sub>Build style, skill order, what to buy right now and your core build, from real match stats.</sub></p>
-
-<p align="center"><img src="docs/screenshots/pick-helper.png" alt="Champ select that helps" width="100%" /><br /><b>Champ select that helps</b><br /><sub>Your team's damage split, and the build of whatever you hover, the moment you hover it. Pick options compare the bench by win rate.</sub></p>
-
-<p align="center"><img src="docs/screenshots/guide-plan.png" alt="Champion guides" width="100%" /><br /><b>Champion guides</b><br /><sub>Abilities, skill order, combos, best augments and tips for every champion.</sub></p>
-
-<p align="center"><img src="docs/screenshots/tiers.png" alt="Tier lists" width="100%" /><br /><b>Tier lists</b><br /><sub>S–D tiers for every mode and role.</sub></p>
-
-<p align="center"><img src="docs/screenshots/home.png" alt="Home" width="100%" /><br /><b>Home</b><br /><sub>Your favorites, recent form, top picks and patch changes for you.</sub></p>
-
-<p align="center"><img src="docs/screenshots/hud-settings.png" alt="Make the HUD yours" width="100%" /><br /><b>Make the HUD yours</b><br /><sub>Pick what the HUD shows and how much it fades, with a live preview beside you as you scroll.</sub></p>
-
-<p align="center"><img src="docs/screenshots/settings.png" alt="Detection and layout settings" width="100%" /><br /><b>Calm settings</b><br /><sub>Search, short rows, and everything about reading your screen and positions in one place.</sub></p>
-
-</details>
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
+<br>
 
 ## Features
 
-**Builds that adapt**
-- The most played core build per champion, mode and role (as the stats sites list it), with u.gg-style options: rune pages, summoner spells, core builds (including the highest win-rate one), starting items and boots, each with win rate, pick rate and games.
-- **Pick the data source** per mode (HexMayhem, OP.GG, your own games, your Riot dataset or the baseline) and your **role** on the Rift.
-- **Share a build** with a short code a friend pastes into Nexis.
-- Situational counters for the enemy team: anti-heal against healers, penetration against tanks, MR or armor against the damage you face.
-- **Shop now:** what to buy with your current gold, what to save for and how far you are, plus tips for the game phase.
-- Build styles such as Full AP / Full AD Varus or Red / Blue Kayn.
-- Hover tooltips for every item, ability, rune, stat shard, summoner spell and augment.
-- ARAM: Mayhem runes from OP.GG's Mayhem rune pages (HexMayhem has none).
-- Optional **Import to League:** saves your chosen rune page and item set to the client (off by default; only ever replaces entries named *Nexis:*).
+<table>
+<tr>
+<td width="50%" valign="top">
 
-**Always-on mini HUD**
+**Your next three items**<br>
+Each with its price, how often it wins, and a short reason like "63% AP, Syndra is 7/1". The list changes as the enemy team changes.
 
-- **A tiny stats table** by default: your CS/min, gold/min, kill participation, KDA and level next to the game average (green ahead, red behind), plus your next buy and the skill to level. Prefer items? **Standard** is a slim item panel, **Full** shows every widget.
-- **Fades during play:** mostly see-through while you play, fully visible when you're dead, can afford your next item, have a skill point or augments are on screen (opacity is adjustable).
-- **Level-up arrow** on League's own ability bar over the ability to level next (lines up with League's standard HUD; fine-tune it in Settings).
-- **CS per minute** (optional), colored against a target for your role on Summoner's Rift.
-- Drag and resize it anywhere (Ctrl+Shift+L): the on-screen layout editor moves every overlay piece (HUD, augment badges, level-up arrow, notices) with snapping and guide lines; toggle, reorder or collapse each widget; fade or hide it when your mouse is over it.
-- **Shop view while dead:** opens up with the shop first and your respawn time.
-- **Augment badges** appear about half a second after the cards, above them; your pick is detected from the screen ("✓ Picked") and a short reminder covers the rest.
-- Optional power spike line: your next item spike and enemies close to finishing an item.
-- Minimal (stats) / Standard / Full looks and a separate layout per mode.
-- Never takes focus from the game, and clicks always pass through.
+</td>
+<td width="50%" valign="top">
 
-**Champ select & loading screen**
-- Teammate scouting (when the queue shows names), **your best picks** from your own games for this team, duo partners (Arena, Rift bot lane).
-- Loading-screen **game plan**: win condition, first power spike, the threat to respect.
-- Summoner's Rift **roles**: fix swapped lanes with two clicks; lanes, matchups and your build follow.
+**How to beat your lane**<br>
+What to dodge, which ability to wait for before you go in, and which of your own abilities helps.
 
-**After the game**
-- Post-game summary with your build vs the recommended one, how the game compared with your usual, and a Wrapped-style picture of your game to share.
-- Game timeline: item timings, an item-gold chart against both teams, CS/min and KDA trends.
-- Match history with win-rate trends, per-champion stats (win rate, KDA, CS/min, CS at 10), filters by mode, result and champion, past games imported from the League client, CSV / spreadsheet export and backup / import.
+</td>
+</tr>
+<tr>
+<td valign="top">
 
-**Polished app**
-- Home dashboard: favorites, recent form, top picks, **patch changes for you** and **grow your pool** suggestions.
-- Champion search that understands short names and typos (yas, tahm, mf, j4, yasou).
-- English, Español and Português; streamer mode; optional Discord status; update check with what's new.
-- Auto-detects ARAM: Mayhem, ARAM, Arena and Summoner's Rift from your queue (or pick one manually).
-- Themes (new graphite + violet default, Classic League look), accent color, UI scale, window size presets, Ctrl+K command palette, tray menu, start hidden, launch with Windows.
-- Settings → Diagnostics: live status of every component, an event log and a one-click report for bug reports.
+**A window for your second monitor**<br>
+Both teams with ranks, gold and form, plus dragon and Baron times. In champ select it suggests picks for your role.
 
-<img src="docs/brand/divider.svg" width="100%" alt="" />
+</td>
+<td valign="top">
 
-## Install
+**Hold Tab for everything**<br>
+The small panel grows into the full view: more reasons, more items and the whole enemy team.
 
-<img src="docs/brand/install.svg" alt="Install in 30 seconds: download the portable zip, unzip and run Nexis Overlay.exe, set League to Borderless." width="100%" />
+</td>
+</tr>
+<tr>
+<td valign="top">
 
-1. Download **NexisOverlay-portable.zip** from the [latest release](../../releases/latest) and unzip it anywhere.
-2. Run `Nexis Overlay.exe`. It lives in the system tray.
-   If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. Nexis isn't code-signed yet, so SmartScreen doesn't recognize it; the full source is right here.
-3. In League, set **Video → Window Mode → Borderless** (overlays can't draw over exclusive fullscreen).
+**Runes and items set for you**<br>
+Lock in a champion and the build goes straight into your League client. Off until you turn it on.
 
-Nexis is fully portable: settings, history and caches stay in a `data` folder next to the exe. To move it, move the folder; to remove it, quit from the tray and delete the folder.
+</td>
+<td valign="top">
 
-| Hotkey | Action |
+**Your games in one place**<br>
+Rank, match history, and what stands out in how you play. Any champion with its build, counters and a guide.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Every mode**<br>
+Summoner's Rift, ARAM, ARAM: Mayhem and Arena, with augment ratings. Bot lane gets the most care.
+
+</td>
+<td valign="top">
+
+**Updates itself**<br>
+New versions install when you start the app. Your settings, layout and history stay as they are.
+
+</td>
+</tr>
+</table>
+
+No account, no ads, no telemetry. English, Spanish and Portuguese.
+
+<br>
+
+<div align="center">
+<img src="docs/screenshots/overlay.png" alt="The overlay page: the item panel in a sample lane, with its size, corner and background settings" width="880">
+<br><sub>The overlay sits next to your items. Move it, resize it or fade it.</sub>
+<br><br>
+<img src="docs/screenshots/match.png" alt="The match window: what to buy, how to counter Jinx, and both teams" width="880">
+<br><sub>The match window, made for a second monitor. The players are made up.</sub>
+</div>
+
+<br>
+
+## Get started
+
+1. **Download** [Runespike.zip](https://github.com/platret/Runespike/releases/latest/download/Runespike.zip) and unpack the folder somewhere you can keep it, such as `Documents`.
+2. **Start** `Runespike.exe`. A short introduction helps you set it up.
+3. **Set League to Borderless** in *Settings > Video > Window Mode*. Overlays can't draw over fullscreen.
+4. **Play.** The panel shows up when the game starts.
+
+> [!NOTE]
+> Windows may say it "protected your PC", because the app isn't code-signed. Choose **More info**, then **Run anyway**. Every release is built from this source by [GitHub Actions](https://github.com/platret/Runespike/actions/workflows/build.yml), and you can also [build it yourself](#build-it-yourself).
+
+There is nothing to install. Everything Runespike saves is in the `data` folder next to the app, so to remove it, delete the folder. If you turned on "Launch with Windows", turn that off first.
+
+## Shortcuts
+
+| Keys | What it does |
 | --- | --- |
-| **`** (the key under Esc) | Open / close the overlay (works while League or Nexis is in front, so typing ` in other apps is untouched) |
-| **Ctrl+Shift+H** | Show / hide the in-game mini HUD |
-| **Ctrl+Shift+L** | Edit the overlay layout on screen (drag every piece; Esc or Done saves) |
-| **Ctrl+Shift+X** | Scan the screen for augments now |
-| **Ctrl+K** | Command palette |
+| Hold <kbd>Tab</kbd> | Show the full view |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>X</kbd> | Close or open the overlay |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>M</kbd> | Move, resize or fade the overlay |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> | Previous or next build |
+| <kbd>Alt</kbd> <kbd>X</kbd> | Show or hide the match window |
+| <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> | Show or hide the app |
+| <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> | Read the augment cards on screen |
 
-Every hotkey can be rebound in **Settings → Hotkeys**; the recorder warns about clashes with NVIDIA, Xbox Game Bar, Steam, Discord and League's own binds.
+You can change all of them in **Settings > Shortcuts**.
 
-<img src="docs/brand/divider.svg" width="100%" alt="" />
+## How it decides
 
-## Fair play
+The same game always gives the same answer. Nothing is random, and nothing is sent to an AI.
 
-<img src="docs/brand/fairplay.svg" alt="Fair play: official read-only game data, a normal screenshot only for augment cards, no memory reading, injection or input automation, no hidden information or timers, nothing written to League unless you turn on Import to League." width="100%" />
-
-See [SECURITY.md](SECURITY.md) for exactly what Nexis accesses. Nexis isn't endorsed by Riot Games; as with any third-party tool, use it at your own discretion.
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
-
-## Data sources
-
-| Mode | Source |
-| --- | --- |
-| ARAM: Mayhem | [HexMayhem](https://hexmayhem.com): per-champion augments, builds, skill orders |
-| ARAM, Summoner's Rift | [OP.GG](https://op.gg): builds, items, runes, spells, counters (per role on the Rift) |
-| Arena | [OP.GG](https://op.gg) Arena stats + [CommunityDragon](https://communitydragon.org) augment catalogue |
-| Duo partners | [OP.GG](https://op.gg) synergies (Arena, Summoner's Rift) |
-| Static data | Riot [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) (updates automatically each patch) |
-
-Pages are cached and refreshed every few hours; old cache files are cleaned up automatically. You can also point Nexis at your own dataset built from the Riot API ([docs/STATS.md](docs/STATS.md)). None of these sites are affiliated with Nexis; credit for the data goes to them.
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
-
-## Development
+1. **Your build.** The one you picked, or the most played one for your champion and role on OP.GG. Offline, it uses the builds that ship with the app.
+2. **The enemies.** Kills, deaths, assists and levels show who is dangerous, and how much of their damage is physical or magic.
+3. **What you need.** Armor, magic resist, anti-heal, penetration, burst protection or a way out of crowd control.
+4. **The score.** How well an item fits your build, plus how well it answers their team. The more items you finish, the more their team counts.
 
 <details>
-<summary><b>Build from source</b></summary>
+<summary><b>The exact rules</b></summary>
 
-Requirements: Node 22+, Rust (stable) and the WebView2 runtime (preinstalled on Windows 10/11).
+<br>
+
+| Finished items | How much the enemy team counts |
+| --- | --- |
+| 0 | 15% |
+| 1 | 30% |
+| 2 | 45% |
+| 3 | 55% |
+| 4 or more | 60% |
+
+Tanks and bruisers add 15 points, up to 70%.
+
+- With OP.GG data, only items people really build on your champion can be suggested.
+- A build against your lane opponent needs at least 30 games. Its runes, boots and starting items need 100.
+- Items you own, and items that can't be combined with yours, are never suggested.
+- Resist items lose value when the enemy barely deals that kind of damage.
+- A second anti-heal item gets no credit, because the effect doesn't stack.
+- Another item must lead by 3 points before the order changes, so the list doesn't flicker.
+
+**What is estimated.** The game doesn't share enemy armor, magic resist, health or gold. Runespike works out the first three from champion, level and items, and marks them "est.". Enemy items are the ones the game reports.
+
+**Champ select picks** use each champion's win rate in your role, then the win rate against your lane opponent (up to 70% of the score), then a few fixed rules for the rest of their team, for bot lane champions only.
+
+The weights are at the top of [`src/engine/picks.ts`](src/engine/picks.ts), and the shipped builds in [`src/data/riftBuilds.ts`](src/data/riftBuilds.ts).
+
+</details>
+
+## Privacy
+
+Runespike has no server. It never reads game memory, never injects anything, never clicks or presses keys in the game, and never tracks enemy cooldowns.
+
+| Feature | What happens | Turn it off |
+| --- | --- | --- |
+| Item advice | Reads Riot's own game data on your PC (`127.0.0.1:2999`) | Close the app |
+| Builds, tier lists, matchups | Downloads public pages from OP.GG and HexMayhem, and a statistics file from GitHub | Settings > Data. The file has its own address there, which you can clear |
+| Player lookup | Sends the Riot IDs and region of the players in your game to op.gg | Settings > Data |
+| Champion and item data | Downloads data and pictures from Riot's Data Dragon and CommunityDragon | Needed |
+| Updates | Asks GitHub for the newest release when the app starts | Settings > General |
+| Shop and augment detection | Reads part of the screen on your PC. The picture is never saved or sent | Settings > Screen reading |
+| League client | Reads your profile, champ select and match history. They stay on your PC, except for the player lookup | Close the app |
+| Set runes and items | Writes rune pages and item sets to your client. Off by default | Settings > League client |
+| Discord status | Tells Discord on your PC what you play. Off by default | Overlay page |
+
+Updates are checked against the SHA-256 checksum GitHub lists for the release. [SECURITY.md](SECURITY.md) has the full list of what the app touches.
+
+> [!IMPORTANT]
+> Riot hasn't reviewed this app, and it can change its rules for overlays at any time. OP.GG's terms don't allow automated downloads of its pages; Runespike also works with live stats turned off. Use it at your own risk.
+
+## Build it yourself
+
+You need [Node](https://nodejs.org) 22 or newer, [Rust](https://rustup.rs) 1.90 or newer with the Microsoft C++ build tools, and Windows 10 or 11.
 
 ```bash
+git clone --depth 1 https://github.com/platret/Runespike.git
+cd Runespike
 npm install
+npm run app:build
 ```
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | UI only, in the browser, with hot reload |
-| `npm run app:dev` | Full desktop app |
-| `npm run mock:game -- --end-after 90` | Fake League game for testing |
-| `npm test` | Unit tests (engine + stats aggregator) |
-| `npm run e2e` | End-to-end smoke tests (Playwright, offline fixtures) |
-| `npm run app:build` | Portable release build |
-
-CI builds the portable app and runs type-checks, unit tests and end-to-end tests on every push.
-
-</details>
+The app is then `src-tauri/target/release/Runespike.exe`.
 
 <details>
-<summary><b>Architecture</b></summary>
+<summary><b>Try it without League, and find your way around</b></summary>
 
+<br>
+
+This starts a fake game with real item data. Stop it before you play, because it uses the same port as League.
+
+```bash
+npm run mock:game -- --list
+npm run mock:game -- --scenario full-ap
 ```
-src-tauri/src/      Rust backend (read-only towards the game)
-  live.rs           Live Client Data API + League client polling
-  lcu.rs            League client lockfile / champ-select session
-  league_import.rs  opt-in rune page + item set import
-  lcu_scout.rs      players' recent games from the client's match history (scouting)
-  capture.rs        augment-region screenshot + Windows OCR
-  hud.rs, window.rs overlay windows, click-through HUD, placement
-  store.rs          portable storage, caching, backups
-src/engine/         recommendation engine (pure TypeScript, unit-tested)
-src/data/           champion, item, guide and stack-goal knowledge
-src/app/store.ts    app state + backend wiring
-src/views, src/ui   React UI
-e2e/                Playwright smoke tests
-scripts/            Riot API stats aggregator, mock game server
-```
+
+`npm test` runs the unit tests and `npm run e2e` runs the app in a browser.
+
+| Part | Where |
+| --- | --- |
+| Item advice | `src/engine/picks.ts`, `enemyRead.ts`, `riftBaseline.ts`, `itemTraits.ts` |
+| How to counter | `src/data/counterKb.ts`, `src/engine/counterplay.ts`, `src/ui/CounterCard.tsx` |
+| Reading the game | `src-tauri/src/live.rs`, `src/engine/live.ts` |
+| Overlay | `src/views/PicksPanel.tsx`, `Layer.tsx`, `src-tauri/src/hud.rs` |
+| Updates | `src-tauri/src/updater.rs` |
+| Test games | `src/dev/scenarios.ts` |
 
 </details>
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
-
-## Contributing
-
-Issues and pull requests are welcome. Good first areas: champion traits (`src/data/championKb.ts`), item knowledge (`src/data/itemKb.ts`), guides (`src/data/coachKb.ts`) and augment tags (`src/engine/augments.ts`).
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
 
 ## Credits
 
-- Built with [Claude](https://claude.ai) by Anthropic, as an AI pair programmer.
-- Stats from [HexMayhem](https://hexmayhem.com) and [OP.GG](https://op.gg); game data from Riot Data Dragon and [CommunityDragon](https://communitydragon.org).
-- Inspired by u.gg, Blitz, Porofessor and Mobalytics.
+Runespike is based on [NexisOverlay](https://github.com/exodux-dev/NexisOverlay) by the Nexis Overlay contributors. Both are under the [MIT license](LICENSE).
 
-<img src="docs/brand/divider.svg" width="100%" alt="" />
+Statistics come from [OP.GG](https://op.gg) and [HexMayhem](https://hexmayhem.com). Game data comes from Riot's Data Dragon and [CommunityDragon](https://communitydragon.org). The typeface is [Cinzel](https://github.com/NDISCOVER/Cinzel), under the [SIL Open Font License](src/assets/fonts/OFL-Cinzel.txt).
 
-## Support
+<br>
 
-<a href="https://ko-fi.com/exoduxdev"><img src="docs/brand/kofi.svg" alt="Support Nexis on Ko-fi" width="100%" /></a>
-
-Nexis is free and always will be. Supporting the project helps with development: new features, updates every patch and quick fixes when the stats sites change. If Nexis helped you win a few games, a coffee on [Ko-fi](https://ko-fi.com/exoduxdev) means a lot. Thank you! 💜
-
-<img src="docs/brand/divider.svg" width="100%" alt="" />
-
-## License
-
-[MIT](LICENSE). League of Legends and all related assets are trademarks of Riot Games, Inc. Nexis Overlay is not endorsed by or affiliated with Riot Games.
+<div align="center">
+<sub>Runespike isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</sub>
+</div>

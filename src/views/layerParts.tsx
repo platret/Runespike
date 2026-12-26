@@ -4,7 +4,7 @@
 
 import { t } from "../i18n";
 import { te } from "../i18nText";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { AugmentScore } from "../engine/augments";
 import type { HudLayout } from "./hudSettings";
 import type { BadgeData } from "./layerView";
@@ -106,12 +106,7 @@ export function Badge({
   return (
     <div className="nl-badge-pos" style={style}>
       <div className={`nl-badge nl-g-${grade.toLowerCase()} ${best ? "nl-best" : ""}`}>
-        {best && (
-          <div className="nl-ribbon">
-            <Crown />
-            #1 PICK
-          </div>
-        )}
+        {best && <div className="nl-ribbon">{t("Best pick")}</div>}
         <div className="nl-grade">{grade}</div>
         <div className="nl-body">
           <div className="nl-name">{name}</div>
@@ -123,6 +118,31 @@ export function Badge({
   );
 }
 
+export function initialsOf(name: string): string {
+  return (
+    name
+      .split(/[\s'-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "?"
+  );
+}
+
+export function Icon({ src, name, className = "" }: { src: string; name: string; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!src || failed === src) return <div className={`nl-icon nl-icon-fallback ${className}`}>{initialsOf(name)}</div>;
+  return <img className={`nl-icon ${className}`} src={src} alt="" decoding="sync" draggable={false} onError={() => setFailed(src)} />;
+}
+
+export function CheckIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
 export function RerollIcon() {
   return (
     <svg className="nl-reroll-ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
@@ -130,14 +150,6 @@ export function RerollIcon() {
       <path d="M4 3v5h5" />
       <path d="M4 13a8 8 0 0 0 14.6 4.5L20 16" />
       <path d="M20 21v-5h-5" />
-    </svg>
-  );
-}
-
-function Crown() {
-  return (
-    <svg className="nl-crown" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M3 8l4.5 4L12 5l4.5 7L21 8l-1.8 10H4.8L3 8z" fill="currentColor" />
     </svg>
   );
 }

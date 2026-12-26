@@ -13,13 +13,15 @@ import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
 import { statName } from "../engine/statPicks";
 import { hudWakeReason } from "../views/hudLogic";
 import { useHudModel, sampleHudModel } from "../views/hudModel";
-import { hudOf } from "../views/hudSettings";
+import type { HudModel } from "../views/MiniHud";
+import { hudOf, type HudSettings } from "../views/hudSettings";
 import { augmentBadge } from "../views/layerParts";
 import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerView } from "../views/layerView";
-import { themeVars, useApp, useDerived, type Settings } from "./store";
+import { useApp, useDerived, type Settings } from "./store";
 
 /** Gold for a purchase worth looking at the HUD for (wakes a faded HUD). */
 const MEANINGFUL_BUY = 800;
+const KEYS_SHOWN_S = 90;
 const NO_TAGS: LayerView["loadingTags"] = [];
 
 /**
@@ -37,6 +39,17 @@ function useMainShown(): boolean {
     return () => document.removeEventListener("visibilitychange", on);
   }, []);
   return shown;
+}
+
+export function shownModel(m: HudModel, hud: HudSettings): HudModel {
+  return {
+    ...m,
+    ...(m.picks && hud.slim ? { gold: undefined } : {}),
+    ...(m.picks?.top.length ? { shop: undefined, next: undefined } : {}),
+    ...(hud.showPower ? {} : { power: undefined }),
+    ...(hud.showFarm ? {} : { farm: undefined }),
+    ...(hud.showStats ? {} : { stats: [], statsVs: undefined }),
+  };
 }
 
 /** The layer's view of the current state (the same rules the layer used to apply itself). */
@@ -58,14 +71,15 @@ export function useLayerView(): LayerView {
   // The layout editor's sample follows the stats box options (only the rows switched on).
   const bench = useMemo(() => hudOf(settings).bench, [settings]);
   const benchKey = JSON.stringify(bench);
-  const sample = useMemo(() => sampleHudModel(data, bench), [data, benchKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { cardsRanked, statOfferRanked } = derived;
+  const { cardsRanked, statOfferRanked, gameMode } = derived;
+  const augments = gameMode === "mayhem" || gameMode === "arena";
+  const sample = useMemo(() => {
+    const m = sampleHudModel(data, bench);
+    return gameMode === "sr" ? m : { ...m, picks: undefined };
+  }, [data, benchKey, gameMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const layerSettings = useMemo(() => layerSettingsFrom(settings), [settings]);
-  const theme = useMemo(
-    () => ({ vars: themeVars(settings.theme, settings.opacity), preset: settings.theme.preset, density: settings.theme.density }),
-    [settings.theme, settings.opacity],
-  );
+  const shown = useMemo(() => shownModel(model, layerSettings.hud), [model, layerSettings]);
 
   // Badges under the augment cards on screen, the best one marked when two or more are rated.
   const augmentBadges = useMemo((): LayerBadge[] => {
@@ -90,14 +104,15 @@ export function useLayerView(): LayerView {
   }, [cards, cardsRanked]);
 
   // The demo's sample game counts as the game here (e.g. its Dead / shopping stage).
-  const game = live ?? (demo ? derived.game : null);
+  const current = live ?? (demo ? derived.game : null);
+  const game = current && !current.loading && !current.ended ? current : null;
   const dead = !!game?.me.dead;
   const cardsUp = cards.length > 0 || statCards.length > 0;
   const wake = !!hudWakeReason({
     dead,
     augmentCards: cardsUp,
     // Your next core item, or any real purchase (800 g+) the shop suggests — not a lone component.
-    canBuy: !!model.next?.affordable || !!model.shop?.buyNow.some((b) => b.affordable && b.cost >= MEANINGFUL_BUY),
+    canBuy: model.picks ? !!model.picks.top[0]?.affordable : !!model.next?.affordable || !!model.shop?.buyNow.some((b) => b.affordable && b.cost >= MEANINGFUL_BUY),
     gameTime: game ? game.gameTime : 0,
   });
 
@@ -111,11 +126,11 @@ export function useLayerView(): LayerView {
 
   return {
     settings: layerSettings,
-    theme,
-    live: live ? { loading: !!live.loading } : null,
-    game: game ? { dead, ...(game.respawnIn ? { respawnIn: game.respawnIn } : {}) } : null,
+    live: live && !live.ended ? { loading: !!live.loading } : null,
+    game: game ? { dead, ...(game.gameTime < KEYS_SHOWN_S ? { fresh: true } : {}), ...(game.respawnIn && !model.picks ? { respawnIn: game.respawnIn } : {}) } : null,
     demo,
-    model,
+    augments,
+    model: shown,
     sample,
     wake,
     shopOpen,
@@ -130,7 +145,7 @@ export function useLayerView(): LayerView {
 }
 
 function layerSettingsFrom(s: Settings): LayerView["settings"] {
-  return { language: s.language, hotkeyToggle: s.hotkeyToggle, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit, hudEnabled: s.hudEnabled, scanRegion: s.scanRegion, badgePlacement: s.badgePlacement, hud: hudOf(s) };
+  return { language: s.language, hotkeyToggle: s.hotkeyToggle, hotkeyHud: s.hotkeyHud, hotkeyHudEdit: s.hotkeyHudEdit, hotkeyBuildPrev: s.hotkeyBuildPrev, hotkeyBuildNext: s.hotkeyBuildNext, hotkeyBig: s.hotkeyBig, hudEnabled: s.hudEnabled, hudBig: s.hudBig, scanRegion: s.scanRegion, badgePlacement: s.badgePlacement, hud: hudOf(s) };
 }
 
 // ------------------------------------------------------------------ sending
@@ -178,6 +193,7 @@ export function HudFeed() {
     return () => {
       alive = false;
       off?.();
+      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS });
     };
   }, []);
   useEffect(() => {

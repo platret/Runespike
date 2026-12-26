@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { setLanguage } from "../i18n";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadLanguage, setLanguage } from "../i18n";
 import { TRAY_ITEMS, trayLabels } from "./tray";
+
+beforeAll(async () => {
+  await loadLanguage("es");
+  await loadLanguage("pt");
+});
 
 describe("tray menu labels", () => {
   it("match the backend's menu (same ids, same English text)", () => {

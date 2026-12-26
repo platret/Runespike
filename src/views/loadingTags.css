@@ -1,4 +1,3 @@
-/* Loading screen scouting tags (LoadingTags.tsx), drawn by the HUD layer. */
 .nl-loading-tags {
   position: fixed;
   inset: 0;
@@ -9,47 +8,44 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.3em;
+  gap: 0 0.9em;
+  width: max-content;
+  height: 1.45em;
+  overflow: hidden;
+  padding: 0 0.7em;
+  border-radius: 3px;
+  background: rgba(var(--nl-plate), 0.94);
   transform: translateX(-50%);
-  animation: nl-lt-in 0.35s ease-out both;
 }
-/* Bottom row: `top` is where the tags end (they sit on top of the cards). */
 .nl-lt-bottom {
   transform: translate(-50%, -100%);
-  flex-wrap: wrap-reverse;
 }
 .nl-lt-tag {
-  --tg: #9aa4b2;
+  --tg: #a7b3b8;
   display: inline-flex;
   align-items: center;
+  gap: 0.45em;
   height: 1.45em;
-  padding: 0 0.55em;
-  border-radius: 0.4em;
-  font-family: var(--nx-sans, system-ui, sans-serif);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--tg) 70%, #fff);
-  /* Near-black so it reads over bright splash art. */
-  background: color-mix(in srgb, var(--tg) 12%, rgba(3, 4, 8, 0.96));
-  border: 1px solid color-mix(in srgb, var(--tg) 70%, transparent);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0.2em 0.8em rgba(0, 0, 0, 0.8);
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9);
+  color: var(--text);
+}
+.nl-lt-tag i {
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: var(--tg);
 }
 .nl-lt-good {
-  --tg: #34d399;
+  --tg: #5cc79a;
 }
 .nl-lt-bad {
-  --tg: #ff6b7d;
+  --tg: #ee7070;
 }
 .nl-lt-warn {
-  --tg: #f5a524;
+  --tg: #f08a5d;
 }
 .nl-lt-info {
-  --tg: #60a5fa;
-}
-@keyframes nl-lt-in {
-  from {
-    opacity: 0;
-  }
+  --tg: #7fa6ff;
 }

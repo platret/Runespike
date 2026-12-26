@@ -91,6 +91,39 @@ pub fn is_held(_sc: &Shortcut) -> bool {
     false
 }
 
+#[cfg(windows)]
+pub fn hold_state(sc: &Shortcut) -> (bool, bool) {
+    let alt = down(0x12);
+    let modifier_down = |m: Modifiers, is_down: bool| !sc.mods.contains(m) || is_down;
+    let held = vk_for(&sc.key).is_some_and(down)
+        && modifier_down(Modifiers::CONTROL, down(0x11))
+        && modifier_down(Modifiers::SHIFT, down(0x10))
+        && modifier_down(Modifiers::ALT, alt)
+        && modifier_down(Modifiers::SUPER, down(0x5B) || down(0x5C));
+    (held, alt && !sc.mods.contains(Modifiers::ALT))
+}
+
+#[cfg(not(windows))]
+pub fn hold_state(_sc: &Shortcut) -> (bool, bool) {
+    (false, false)
+}
+
+pub fn big_view_open(held: bool, alt: bool, foreground: bool, enabled: bool) -> bool {
+    enabled && foreground && held && !alt
+}
+
+pub fn parse_hold_key(raw: &str) -> Result<Option<Shortcut>, String> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    match raw.parse::<Shortcut>() {
+        Ok(sc) if vk_for(&sc.key).is_some() => Ok(Some(sc)),
+        Ok(_) => Err(format!("{raw}: this key can't be held to open the big view")),
+        Err(e) => Err(format!("{raw}: {e}")),
+    }
+}
+
 /// Is this virtual key held right now (used for Esc while the HUD layout editor is open)?
 #[cfg(windows)]
 pub fn vk_down(vk: i32) -> bool {
@@ -115,5 +148,24 @@ mod tests {
         let sc: Shortcut = "Ctrl+Shift+Space".parse().unwrap();
         assert!(sc.mods.contains(Modifiers::CONTROL) && sc.mods.contains(Modifiers::SHIFT));
         assert_eq!(vk_for(&sc.key), Some(0x20));
+    }
+
+    #[test]
+    fn big_view_opens_only_while_the_key_is_held_in_the_game() {
+        assert!(big_view_open(true, false, true, true));
+        assert!(!big_view_open(false, false, true, true));
+        assert!(!big_view_open(true, true, true, true));
+        assert!(!big_view_open(true, false, false, true));
+        assert!(!big_view_open(true, false, true, false));
+    }
+
+    #[test]
+    fn hold_key_setting_is_parsed() {
+        let tab = parse_hold_key("Tab").unwrap().unwrap();
+        assert_eq!(vk_for(&tab.key), Some(0x09));
+        assert!(tab.mods.is_empty());
+        assert_eq!(parse_hold_key("  ").unwrap(), None);
+        assert!(parse_hold_key("Nonsense").is_err());
+        assert!(parse_hold_key("CapsLock").is_err());
     }
 }

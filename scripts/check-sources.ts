@@ -1,14 +1,13 @@
-// Daily health check of the stats sites Nexis reads (run by .github/workflows/sources.yml):
-// fetches a few real pages and runs the app's own parsers on them. Fails (and GitHub emails the
-// repo owner) when a site changes its page format so builds would silently stop loading — like
-// OP.GG writing "games" instead of "Games" in Nov 2026.
+// Health check of the stats sites the app reads. Run it by hand: it fetches a few real pages and
+// runs the app's own parsers on them. Fails when a site changes its page format so builds would
+// silently stop loading — like OP.GG writing "games" instead of "Games" in Nov 2026.
 //
 //   npx tsx scripts/check-sources.ts
 import { parseArenaChampionPage } from "../src/engine/sources/arena";
 import { parseChampionPage } from "../src/engine/sources/hexmayhem";
 import { mergeOpggChampion, parseOpggChampionPage, parseOpggSynergies } from "../src/engine/sources/opgg";
 
-const UA = "NexisOverlay/0.1 (+open-source)";
+const UA = "Runespike";
 /** The site couldn't be reached (blocked, rate-limited, down): not a format change, so it only warns. */
 class Unreachable extends Error {}
 const get = async (url: string) => {

@@ -21,7 +21,7 @@ describe("rune page payload", () => {
         { primary: 8100, sub: 8200, perks: [8112, 8139, 8138, 8135, 8226, 8210], shards: [5008, 5010, 5011], games: 90, wins: 50 },
       ]),
     );
-    expect(page).toEqual({ name: "Nexis: Ahri", primary: 8100, sub: 8200, perks: [8112, 8139, 8138, 8135, 8226, 8210, 5008, 5010, 5011] });
+    expect(page).toEqual({ name: "Runespike: Ahri", primary: 8100, sub: 8200, perks: [8112, 8139, 8138, 8135, 8226, 8210, 5008, 5010, 5011] });
   });
 
   it("fills missing or outdated shards by family", () => {
@@ -62,6 +62,6 @@ describe("item set blocks", () => {
       expect(sit.items.some((i) => core.has(i.id))).toBe(false);
     }
     expect(buildItemSetBlocks(plan).some((b) => b.type === "Situational (vs this enemy comp)")).toBe(false);
-    expect(itemSetTitle(ahri, "ARAM")).toBe("Nexis: Ahri (ARAM)");
+    expect(itemSetTitle(ahri, "ARAM")).toBe("Runespike: Ahri (ARAM)");
   });
 });

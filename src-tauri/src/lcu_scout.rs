@@ -7,9 +7,10 @@
 //!   GET /lol-summoner/v1/alias/lookup?gameName=..&tagLine=..       (Riot ID → puuid)
 //!   GET /lol-summoner/v1/summoners?name=Name%23TAG                 (older clients: Riot ID → puuid)
 //!   GET /lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=N
+//!   GET /lol-summoner/v1/current-summoner, /lol-ranked/v1/current-ranked-stats      (who is signed in)
 
 use crate::league_import;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tauri::AppHandle;
 
 /// Most games fetched per player (one page).
@@ -116,10 +117,17 @@ pub async fn lcu_player_history(app: AppHandle, puuid: String, count: u32) -> Re
     api.get(&path).await
 }
 
+#[tauri::command]
+pub async fn lcu_me(app: AppHandle) -> Result<Value, String> {
+    let api = league_import::api(&app, false).await?;
+    let summoner = api.get("/lol-summoner/v1/current-summoner").await?;
+    let ranked = api.get("/lol-ranked/v1/current-ranked-stats").await.unwrap_or(Value::Null);
+    Ok(json!({ "summoner": summoner, "ranked": ranked }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn validates_puuids() {

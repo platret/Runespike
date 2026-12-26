@@ -14,7 +14,8 @@ pub enum Entry {
 }
 
 pub const MENU: &[Entry] = &[
-    Entry::Item("show", "Show / Hide Nexis"),
+    Entry::Item("show", "Show / Hide Runespike"),
+    Entry::Item("match", "Show / Hide match window"),
     Entry::Separator,
     Entry::Item("hud", "Turn the in-game HUD on / off"),
     Entry::Item("hud-edit", "Edit HUD layout"),
@@ -22,10 +23,9 @@ pub const MENU: &[Entry] = &[
     Entry::Separator,
     Entry::Item("overlays", "Overlays"),
     Entry::Item("settings", "Settings"),
-    Entry::Item("updates", "Check for updates"),
     Entry::Item("data", "Open data folder"),
     Entry::Separator,
-    Entry::Item("quit", "Quit Nexis"),
+    Entry::Item("quit", "Quit Runespike"),
 ];
 
 /// Longest label shown (characters).
@@ -59,14 +59,14 @@ mod tests {
 
     #[test]
     fn translated_labels_are_used() {
-        let l = map(&[("show", "Mostrar / ocultar Nexis")]);
-        assert_eq!(label(&l, "show", "Show / Hide Nexis"), "Mostrar / ocultar Nexis");
+        let l = map(&[("show", "Mostrar / ocultar Runespike")]);
+        assert_eq!(label(&l, "show", "Show / Hide Runespike"), "Mostrar / ocultar Runespike");
     }
 
     #[test]
     fn missing_or_blank_labels_fall_back_to_english() {
         let l = map(&[("quit", "   "), ("hud", "\n")]);
-        assert_eq!(label(&l, "quit", "Quit Nexis"), "Quit Nexis");
+        assert_eq!(label(&l, "quit", "Quit Runespike"), "Quit Runespike");
         assert_eq!(label(&l, "hud", "Turn the in-game HUD on / off"), "Turn the in-game HUD on / off");
         assert_eq!(label(&HashMap::new(), "settings", "Settings"), "Settings");
     }
@@ -75,7 +75,7 @@ mod tests {
     fn labels_are_cleaned_and_capped() {
         let l = map(&[("data", "Abrir\tpasta && dados\u{7}"), ("show", &"x".repeat(500))]);
         assert_eq!(label(&l, "data", "Open data folder"), "Abrirpasta  dados");
-        assert_eq!(label(&l, "show", "Show / Hide Nexis").chars().count(), MAX_LABEL);
+        assert_eq!(label(&l, "show", "Show / Hide Runespike").chars().count(), MAX_LABEL);
     }
 
     #[test]
@@ -91,7 +91,7 @@ mod tests {
         sorted.sort_unstable();
         sorted.dedup();
         assert_eq!(sorted.len(), ids.len());
-        assert_eq!(MENU.last(), Some(&Entry::Item("quit", "Quit Nexis")));
+        assert_eq!(MENU.last(), Some(&Entry::Item("quit", "Quit Runespike")));
         assert!(!matches!(MENU.first(), Some(Entry::Separator)));
     }
 }

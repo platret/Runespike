@@ -1,38 +1,26 @@
-# Security
+# What the app touches
 
-Nexis runs locally on your PC. This page says what it touches and how it is locked down.
+Runespike runs on your PC. It has no server, no account and no telemetry.
 
-## What Nexis accesses
+## Reads
+- **Riot's Live Client Data API** (`https://127.0.0.1:2999`): the running game. Read-only.
+- **The League client** (`127.0.0.1`, with the sign-in from the client's own lockfile): champ select, game phase, region, match history and end-of-game stats.
+- **Part of the screen**, read with Windows' built-in text recognition: augment cards in ARAM: Mayhem and Arena, and the shop area if you let the item panel fade while you play. Pictures stay in memory and are never sent.
+- **Which keys you hold**: the overlay's own shortcuts, and Esc, Shift, Alt and the arrow keys while you move the overlay. Only while League or the app is in front, or while you move the overlay. Windows itself tells the app when you press one of its Ctrl+Alt shortcuts anywhere else.
+- **Public web pages** over HTTPS from a fixed list of hosts: Data Dragon, CommunityDragon, OP.GG, HexMayhem, and a statistics file on GitHub whose address you can change or clear.
+- **This project's newest release on GitHub**, once per start and when you press Check for updates. Turn off the check at start in Settings > General > Update automatically.
 
-- **Riot Live Client Data API** (`https://127.0.0.1:2999`, read-only) for in-game data.
-- **League client API** (127.0.0.1, credentials from the client's lockfile/process): GET only for
-  champ select / game flow / region / your match history / the end-of-game stats, and the
-  match history of the players in your game (the same list the client shows on their profile) for scouting. Writes happen
-  only with *Import to League* turned on, and only to rune pages and item sets (named `Nexis: …`).
-  There is no generic LCU passthrough.
-- **Screen capture + Windows OCR** of the augment region, only in augment modes while the game is in
-  front (or on the scan hotkey). Nexis's own overlay is blacked out of
-  that screenshot before OCR (its windows are *not* hidden from capture, so recorders like GeForce
-  Instant Replay, OBS and Discord keep working). Full-screen previews
-  are taken only for Settings → Diagnostics → *Test augment detection*.
-- **Public web data** over HTTPS from an allow-list: Data Dragon, CommunityDragon, HexMayhem, OP.GG,
-  GitHub (update check, default stats dataset) and the stats URL you set in Settings.
-- **Its own data folder** (`data/` next to the exe) for settings, history and caches.
+## Writes
+- **Its own `data` folder**: settings, history, saved pages, logs. With "Record games for testing" on, also game data with player names removed.
+- **The League client**, only when you use the import: rune pages and item sets whose name starts with "Runespike:".
+- **Windows' autostart entry**, only when you turn on "Launch with Windows".
+- **Its own exe**, when a newer release is out. The `data` folder is left alone.
 
-Nexis does **not** read or write game memory, inject code, send input to the game, run downloads,
-auto-update, or collect telemetry. The update check only shows a link.
+## Never
+It never reads or changes game memory, injects code, plays or buys for you, or shows hidden information. The only program it downloads is its own next version.
 
-## Hardening
-
-- Strict CSP: scripts only from the app bundle; no remote scripts; network access only via the backend.
-- Webview commands are validated in Rust: `open_url` only opens `https://` links to a host allow-list;
-  `fetch_json` / `fetch_text` only reach allow-listed hosts; local files can only be read as the
-  configured `.json` stats dataset; stored files must be plain `name.json` inside the data folder.
-- Certificate checks are disabled only for the loopback client used for Riot's self-signed local
-  APIs; that client ignores proxies and never follows redirects. All public requests use normal TLS.
-- No Tauri shell/fs plugins; capabilities are limited to window management.
-
-## Reporting a vulnerability
-
-Please open a private security advisory on GitHub (Security → Report a vulnerability) rather than a
-public issue. Include steps to reproduce; we aim to respond within a week.
+## Protection
+- The windows load scripts only from the app itself. Web pages and data go through the Rust side, which checks the host and follows redirects only within the same list. Pictures load straight from Data Dragon and CommunityDragon, the only two sites the windows may load them from.
+- An update must come from this repository's releases over HTTPS and match the size and SHA-256 checksum GitHub lists for it. Otherwise it is thrown away and the current version stays. The exe is not code-signed, so an update is as trustworthy as this GitHub account.
+- Certificate checks are off only for `127.0.0.1`, because Riot signs its local servers itself. Riot's documentation allows this.
+- Files can only be written inside the app's own data folder.

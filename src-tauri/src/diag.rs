@@ -2,7 +2,7 @@
 //! of each subsystem (Live Client API, League client, hotkeys, augment OCR, stats fetches), shown
 //! in Settings → Diagnostics so a first-time tester can see — and report — what's going wrong.
 //!
-//! The log is also appended to `<data dir>/logs/nexis.log` (rotated at 512 KB, one old file kept).
+//! The log is also appended to `<data dir>/logs/runespike.log` (rotated at 512 KB, one old file kept).
 //! Nothing is written outside the data folder. Messages never include summoner names / Riot IDs;
 //! home-folder user names in paths are masked before anything is stored.
 
@@ -176,17 +176,17 @@ fn mask_paths(msg: &str) -> String {
     }
 }
 
-/// Write the log to `<data_dir>/logs/nexis.log` from now on.
+/// Write the log to `<data_dir>/logs/runespike.log` from now on.
 pub fn init_file(data_dir: &std::path::Path) {
     let dir = data_dir.join("logs");
     if std::fs::create_dir_all(&dir).is_ok() {
-        with(|d| d.file = Some(dir.join("nexis.log")));
+        with(|d| d.file = Some(dir.join("runespike.log")));
     }
 }
 
 fn append_file(path: &std::path::Path, e: &Entry) {
     if std::fs::metadata(path).map(|m| m.len() >= MAX_FILE_BYTES).unwrap_or(false) {
-        let _ = std::fs::rename(path, path.with_file_name("nexis.1.log"));
+        let _ = std::fs::rename(path, path.with_file_name("runespike.1.log"));
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{} [{}] {}: {}", e.t, e.level, e.area, e.msg);
@@ -460,10 +460,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nexis-diag-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("nexis.log");
+        let path = dir.join("runespike.log");
         std::fs::write(&path, vec![b'x'; MAX_FILE_BYTES as usize]).unwrap();
         append_file(&path, &Entry { t: 1, level: "info", area: "app", msg: "hi".into() });
-        assert!(dir.join("nexis.1.log").exists());
+        assert!(dir.join("runespike.1.log").exists());
         assert!(std::fs::metadata(&path).unwrap().len() < 100);
         let _ = std::fs::remove_dir_all(&dir);
     }

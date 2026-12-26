@@ -3,55 +3,48 @@
 // live stats say how to turn them on.
 
 import type { Page } from "@playwright/test";
-import { act, champSelect, emit, expect, liveGame, storeValue, test } from "./support";
+import { act, champSelect, emit, expect, expectPage, liveGame, nav, openSettings, ready, runCommand, storeValue, test } from "./support";
 
-const tab = (page: Page, t: string) => page.locator(`[data-tab="${t}"]`);
-const champSections = (page: Page) => page.getByRole("tablist", { name: "Champion sections" });
 /** Every external host fails as if the network were down (`keep` = still served from fixtures). */
 const goOffline = (page: Page, keep?: RegExp) =>
   page.route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/, (route) => (keep?.test(route.request().url()) ? route.fallback() : route.abort("internetdisconnected")));
-const ready = (page: Page) => page.waitForFunction(() => (window as unknown as { __nexis?: { getState(): { status: string } } }).__nexis?.getState().status === "ready");
 
 test("the last page and sections come back after a restart", async ({ start }) => {
-  const page = await start({ settings: { lastChampion: "Ahri" } });
-  // Champions → Augments section.
-  await tab(page, "build").click();
-  await champSections(page).getByRole("tab", { name: "Augments" }).click();
-  // Settings → Hotkeys.
-  await tab(page, "settings").click();
-  await page.locator('[data-section="hotkeys"]').click();
-  // Profile → Form (no games recorded here, so the tab is set the way the palette does).
+  const page = await start({ settings: { lastChampion: "Ahri", mode: "mayhem" } });
+  const sections = page.getByRole("tablist", { name: "Champion sections" });
+  const tierList = page.getByRole("heading", { level: 1, name: "Tier list" });
+  await nav(page, "Champions").click();
+  await sections.getByRole("tab", { name: "Augments" }).click();
+  await openSettings(page, "Shortcuts");
   await act(page, "setProfileTab", "form");
-  // Last page: Tiers.
-  await tab(page, "tiers").click();
-  await expect(tab(page, "tiers")).toHaveAttribute("aria-current", "page");
+  await runCommand(page, "tier list");
+  await expect(tierList).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("nexis:ui.json"))).toContain('"tab":"tiers"');
 
   await page.reload();
   await ready(page);
-  await expect(tab(page, "tiers")).toHaveAttribute("aria-current", "page");
+  await expect(tierList).toBeVisible();
   expect(await storeValue<string>(page, "(s) => s.profileTab")).toBe("form");
-  await tab(page, "build").click();
-  await expect(champSections(page).getByRole("tab", { name: "Augments" })).toHaveAttribute("aria-selected", "true");
-  await tab(page, "settings").click();
-  await expect(page.locator('[data-section="hotkeys"]')).toHaveAttribute("aria-selected", "true");
+  await runCommand(page, "champions");
+  await expect(sections.getByRole("tab", { name: "Augments" })).toHaveAttribute("aria-selected", "true");
+  await nav(page, "Settings").click();
+  await expect(page.getByRole("tab", { name: "Shortcuts" })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a restored page gives way to champ select; one picked this session doesn't", async ({ start }) => {
   const page = await start();
-  await tab(page, "settings").click();
+  await nav(page, "Settings").click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("nexis:ui.json"))).toContain('"tab":"settings"');
   await page.reload();
   await ready(page);
-  await expect(tab(page, "settings")).toHaveAttribute("aria-current", "page");
-  // Reopened from last time, not picked now: champ select opens the Live game page.
+  await expectPage(page, "Settings");
   await emit(page, "champ-select", champSelect);
-  await expect(tab(page, "live")).toHaveAttribute("aria-current", "page");
-  // Settings opened by hand mid-champ-select stays put (unchanged behaviour).
+  await expectPage(page, "Play");
   await emit(page, "champ-select", null);
-  await tab(page, "settings").click();
+  await nav(page, "Settings").click();
   await emit(page, "champ-select", champSelect);
-  await expect(tab(page, "settings")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText("Champ select is on")).toBeVisible();
+  await expectPage(page, "Settings");
 });
 
 test("offline at the first start: a clear message and a retry, no endless spinner", async ({ start, page }) => {
@@ -66,97 +59,83 @@ test("offline at the first start: a clear message and a retry, no endless spinne
 });
 
 test("offline with saved game data: the app starts, says it's offline, and recovers", async ({ start, page }) => {
-  // Game data still comes from the (saved) Data Dragon copy; every stats site is unreachable.
   await goOffline(page, /ddragon\.leagueoflegends\.com/);
   await start({ settings: { lastChampion: "Ahri" } });
   const note = page.locator(".offline-note");
   await expect(note).toContainText("You're offline");
-  // Tiers: a friendly error with a retry, not a raw exception or a skeleton forever.
-  await tab(page, "tiers").click();
-  const empty = page.locator(".tl-card .empty");
+  await act(page, "setTab", "tiers");
+  const empty = page.locator(".empty");
   await expect(empty).toContainText("Couldn't load the tier list");
   await expect(empty).toContainText("Check your internet connection");
   await expect(empty).not.toContainText("TypeError");
-  await expect(page.locator(".tl-skel")).toHaveCount(0);
-  // Every page still opens.
-  for (const t of ["home", "build", "augments", "guide", "history", "overlays", "settings"]) {
-    await tab(page, t).click();
-    await expect(tab(page, t)).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("main .center-state .error-card")).toHaveCount(0);
+  await expect(page.getByLabel("Loading tier list")).toHaveCount(0);
+  for (const t of ["home", "build", "augments", "guide", "enemies", "history", "overlays", "settings"]) {
+    await act(page, "setTab", t);
+    await expect(page.getByRole("heading", { level: 1 }).first(), t).toBeVisible();
+    await expect(page.locator("main .center-state .error-card"), t).toHaveCount(0);
   }
-  // Back online: "Try again" fetches again and the note goes away.
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await note.getByRole("button", { name: "Try again" }).click();
   await expect(note).toHaveCount(0);
-  await tab(page, "tiers").click();
-  await expect(page.locator(".tl-champ").first()).toBeVisible();
+  await act(page, "setTab", "tiers");
+  await expect(page.getByRole("region", { name: /^[SABCD] tier$/ }).first()).toBeVisible();
 });
 
-test("? lists the keyboard shortcuts; the palette reaches every page section", async ({ start }) => {
+test("? lists the keyboard shortcuts; the search reaches every page section", async ({ start }) => {
   const page = await start();
   await page.keyboard.press("?");
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("Command palette");
-  await expect(dialog).toContainText("Show / hide overlay");
+  await expect(dialog).toContainText("Search champions, pages and settings");
+  await expect(dialog).toContainText("Hold for the full view");
+  await expect(dialog).toContainText("Show or hide this window");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  // Typing "?" into a search box types it.
-  const search = page.getByRole("combobox", { name: "Search champions" });
-  await search.fill("");
+  await nav(page, "Champions").click();
+  const search = page.getByRole("textbox", { name: "Search champions" });
   await search.press("?");
-  await expect(dialog).toHaveCount(0);
   await expect(search).toHaveValue("?");
-  await search.fill("");
-  await search.blur();
+  await expect(dialog).toHaveCount(0);
 
-  // Ctrl+K: Champions sections, Settings sections and the shortcut list are all there.
-  await page.keyboard.press("Control+k");
-  const input = page.getByRole("textbox", { name: "Search commands" });
-  await input.fill("champions guide");
-  await page.keyboard.press("Enter");
-  await expect(tab(page, "build")).toHaveAttribute("aria-current", "page");
+  await runCommand(page, "champions guide");
+  await expectPage(page, "Champions");
   expect(await storeValue<string>(page, "(s) => s.champSection")).toBe("guide");
-  await page.keyboard.press("Control+k");
-  await input.fill("data & sources");
-  await page.keyboard.press("Enter");
-  await expect(page.locator('[data-section="data"]')).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Control+k");
-  await input.fill("keyboard shortcuts");
-  await page.keyboard.press("Enter");
-  await expect(dialog).toBeVisible();
-  // "Change hotkeys" opens Settings → Hotkeys.
-  await dialog.getByRole("button", { name: "Change hotkeys" }).click();
-  await expect(page.locator('[data-section="hotkeys"]')).toHaveAttribute("aria-selected", "true");
+  await runCommand(page, "settings: data");
+  await expect(page.getByRole("tab", { name: "Data" })).toHaveAttribute("aria-selected", "true");
+  await runCommand(page, "keyboard shortcuts");
+  await dialog.getByRole("button", { name: "Change shortcuts" }).click();
+  await expect(page.getByRole("tab", { name: "Shortcuts" })).toHaveAttribute("aria-selected", "true");
 });
 
-test("Tiers with live stats off: says so, and turns them on in one click", async ({ start }) => {
+test("Tier list with live stats off: says so, and turns them on in one click", async ({ start }) => {
   const page = await start({ settings: { webStats: false } });
-  await tab(page, "tiers").click();
+  await nav(page, "Champions").click();
+  await page.getByRole("tab", { name: "Tier list" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Tier list" })).toBeVisible();
-  const empty = page.locator(".tl-card .empty");
-  await expect(empty).toContainText("Live stats are off");
-  await expect(page.locator(".tl-skel")).toHaveCount(0);
-  await empty.getByRole("button", { name: "Turn on live stats" }).click();
-  await expect(page.locator(".tl-champ").first()).toBeVisible();
-  await expect(page.locator(".page-head .page-updated")).toContainText("Updated");
+  await expect(page.locator(".empty")).toContainText("Live stats are off");
+  await expect(page.getByLabel("Loading tier list")).toHaveCount(0);
+  await page.getByRole("button", { name: "Turn on live stats" }).click();
+  await expect(page.getByRole("region", { name: /^[SABCD] tier$/ }).first()).toBeVisible();
+  await expect(page.getByText(/Updated/).first()).toBeVisible();
 });
 
 test("settings switches are named by their row", async ({ start }) => {
   const page = await start();
-  await tab(page, "settings").click();
-  await expect(page.getByRole("switch", { name: "Keep Nexis on top" })).toBeVisible();
+  await act(page, "setTab", "settings");
+  await expect(page.getByRole("switch", { name: "Keep this window on top" })).toBeVisible();
 });
 
-test("section tabs cover the page behind them only while stuck at the top", async ({ start }) => {
+test("section tabs stay at the top and cover the page while you scroll", async ({ start }) => {
   const page = await start();
   await page.setViewportSize({ width: 820, height: 560 });
   await emit(page, "live-game", liveGame());
-  const tabs = page.locator(".live-game .sec-tabs");
+  const tabs = page.getByRole("tablist", { name: "Live game sections" });
+  const main = page.getByRole("main");
+  const below = async () => (await tabs.boundingBox())!.y - (await main.boundingBox())!.y;
   await expect(tabs).toBeVisible();
-  await expect(tabs).not.toHaveClass(/is-stuck/);
-  await page.evaluate(() => document.querySelector(".content")?.scrollBy(0, 500));
-  await expect(tabs).toHaveClass(/is-stuck/);
-  await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));
-  await expect(tabs).not.toHaveClass(/is-stuck/);
+  expect(await below()).toBeGreaterThan(40);
+  await main.evaluate((el) => el.scrollBy(0, 500));
+  await expect.poll(below).toBeLessThan(2);
+  expect(await tabs.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
+  await main.evaluate((el) => el.scrollTo(0, 0));
+  await expect.poll(below).toBeGreaterThan(40);
 });

@@ -246,7 +246,7 @@ export function diffSnapshots(prev: GameSnapshot, next: GameSnapshot, data: Stat
         detail = "Boots upgraded";
         tone = "info";
       } else if (enemy) {
-        const spike = nth >= 3 ? `${ord(nth)} legendary — ${nth >= 5 ? "full build" : "3-item spike"}` : nth === 2 ? "2nd legendary — 2-item spike" : `${ord(nth)} legendary`;
+        const spike = nth >= 3 ? `${ord(nth)} legendary, ${nth >= 5 ? "full build" : "3-item spike"}` : nth === 2 ? "2nd legendary, 2-item spike" : `${ord(nth)} legendary`;
         detail = big ? `${spike} · high-impact item` : spike;
         tone = big || nth >= 2 ? "bad" : "warn";
       } else {
@@ -274,7 +274,7 @@ export function diffSnapshots(prev: GameSnapshot, next: GameSnapshot, data: Stat
             at,
             kind: "enemy-fed",
             title: `${who} is ${p.kills}/${p.deaths}/${p.assists}`,
-            detail: "Ahead on kills — expect more damage from them",
+            detail: "Ahead on kills, so expect more damage from them",
             tone: "bad",
             championId: champId,
             champion: who,
@@ -313,7 +313,7 @@ function fightEvent(at: number, ally: number, enemy: number, id = `fight:${at}`)
   const total = ally + enemy;
   const tone: IntelTone = ally > enemy ? "good" : enemy > ally ? "bad" : "info";
   const title =
-    ally > enemy ? `Your team won a fight ${ally}–${enemy}` : enemy > ally ? `Enemy team won a fight ${enemy}–${ally}` : `Even trade ${ally}–${enemy}`;
+    ally > enemy ? `Your team won a fight ${ally} to ${enemy}` : enemy > ally ? `Enemy team won a fight ${enemy} to ${ally}` : `Even trade, ${ally} for ${enemy}`;
   return { id, at, kind: "fight", title: total === 1 ? (ally ? "Your team took a kill" : "Enemy team took a kill") : title, detail: `${total} kill${total === 1 ? "" : "s"}`, tone, kills: { ally, enemy } };
 }
 

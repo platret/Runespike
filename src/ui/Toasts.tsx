@@ -4,6 +4,7 @@
 //   <Toasts />   // mounted once in App.tsx
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { t as tx } from "../i18n";
 import { te } from "../i18nText";
 import { Icon, type IconName } from "./icons";
 
@@ -98,16 +99,15 @@ function ToastRow({ t }: { t: ToastItem }) {
       onMouseLeave={arm}
     >
       <span className="toast-icon">
-        <Icon name={ICON[t.tone]} size={15} strokeWidth={2.2} />
+        <Icon name={ICON[t.tone]} size={16} />
       </span>
       <div className="toast-text">
         <span className="toast-msg">{te(t.message)}</span>
         {t.detail && <span className="toast-detail">{te(t.detail)}</span>}
       </div>
-      <button type="button" className="toast-close" onClick={() => dismissToast(t.id)} aria-label="Dismiss notification">
-        <Icon name="close" size={13} />
+      <button type="button" className="icon-btn icon-btn-sm" onClick={() => dismissToast(t.id)} aria-label={tx("Dismiss notification")}>
+        <Icon name="close" size={14} />
       </button>
-      {t.duration > 0 && !t.leaving && <span key={t.rev} className="toast-timer" style={{ animationDuration: `${t.duration}ms` }} />}
     </div>
   );
 }
@@ -117,7 +117,7 @@ export function Toasts() {
   return (
     // One polite live region for every toast (no nested alert / status roles, which would announce
     // twice or interrupt): screen readers read each new toast after what they're saying.
-    <div className="toasts" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Notifications">
+    <div className="toasts" role="log" aria-live="polite" aria-relevant="additions text" aria-label={tx("Notifications")}>
       {list.map((t) => (
         <ToastRow key={t.id} t={t} />
       ))}

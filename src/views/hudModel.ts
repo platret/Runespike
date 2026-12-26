@@ -5,14 +5,17 @@ import { useMemo } from "react";
 import { useApp, useDerived } from "../app/store";
 import { findAugment } from "../engine/augments";
 import { benchStats, championBaseline, liveVisionPerMin } from "../engine/benchmark";
+import { counterCard, type CounterCue } from "../engine/counterplay";
 import { farmPace } from "../engine/farm";
 import { liveStats } from "../engine/liveStats";
-import { findItem } from "../engine/staticData";
+import { findChampion, findItem } from "../engine/staticData";
 import { nextStackGoal } from "../data/stackGoals";
-import type { StaticData } from "../engine/types";
+import type { Champion, StaticData } from "../engine/types";
 import type { BuildPlan } from "../engine/build";
-import { damageSplit, nextSkill, pendingPoints, powerOf, shopOf } from "./hudLogic";
-import { hudItem, sampleModel, type HudModel } from "./MiniHud";
+import { damageSplit, nextSkill, pendingPoints, powerOf, shopOf, type HudCounter, type HudCue } from "./hudLogic";
+import type { BuildOption } from "../engine/buildList";
+import { winRateOf } from "../engine/options";
+import { hudItem, sampleModel, type HudBuild, type HudModel } from "./MiniHud";
 import { BENCH_DEFAULTS, normalizeBench, type HudBench } from "./hudSettings";
 
 type Basic = "Q" | "W" | "E";
@@ -20,10 +23,36 @@ type Basic = "Q" | "W" | "E";
 /** The first seconds of a game, when you're still at the fountain and can shop. */
 export const SHOP_START_S = 75;
 
+export function shownBuild(builds: BuildOption[], index: number, laner: string | undefined, owned: Array<{ id: number }>): HudBuild {
+  const b = builds[index]!;
+  return {
+    items: b.items.map((it) => ({ ...hudItem(it), owned: owned.some((o) => o.id === it.id) })),
+    ...(b.vs && laner ? { vs: laner } : {}),
+    ...(b.tag ? { tag: b.tag } : {}),
+    winRate: winRateOf(b.stat),
+    n: index + 1,
+    of: builds.length,
+  };
+}
+
+const hudCue = (c: CounterCue): HudCue => ({ key: c.ability.key, text: c.text });
+
+export function counterOf(me: Champion | undefined, enemy: Champion | undefined): HudCounter | undefined {
+  const card = enemy && counterCard(me, enemy);
+  if (!card) return undefined;
+  const answered = card.dodge.find((d) => d.answer);
+  return {
+    name: card.enemy.name,
+    icon: card.enemy.icon,
+    dodge: card.dodge.map((d) => ({ ...hudCue(d), ...(d === answered && d.answer ? { answer: hudCue(d.answer) } : {}) })),
+    wait: hudCue(card.wait),
+  };
+}
+
 /** HUD model from the current game / explore state (empty fields when nothing is known). */
 export function useHudModel(): HudModel {
   const derived = useDerived();
-  const { plan, threat, skillPlan, levelOrder, game, champion } = derived;
+  const { plan, threat, skillPlan, levelOrder, game, champion, picks, builds, buildIndex, laner } = derived;
   const shopRaw = shopOf(derived);
   const power = useMemo(() => powerOf(derived), [derived.power, derived.shop]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useApp((s) => s.data);
@@ -84,6 +113,8 @@ export function useHudModel(): HudModel {
         }
       : undefined;
   }, [baseId, gameMode, minute]);
+  const lanerId = laner?.id;
+  const counter = useMemo(() => counterOf(data?.championsById.get(baseId ?? ""), data?.championsById.get(lanerId ?? "")), [data, baseId, lanerId]);
 
   return useMemo(() => {
     const nextId = plan?.next?.rec.item.id;
@@ -112,6 +143,9 @@ export function useHudModel(): HudModel {
         : undefined;
     const pending = pendingPoints(ranks, level);
     return {
+      ...(picks ? { picks } : {}),
+      ...(picks && builds[buildIndex] ? { build: shownBuild(builds, buildIndex, laner?.name, game?.me.items ?? []) } : {}),
+      ...(counter ? { counter } : {}),
       champion: champion
         ? { name: champion.name, icon: champion.icon }
         : undefined,
@@ -172,6 +206,11 @@ export function useHudModel(): HudModel {
       aphelios: game?.apheliosMain,
     };
   }, [
+    picks,
+    builds,
+    buildIndex,
+    laner,
+    counter,
     canShop,
     plan,
     threat,
@@ -205,16 +244,18 @@ function questOf(plan: BuildPlan | undefined): HudModel["quest"] {
 
 /** Sample content with real item / champion pictures (Settings preview, layout editor). */
 export function sampleHudModel(data: StaticData | null | undefined, bench: HudBench = BENCH_DEFAULTS): HudModel {
-  return sampleModel(
+  const model = sampleModel(
     data
       ? {
           item: (name) => {
             const it = findItem(data, name);
             return it ? { ...hudItem(it), cost: it.cost } : undefined;
           },
-          champion: data.championsById.get("Lux"),
+          champion: (name) => findChampion(data, name),
         }
       : undefined,
     bench,
   );
+  const counter = data ? counterOf(findChampion(data, "Vayne"), findChampion(data, "Ezreal")) : undefined;
+  return counter ? { ...model, counter } : model;
 }

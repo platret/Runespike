@@ -28,7 +28,7 @@ export function loadingTagSpot(row: "top" | "bottom", col: number, w: number, h:
   return {
     x: left + COL_CENTER[Math.max(0, Math.min(4, col))] * content,
     // Top row: hang under the cards. Bottom row: sit on top of the cards (y is the tag's bottom).
-    y: row === "top" ? 0.489 * h : 0.54 * h,
+    y: row === "top" ? 0.489 * h : 0.547 * h,
     cardWidth: CARD_WIDTH * content,
   };
 }

@@ -3,19 +3,26 @@
 
 import { LANGUAGES, type Lang } from "../i18n";
 import { createContext, createElement, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { leadWithPick } from "../engine/leadWithPick";
+import { settlePicks, type SettledPicks } from "../engine/picks";
+import type { PickAdvice } from "../engine/pickTypes";
 import * as bridge from "../bridge";
 import { AUGMENTS, findAugment, rankAugments, registerArenaAugments, registerAugments, setAugmentPool, type AugmentScore, type GlobalAugmentStat } from "../engine/augments";
 import { AUGMENTS_URL, championUrl, parseAugmentTable, parseChampionPage, toChampionStats } from "../engine/sources/hexmayhem";
-import { mergeOpggChampion, opggChampionUrl, opggPosition, opggRunePages, opggToChampionStats, parseOpggChampionPage, withOpggRunes, type OpggMode } from "../engine/sources/opgg";
+import { mergeOpggChampion, opggChampionUrl, opggPosition, opggRunePages, opggToChampionStats, parseOpggChampionPage, parseOpggMatchups, withOpggRunes, type OpggMatchup, type OpggMode } from "../engine/sources/opgg";
 import { loadProfile, opggRegionFromPlatform, profileUrl, type PlayerProfile, type RecentGame } from "../engine/sources/opggProfile";
 import { parseLcuHistory, withLcuHistory } from "../engine/sources/lcuHistory";
+import { buildList, currentBuild, withMatchup, type BuildOption } from "../engine/buildList";
+import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
 import { itemMapFor, setItemMap } from "../engine/staticData";
 import { arenaStatsProvider } from "../engine/sources/arena";
 import { COMBOS_URL, parseCombos, type AugmentCombo } from "../engine/sources/combos";
 import { appendIntel, buildChanges, diffSnapshots, type IntelEvent } from "../engine/intel";
 import { scoreboardPower, type TeamPower } from "../engine/power";
-import { toast } from "../ui/Toasts";
-import { HUD_DEFAULTS, HUD_FULL_WIDGETS, activeHudPreset, hudPreset, migrateBadgeLayout, normalizeHud, type HudSettings } from "../views/hudSettings";
+import { dismissToast, toast } from "../ui/Toasts";
+import { t, tf } from "../i18n";
+import { PICK_BUILD_EVENT } from "../views/boardView";
+import { HUD_DEFAULTS, SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings } from "../views/hudSettings";
 import { parseTierList, tierListPatch, tierListUrl, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
 import { recordTierSnapshot } from "./tierHistory";
 import { browserOffline, isNetworkError } from "./net";
@@ -24,13 +31,13 @@ import { buildItemSetBlocks, buildRunePage, itemSetTitle } from "../engine/impor
 import { mergeChoice, migrateChoice, needsMigration, runeKey, runeOptions, spellKey, spellOptions, type BuildChoice, type ChoiceValue } from "../engine/options";
 import { personalChampionStats } from "../engine/history";
 import { patchOf } from "../engine/profile";
-import { stepTimeline, type GameTimeline, type TimelineRecorder } from "../engine/timeline";
+import { stepTimeline, type GameTimeline, type TimelineRecorder, type TimelineSample } from "../engine/timeline";
 import { datasetMode, historyForMode, modeFromGameMode, type GameModeKind } from "../engine/mode";
 import { activeRoles, applyRoles, assignRole, NO_OVERRIDES, playerKey, roleGameKey, type RoleOverrides } from "../engine/roles";
 import type { Lane } from "../engine/power";
 import { NEW_TRACKER, stepPick, type PickTracker } from "../engine/pickDetect";
 import { decodeBuild } from "../engine/shareCode";
-import { pickUpdate, shownUpdate, type ReleaseLite, type UpdateOffer } from "../engine/update";
+import { parseAccount, savedAccount, type Account } from "../engine/account";
 import { fetchClientGames, parseClientHistory, sameGame } from "../engine/clientHistory";
 import { eogRecordIndex, parseEogBlock, withEog, type EogGame } from "../engine/eogStats";
 import { normalizeSession, sessionHasPicks, sessionIdentity, sessionMatches, sessionSignature, SESSION_VERSION, type SavedSession } from "../engine/gameSession";
@@ -40,17 +47,35 @@ import { stabilizeSnapshot } from "../engine/liveStable";
 import { matchAugments, type OcrLine, type OcrMatch } from "../engine/ocrMatch";
 import { isShopScreen } from "../engine/shopScreen";
 import { isStatOffer, matchStatCards, rankStatCards, rankStats, type StatCard, type StatCardScore, type StatScore } from "../engine/statPicks";
-import { findChampion, loadStaticData } from "../engine/staticData";
+import { findChampion, loadStaticData, patchVersions } from "../engine/staticData";
 import { analyzeEnemies, type ThreatReport } from "../engine/threat";
 import { applyVariant, pickVariant, variantsFor, type BuildVariant } from "../engine/variants";
 import { guideFor, levelSequence, matchupAdvice, skillPlanFor, type ChampionGuide, type CoachAdvice, type SkillKey, type SkillPlan } from "../engine/guide";
+import type { SpellBook } from "../engine/counterplay";
 import { loadChampionDetail, loadChampionSpells, type ChampionDetail } from "../engine/staticData";
 import { shopAdvice, type ShopAdvice } from "../engine/phase";
 import type { ChampionSpell } from "../engine/types";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Champion, ChampionStats, GameSnapshot, MatchRecord, PlayerState, Playstyle, StaticData, StatsDataset } from "../engine/types";
 
 export type Tab = "live" | "champselect" | "home" | "build" | "augments" | "guide" | "tiers" | "enemies" | "history" | "overlays" | "settings";
+export type Section = "play" | "champions" | "matches" | "overlay" | "settings";
+const TAB_SECTION: Record<Tab, Section> = {
+  home: "play",
+  live: "play",
+  champselect: "play",
+  enemies: "play",
+  build: "champions",
+  tiers: "champions",
+  augments: "champions",
+  guide: "champions",
+  history: "matches",
+  overlays: "overlay",
+  settings: "settings",
+};
+export const sectionOf = (tab: Tab): Section => TAB_SECTION[tab];
+export const hasAugments = (mode: GameModeKind) => mode === "mayhem" || mode === "arena";
+
 /** Sections of the Champions page. */
 export type ChampSection = "build" | "augments" | "counters" | "guide";
 
@@ -93,7 +118,6 @@ export function cleanUiPlace(raw: unknown): UiPlace {
 
 /** Remember part of the place (written shortly after, once per burst of changes). Main window only. */
 function rememberPlace(patch: UiPlace) {
-  if (currentView !== "main") return;
   uiPlace = { ...uiPlace, ...patch };
   clearTimeout(uiSaveTimer);
   uiSaveTimer = setTimeout(() => void bridge.saveStore(UI_STORE, uiPlace).catch(() => {}), 250);
@@ -111,7 +135,7 @@ export const BUILD = {
   date: typeof __BUILD_DATE__ === "string" ? __BUILD_DATE__ : "",
   version: typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "",
 };
-export const REPO_URL = "https://github.com/exodux-dev/NexisOverlay";
+export const REPO_URL = "https://github.com/platret/Runespike";
 
 export interface TierListState {
   rows?: ChampionTierRow[];
@@ -121,8 +145,6 @@ export interface TierListState {
   fetchedAt?: number;
 }
 
-export type UpdateInfo = UpdateOffer;
-
 export interface ClientInfo {
   phase?: string | null;
   gameMode?: string | null;
@@ -131,31 +153,31 @@ export interface ClientInfo {
   platformId?: string | null;
 }
 
-export type ThemePreset = "nexis" | "league" | "midnight" | "hextech" | "void" | "crimson" | "frost" | "light";
+export type ThemePreset = "nextitem" | "nexis" | "league" | "midnight" | "hextech" | "void" | "crimson" | "frost" | "light";
 
 export interface ThemeSettings {
   preset: ThemePreset;
   accent: string; // hex; "" = preset default
   scale: number; // UI scale 0.85..1.25
   density: "comfortable" | "compact";
-  badgeScale: number; // in-game augment badge size 0.75..1.5
-  radius: number; // corner radius px 6..20
+  radius: number; // corner radius px 0..20
 }
 
-export const THEME_PRESETS: Record<ThemePreset, { label: string; bg: string; panel: string; text: string; muted: string; accent: string; accent2: string; light?: boolean }> = {
-  // Default: neutral graphite with a violet accent and teal highlights.
-  nexis: { label: "Nexis", bg: "12,13,17", panel: "22,24,31", text: "#eceef3", muted: "#8a90a2", accent: "#8b7cff", accent2: "#2dd4bf" },
+export const THEME_PRESETS: Record<ThemePreset, { label: string; bg: string; panel: string; text: string; muted: string; accent: string; light?: boolean }> = {
+  nextitem: { label: "Runespike", bg: "6,13,20", panel: "12,23,33", text: "#f1ead9", muted: "#97a7b0", accent: "#e2b75e" },
+  nexis: { label: "Graphite", bg: "12,13,17", panel: "22,24,31", text: "#eceef3", muted: "#8a90a2", accent: "#8b7cff" },
   // "Classic": matches the League client (hextech black/navy, gold frames, cyan accents).
-  league: { label: "Classic", bg: "1,10,19", panel: "9,20,40", text: "#f0e6d2", muted: "#a09b8c", accent: "#c8aa6e", accent2: "#0ac8b9" },
-  midnight: { label: "Midnight", bg: "10,13,22", panel: "19,24,38", text: "#e8ecf4", muted: "#8b95a8", accent: "#2dd4bf", accent2: "#facc15" },
-  hextech: { label: "Hextech", bg: "8,14,22", panel: "14,26,36", text: "#f0e6d2", muted: "#a09b8c", accent: "#c8aa6e", accent2: "#0ac8b9" },
-  void: { label: "Void", bg: "14,8,26", panel: "26,16,44", text: "#ece6ff", muted: "#9d93b8", accent: "#a855f7", accent2: "#f472b6" },
-  crimson: { label: "Crimson", bg: "20,8,10", panel: "34,14,18", text: "#fde8e8", muted: "#b39595", accent: "#f43f5e", accent2: "#fb923c" },
-  frost: { label: "Frost", bg: "8,16,28", panel: "14,28,46", text: "#e6f4ff", muted: "#8fa9c2", accent: "#38bdf8", accent2: "#a5f3fc" },
-  light: { label: "Daylight", bg: "244,246,250", panel: "255,255,255", text: "#141824", muted: "#5d6678", accent: "#0d9488", accent2: "#d97706", light: true },
+  league: { label: "Classic", bg: "1,10,19", panel: "9,20,40", text: "#f0e6d2", muted: "#a09b8c", accent: "#c8aa6e" },
+  midnight: { label: "Midnight", bg: "10,13,22", panel: "19,24,38", text: "#e8ecf4", muted: "#8b95a8", accent: "#2dd4bf" },
+  hextech: { label: "Hextech", bg: "8,14,22", panel: "14,26,36", text: "#f0e6d2", muted: "#a09b8c", accent: "#c8aa6e" },
+  void: { label: "Void", bg: "14,8,26", panel: "26,16,44", text: "#ece6ff", muted: "#9d93b8", accent: "#a855f7" },
+  crimson: { label: "Crimson", bg: "20,8,10", panel: "34,14,18", text: "#fde8e8", muted: "#b39595", accent: "#f43f5e" },
+  frost: { label: "Frost", bg: "8,16,28", panel: "14,28,46", text: "#e6f4ff", muted: "#8fa9c2", accent: "#38bdf8" },
+  light: { label: "Daylight", bg: "244,246,250", panel: "255,255,255", text: "#141824", muted: "#5d6678", accent: "#0d9488", light: true },
 };
 
-export const DEFAULT_THEME: ThemeSettings = { preset: "nexis", accent: "", scale: 1, density: "comfortable", badgeScale: 1, radius: 2 };
+export const DEFAULT_THEME: ThemeSettings = { preset: "nextitem", accent: "", scale: 1, density: "comfortable", radius: 4 };
+const OLD_RADIUS = 10;
 
 /** Hotkeys that clash with common software or League's own binds. */
 export const KNOWN_HOTKEY_CONFLICTS: Record<string, string> = {
@@ -177,6 +199,8 @@ export const KNOWN_HOTKEY_CONFLICTS: Record<string, string> = {
   "Ctrl+W": "League level-up W",
   "Ctrl+E": "League level-up E",
   "Ctrl+R": "League level-up R",
+  "Ctrl+Shift+H": "League Practice Tool: remove 10 armor and MR",
+  "Ctrl+Shift+L": "League Practice Tool: skip 10 minutes",
 };
 
 export interface Settings {
@@ -188,7 +212,18 @@ export interface Settings {
   hotkeyHud: string;
   /** Toggles the in-game HUD layout editor (drag / resize the mini HUD). */
   hotkeyHudEdit: string;
+  hotkeyBig: string;
+  hotkeyBoard: string;
+  hotkeyBuildPrev: string;
+  hotkeyBuildNext: string;
+  hudLook: number;
+  matchWindow: boolean;
+  matchWindowInGame: boolean;
+  recordGames: boolean;
+  autoUpdate: boolean;
+  onboarded: boolean;
   hudEnabled: boolean;
+  hudBig: boolean;
   playstyle: Playstyle;
   statsUrl: string;
   /** Use public HexMayhem stats (win/pick rates, builds, skill orders, augment tiers). */
@@ -225,7 +260,6 @@ export interface Settings {
   /** Leave every Nexis window out of screenshots / recordings (Windows 10 2004+; off by default). */
   hideFromCapture: boolean;
   autoDetectAugments: boolean; // OCR the augment cards automatically while in game
-  badgeOffset: number; // extra vertical offset (fraction of screen) for the in-game tier badges
   /** Tier badges above the augment cards (default: clear of the reroll buttons) or below them. */
   badgePlacement: "above" | "below";
   /** Each mode keeps its own in-game HUD layout (`hud` is the active one, see hudSwap). */
@@ -242,12 +276,11 @@ export interface Settings {
   srRole: string;
   /** Hide player names / Riot IDs everywhere (safe to show on stream). */
   streamerMode: boolean;
-  /** A release version the user chose to skip ("" = none). */
-  skipUpdate: string;
   /** "Don't show again" on the notice that League runs in exclusive fullscreen. */
   fullscreenNoticeOff: boolean;
   /** History: include games imported from the League client's match history. */
   showClientGames: boolean;
+  historySince: string;
   /** Cards the user collapsed (Card collapseId), e.g. "build.boots". */
   collapsedCards: string[];
   /** Mark your augment pick automatically when only the chosen card is left on screen. */
@@ -282,18 +315,30 @@ export interface LeagueImportSettings {
 
 export const DEFAULT_LEAGUE_IMPORT: LeagueImportSettings = { runes: false, itemSets: false, auto: false };
 
+const HUD_LOOK = 4;
 export const DEFAULT_SETTINGS: Settings = {
-  hotkeyToggle: "`",
-  hotkeyScan: "Ctrl+Shift+X",
-  hotkeyHud: "Ctrl+Shift+H",
-  hotkeyHudEdit: "Ctrl+Shift+L",
+  hotkeyToggle: "Ctrl+Alt+N",
+  hotkeyScan: "Ctrl+Alt+S",
+  hotkeyHud: "Alt+Shift+X",
+  hotkeyHudEdit: "Alt+Shift+M",
+  hotkeyBig: "Tab",
+  hotkeyBoard: "Alt+X",
+  hotkeyBuildPrev: "Alt+Shift+Left",
+  hotkeyBuildNext: "Alt+Shift+Right",
+  hudLook: HUD_LOOK,
+  matchWindow: true,
+  matchWindowInGame: true,
+  recordGames: false,
+  autoUpdate: true,
+  onboarded: false,
   hudEnabled: true,
+  hudBig: true,
   playstyle: "auto",
   statsUrl: "https://raw.githubusercontent.com/exodux-dev/NexisOverlay/main/data/stats/aram-mayhem.json",
   webStats: true,
   lastChampion: "",
   mode: "auto",
-  lastMode: "mayhem",
+  lastMode: "sr",
   hud: HUD_DEFAULTS,
   autoShowChampSelect: true,
   startHidden: false,
@@ -303,20 +348,19 @@ export const DEFAULT_SETTINGS: Settings = {
   showPostGame: true,
   loadingTags: true,
   leaguePath: "",
-  scanRegion: { x: 0.14, y: 0.16, w: 0.72, h: 0.46 },
+  scanRegion: SCAN_REGION,
   startGold: 1400,
   opacity: 0.72,
   seeThroughWindow: false,
   hideFromCapture: false,
   autoDetectAugments: true,
-  badgeOffset: 0,
   badgePlacement: "above",
   detectPicks: true,
   shopDetect: true,
   streamerMode: false,
-  skipUpdate: "",
   fullscreenNoticeOff: false,
   showClientGames: true,
+  historySince: "",
   collapsedCards: [],
   srRole: "",
   alwaysOnTop: false,
@@ -328,13 +372,12 @@ export const DEFAULT_SETTINGS: Settings = {
   buildStyles: {},
   leagueImport: DEFAULT_LEAGUE_IMPORT,
   windowLocked: false,
-  favorites: [],
+  favorites: ["Vayne", "MissFortune", "Nilah", "Ezreal"],
   buildChoices: {},
   dataSources: {},
   roleOverrides: null,
 };
 
-/** Merge stored settings with defaults and migrate old values. */
 /** The top-level keys whose value differs between two settings objects (what a save sends). */
 export function settingsPatch(prev: Partial<Settings> | Record<string, unknown>, next: Partial<Settings> | Record<string, unknown>): Record<string, unknown> {
   const a = prev as Record<string, unknown>;
@@ -343,92 +386,49 @@ export function settingsPatch(prev: Partial<Settings> | Record<string, unknown>,
   return out;
 }
 
-export function normalizeSettings(raw: Partial<Settings> | Record<string, unknown>, migrate = false): Settings {
-  const r = raw as Partial<Settings>;
-  const s: Settings = { ...DEFAULT_SETTINGS, ...r, theme: { ...DEFAULT_THEME, ...(r.theme ?? {}) }, buildStyles: { ...(r.buildStyles ?? {}) }, hud: normalizeHud(r.hud) };
-  s.collapsedCards = Array.isArray(r.collapsedCards) ? r.collapsedCards.filter((x): x is string => typeof x === "string").slice(0, 50) : [];
-  // Badge position / size moved into the HUD layout (per mode, set in the layout editor): a HUD
-  // without its own badge layout takes the old global values over, so nothing moves.
-  {
-    const legacy = { badgeOffset: r.badgeOffset, badgeScale: (r.theme as Partial<ThemeSettings> | undefined)?.badgeScale };
-    s.hud = migrateBadgeLayout(s.hud, r.hud, legacy);
-    const byMode = r.hudByMode;
-    if (byMode && typeof byMode === "object" && !Array.isArray(byMode)) {
-      s.hudByMode = {};
-      for (const [k, v] of Object.entries(byMode)) if (v && typeof v === "object") s.hudByMode[k as GameModeKind] = migrateBadgeLayout(normalizeHud(v), v, legacy);
-    }
-  }
-  // v0.1 defaults collided with the NVIDIA overlay (Alt+Z) — move stored *old defaults* off it,
-  // once, at startup (a user who deliberately picks Alt+Z later keeps it).
-  // The HUD's default got leaner (next buy, skills, augments): a HUD whose widgets were never
-  // changed from the old defaults switches once; a customized one is left alone.
-  if (migrate && !(r as { hudV2?: boolean }).hudV2) {
-    (s as Settings & { hudV2?: boolean }).hudV2 = true;
-    const h = (r.hud ?? {}) as Partial<HudSettings>;
-    const untouched = Object.entries(HUD_FULL_WIDGETS).every(([k, v]) => (h[k as keyof HudSettings] ?? v) === v);
-    if (untouched) s.hud = normalizeHud({ ...s.hud, ...hudPreset("standard") });
-  }
-  // Standard got slimmer (no header, no titles, augments off): a HUD still on the old Standard
-  // moves to the new one once; a customized HUD is left alone.
-  if (migrate && !(r as { hudV3?: boolean }).hudV3) {
-    (s as Settings & { hudV3?: boolean }).hudV3 = true;
-    const OLD_STANDARD = { showNextItem: true, showSkillOrder: true, showBuildPath: false, showThreats: false, showAugments: true, showPower: false, showHint: false, showTips: false, compact: false, collapsed: false };
-    const h = s.hud as unknown as Record<string, unknown>;
-    if (Object.entries(OLD_STANDARD).every(([k, v]) => h[k] === v)) s.hud = normalizeHud({ ...s.hud, ...hudPreset("standard") });
-  }
-  // The tiny stats table (Minimal) became the default look: a HUD on Standard moves to it once.
-  if (migrate && !(r as { hudV4?: boolean }).hudV4) {
-    (s as Settings & { hudV4?: boolean }).hudV4 = true;
-    // A HUD saved before the slim look / stats table existed keeps its look: those switches
-    // default to on for new installs only (a HUD still on Standard moves to the table below).
-    const stored = r.hud as Record<string, unknown> | undefined;
-    if (stored && !("slim" in stored) && !("showStats" in stored) && activeHudPreset(s.hud) !== "standard") s.hud = normalizeHud({ ...s.hud, slim: false, showStats: false });
-    if (activeHudPreset(s.hud) === "standard") s.hud = normalizeHud({ ...s.hud, ...hudPreset("minimal") });
-  }
-  // The HUD got more see-through: a panel still on the old 92% background moves to the new default
-  // once (per-mode layouts too); a customized opacity is left alone.
-  if (migrate && !(r as { hudV5?: boolean }).hudV5) {
-    (s as Settings & { hudV5?: boolean }).hudV5 = true;
-    const lighter = (h: HudSettings) => (Math.abs(h.opacity - 0.92) < 0.005 ? normalizeHud({ ...h, opacity: HUD_DEFAULTS.opacity }) : h);
-    s.hud = lighter(s.hud);
-    for (const k of Object.keys(s.hudByMode ?? {}) as GameModeKind[]) if (s.hudByMode[k]) s.hudByMode[k] = lighter(s.hudByMode[k]!);
-  }
-  // The live game page opens on your build now: a stored "players" (the old default) moves once.
-  if (migrate && !(r as { liveV2?: boolean }).liveV2) {
-    (s as Settings & { liveV2?: boolean }).liveV2 = true;
-    s.liveOrder = "build";
-  }
-  // The HUD moved to the middle of the right edge (clear of League's scoreboard and FPS counter):
-  // a HUD still on the old top-right default, never dragged, moves once.
-  if (migrate && !(r as { hudV6?: boolean }).hudV6) {
-    (s as Settings & { hudV6?: boolean }).hudV6 = true;
-    const moved = (h: HudSettings) => (h.position === "top-right" && h.x === null && h.y === null ? normalizeHud({ ...h, position: "right-middle" }) : h);
-    s.hud = moved(s.hud);
-    for (const k of Object.keys(s.hudByMode ?? {}) as GameModeKind[]) if (s.hudByMode[k]) s.hudByMode[k] = moved(s.hudByMode[k]!);
-  }
-  // The show / hide hotkey became the backquote key (easier to reach): a toggle still on the old
-  // Ctrl+Shift+Space default moves once; a custom one is left alone.
-  if (migrate && !(r as { hotkeysV2?: boolean }).hotkeysV2) {
-    (s as Settings & { hotkeysV2?: boolean }).hotkeysV2 = true;
-    if (s.hotkeyToggle === "Ctrl+Shift+Space") s.hotkeyToggle = "`";
-  }
-  // The navy + gold "League" look stopped being the default: move it to the new default once
-  // (it stays available as "Classic" in Appearance, and a later pick of it is kept).
-  if (migrate && !(r as { themeV2?: boolean }).themeV2) {
-    (s as Settings & { themeV2?: boolean }).themeV2 = true;
-    if (s.theme.preset === "league") s.theme = { ...s.theme, preset: "nexis" };
-  }
-  if (migrate && !(r as { hotkeysMigrated?: boolean }).hotkeysMigrated) (s as Settings & { hotkeysMigrated?: boolean }).hotkeysMigrated = true;
-  else return finishNormalize(s);
-  if (s.hotkeyToggle === "Alt+Z") s.hotkeyToggle = DEFAULT_SETTINGS.hotkeyToggle;
-  if (s.hotkeyScan === "Alt+X") s.hotkeyScan = DEFAULT_SETTINGS.hotkeyScan;
-  if (s.hotkeyHud === "Alt+C") s.hotkeyHud = DEFAULT_SETTINGS.hotkeyHud;
-  return finishNormalize(s);
+function withDefaults<T extends object>(defaults: T, raw: unknown): T {
+  const out = { ...defaults, ...(raw && typeof raw === "object" ? raw : {}) } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(defaults)) if (v !== null && typeof v !== "object" && typeof out[k] !== typeof v) out[k] = v;
+  return out as T;
 }
 
-function finishNormalize(s: Settings): Settings {
-  if (!(s.theme.preset in THEME_PRESETS)) s.theme.preset = "nexis";
-  s.leagueImport = { ...DEFAULT_LEAGUE_IMPORT, ...(s.leagueImport ?? {}) };
+const OLD_LOOK = { scale: 1, opacity: 0.86, hoverMode: "off" } as const;
+const OLD_KEYS = { hotkeyHud: "Ctrl+Alt+O", hotkeyHudEdit: "Ctrl+Alt+M" } as const;
+
+function lighterLook(h: HudSettings): HudSettings {
+  const keep = <K extends keyof typeof OLD_LOOK>(k: K) => (h[k] === OLD_LOOK[k] ? HUD_DEFAULTS[k] : h[k]);
+  return { ...h, scale: keep("scale"), opacity: keep("opacity"), hoverMode: keep("hoverMode") };
+}
+
+const nearItems = (h: HudSettings): HudSettings => (h.position === "top-right" && h.x === null ? { ...h, position: HUD_DEFAULTS.position } : h);
+
+export function normalizeSettings(raw: Partial<Settings> | Record<string, unknown>): Settings {
+  const r = raw as Partial<Settings>;
+  const s: Settings = { ...withDefaults(DEFAULT_SETTINGS, r), theme: withDefaults(DEFAULT_THEME, r.theme), buildStyles: { ...(r.buildStyles ?? {}) }, hud: normalizeHud(r.hud), scanRegion: normalizeRegion(r.scanRegion) };
+  s.opacity = Math.min(1, Math.max(0.6, s.opacity));
+  if (s.mode !== "auto" && !(s.mode in MODE_LABEL)) s.mode = DEFAULT_SETTINGS.mode;
+  if (!(s.lastMode in MODE_LABEL)) s.lastMode = DEFAULT_SETTINGS.lastMode;
+  s.collapsedCards = Array.isArray(r.collapsedCards) ? r.collapsedCards.filter((x): x is string => typeof x === "string").slice(0, 50) : [];
+  s.hudByMode = {};
+  if (r.hudByMode && typeof r.hudByMode === "object")
+    for (const [k, v] of Object.entries(r.hudByMode)) if (k in MODE_LABEL && v && typeof v === "object") s.hudByMode[k as GameModeKind] = normalizeHud(v);
+  const look = typeof r.hudLook === "number" ? r.hudLook : 0;
+  if (look < 2) {
+    if (r.hud) s.hud = lighterLook(s.hud);
+    for (const [k, v] of Object.entries(s.hudByMode)) s.hudByMode[k as GameModeKind] = lighterLook(v as HudSettings);
+    for (const [k, old] of Object.entries(OLD_KEYS)) if (s[k as keyof typeof OLD_KEYS] === old) s[k as keyof typeof OLD_KEYS] = DEFAULT_SETTINGS[k as keyof typeof OLD_KEYS];
+  }
+  if (look < 3) {
+    s.hud = nearItems(s.hud);
+    for (const [k, v] of Object.entries(s.hudByMode)) s.hudByMode[k as GameModeKind] = nearItems(v as HudSettings);
+    if (s.hotkeyBoard === "Ctrl+Alt+B") s.hotkeyBoard = DEFAULT_SETTINGS.hotkeyBoard;
+  }
+  if (look < 4 && s.theme.radius === OLD_RADIUS) s.theme.radius = DEFAULT_THEME.radius;
+  s.hudLook = HUD_LOOK;
+  if (!(s.theme.preset in THEME_PRESETS)) s.theme.preset = DEFAULT_THEME.preset;
+  s.theme.scale = Math.min(1.25, Math.max(0.85, s.theme.scale));
+  s.theme.radius = Math.min(20, Math.max(0, s.theme.radius));
+  s.leagueImport = withDefaults(DEFAULT_LEAGUE_IMPORT, s.leagueImport);
   // Additive: only fills the key in (bad entries are ignored when read, see engine/options).
   if (!s.buildChoices || typeof s.buildChoices !== "object" || Array.isArray(s.buildChoices)) s.buildChoices = {};
   else {
@@ -444,45 +444,31 @@ function finishNormalize(s: Settings): Settings {
   if (!s.dataSources || typeof s.dataSources !== "object" || Array.isArray(s.dataSources)) s.dataSources = {};
   if (s.roleOverrides === undefined) s.roleOverrides = null;
   if (s.badgePlacement !== "above" && s.badgePlacement !== "below") s.badgePlacement = "above";
-  if (typeof s.detectPicks !== "boolean") s.detectPicks = true;
-  if (typeof s.shopDetect !== "boolean") s.shopDetect = true;
-  if (typeof s.streamerMode !== "boolean") s.streamerMode = false;
-  if (typeof s.srRole !== "string") s.srRole = "";
-  if (typeof s.alwaysOnTop !== "boolean") s.alwaysOnTop = false;
   if (s.liveOrder !== "players" && s.liveOrder !== "build") s.liveOrder = "build";
   if (!LANGUAGES.some((l) => l.value === s.language)) s.language = "en";
   {
     const d = s.discord as Partial<Settings["discord"]> | undefined;
     s.discord = { enabled: d?.enabled === true, appId: typeof d?.appId === "string" ? d.appId : "" };
   }
-  if (typeof s.hudPerMode !== "boolean") s.hudPerMode = false;
-  if (!s.hudByMode || typeof s.hudByMode !== "object" || Array.isArray(s.hudByMode)) s.hudByMode = {};
-  if (!Array.isArray(s.favorites)) s.favorites = [];
+  if (!Array.isArray(s.favorites)) s.favorites = [...DEFAULT_SETTINGS.favorites];
   else if (s.favorites.some((f) => typeof f !== "string")) s.favorites = s.favorites.filter((f): f is string => typeof f === "string");
-  // The project moved to exodux-dev: an untouched old default stats URL follows it (custom URLs are kept).
-  if (s.statsUrl === "https://raw.githubusercontent.com/burtonexec/NexisOverlay/main/data/stats/aram-mayhem.json") s.statsUrl = DEFAULT_SETTINGS.statsUrl;
   return s;
 }
 
 /** CSS custom properties for a theme (applied on :root by both windows). */
 export function themeVars(t: ThemeSettings, opacity: number): Record<string, string> {
-  const p = THEME_PRESETS[t.preset] ?? THEME_PRESETS.nexis;
+  const p = THEME_PRESETS[t.preset] ?? THEME_PRESETS.nextitem;
   return {
     "--bg-rgb": p.bg,
     "--panel-rgb": p.panel,
     "--text": p.text,
     "--muted": p.muted,
     "--accent": t.accent || p.accent,
-    "--accent-2": p.accent2,
     "--opacity": String(opacity),
     "--ui-scale": String(t.scale),
     "--radius": `${t.radius}px`,
     "--density": t.density === "compact" ? "0.78" : "1",
-    "--badge-scale": String(t.badgeScale),
     "color-scheme": p.light ? "light" : "dark",
-    // UI typography (bundled, works offline): Inter — see src/ui/fonts.css.
-    "--font-display": "var(--nx-display)",
-    "--font-body": "var(--nx-sans)",
   };
 }
 
@@ -493,7 +479,6 @@ export function applyTheme(s: Settings) {
   for (const [k, v] of Object.entries(themeVars(s.theme, solid ? 1 : s.opacity))) root.style.setProperty(k, v);
   root.classList.toggle("nx-solid", solid);
   root.dataset.theme = s.theme.preset;
-  root.dataset.density = s.theme.density;
 }
 
 export interface ChampSelectState {
@@ -507,7 +492,21 @@ export interface ChampSelectState {
   /** Champions offered to you as cards (ARAM / Mayhem "Pick your champion") before you choose. */
   offers?: Champion[];
   /** Your team in pick order, with Riot IDs when the client shows them. */
-  mates?: Array<{ riotId?: string; champion?: Champion; position?: string; isMe: boolean; hover?: Champion }>;
+  mates?: Array<{ riotId?: string; champion?: Champion; position?: string; isMe: boolean; hover?: Champion; locked?: boolean }>;
+  foes?: Foe[];
+  bans?: { ally: Champion[]; enemy: Champion[] };
+}
+
+export interface Foe {
+  cell: number;
+  champion?: Champion;
+  position?: string;
+}
+
+export interface MatchupTable {
+  status: "loading" | "ok" | "error";
+  rows: OpggMatchup[];
+  at: number;
 }
 
 export interface ScanState {
@@ -562,7 +561,10 @@ export interface State {
   /** Your team's champions in champ select's order (its last poll), kept into the loading screen,
    *  which lays your team's cards out in that order. */
   teamOrder: string[];
+  matchups: Record<string, MatchupTable>;
+  timeline: TimelineSample[];
   history: MatchRecord[];
+  account: Account | null;
   stats: StatsDataset | null;
   statsStatus: "none" | "loading" | "ok" | "error";
   web: WebStatsState;
@@ -574,10 +576,9 @@ export interface State {
   intel: IntelEvent[];
   /** The game that just ended (post-game summary), until dismissed. */
   postGame: MatchRecord | null;
-  /** Newer build available on GitHub (checked at startup, every 6 h). */
-  update: UpdateInfo | null;
   /** League runs in exclusive fullscreen: overlays can't draw over it (backend check). */
   fullscreenExclusive: boolean;
+  update: bridge.UpdateStatus | null;
   /** A saved game from before Nexis restarted, waiting for you to recover it or start fresh. */
   recovery: { champion: string; mode: string; augments: string[]; gameTime: number } | null;
   /** Champion tier lists per mode (HexMayhem / OP.GG). */
@@ -654,14 +655,17 @@ let state: State = {
   explore: { champion: "", enemies: [], source: "detected" },
   champSelect: null,
   teamOrder: [],
+  matchups: {},
+  timeline: [],
   history: [],
   stats: null,
   statsStatus: "none",
   web: { champions: {}, global: null, globalAvgWr: 0.5, status: "idle", version: 0 },
   clientInfo: null,
+  account: null,
   scout: { profiles: {} },
-  update: null,
   fullscreenExclusive: false,
+  update: null,
   recovery: null,
   postGame: null,
   eogShowAll: false,
@@ -686,7 +690,7 @@ function syncAugmentMode() {
   const augMode = effectiveMode(state);
   setAugmentPool(augMode === "arena" ? "arena" : "default");
   const on = augMode === "mayhem" || augMode === "arena";
-  if (on !== lastAugmentFlag && currentView === "main" && started) {
+  if (on !== lastAugmentFlag && started) {
     lastAugmentFlag = on;
     void bridge.setAugmentMode(on);
   }
@@ -715,7 +719,7 @@ export function hudSwap(s: Pick<Settings, "hud" | "hudByMode" | "hudPerMode">, f
 let lastHudMode: GameModeKind | undefined;
 function syncHudMode() {
   // Main window only (it owns settings writes; the HUD window follows via settings-changed).
-  if (currentView !== "main" || !started || state.status !== "ready") return;
+  if (!started || state.status !== "ready") return;
   const mode = effectiveMode(state);
   const from = lastHudMode;
   lastHudMode = mode;
@@ -744,21 +748,24 @@ export function useApp<T>(selector: (s: State) => T): T {
 
 // ------------------------------------------------------------------ derived
 
+export const demoMode = (stage: DemoStage): GameModeKind => (stage === "augments" || stage === "stats" ? "mayhem" : "sr");
+
 /** The game being displayed: live game > demo > explore (built from chosen champions). */
 /** The mode currently detected from the game or League client, if any. */
 export function detectedMode(s: State): GameModeKind | undefined {
-  return modeFromGameMode(s.live?.gameMode) ?? modeFromGameMode(s.clientInfo?.gameMode);
+  if (s.demoStage) return demoMode(s.demoStage);
+  return modeFromGameMode(s.live?.gameMode) ?? (s.live?.mapNumber === 11 ? "sr" : undefined) ?? modeFromGameMode(s.clientInfo?.gameMode);
 }
 
-/** The mode used for data: forced in Settings, else detected, else the last detected one. */
+/** The mode used for data: the sample game's own, else forced in Settings, else detected, else the last detected one. */
 export function effectiveMode(s: State): GameModeKind {
-  if (s.settings.mode !== "auto") return s.settings.mode;
-  return detectedMode(s) ?? s.settings.lastMode ?? "mayhem";
+  if (s.settings.mode !== "auto" && !s.demoStage) return s.settings.mode;
+  return detectedMode(s) ?? s.settings.lastMode ?? "sr";
 }
 
 /** Key for per-mode champion stats in `state.web.champions`. */
-export function webKey(mode: GameModeKind, championId: string, position?: string): string {
-  return mode === "sr" ? `sr:${championId}:${position || "main"}` : `${mode}:${championId}`;
+export function webKey(mode: GameModeKind, championId: string, position?: string, vs?: string): string {
+  return mode === "sr" ? `sr:${championId}:${position || "main"}${vs ? `:vs:${vs}` : ""}` : `${mode}:${championId}`;
 }
 
 /** Your Summoner's Rift role for stats: picked on the Build tab, else champ select's assignment. */
@@ -833,6 +840,7 @@ export interface DemoKit {
   owned: string[];
   statCards: StatCard[];
   postGame(data: StaticData): MatchRecord;
+  timeline(stage: DemoStage): TimelineSample[];
   /** Id of the post-game record (it's never added to History). */
   recordId: string;
 }
@@ -892,11 +900,17 @@ export interface Derived {
   /** Settings key for this champion's option picks (webKey) and the picks themselves. */
   choiceKey?: string;
   choice?: BuildChoice;
+  picks?: PickAdvice;
+  builds: BuildOption[];
+  buildIndex: number;
+  laner?: Champion;
+  matchup: "none" | "loading" | "ok" | "few" | "error";
 }
 
 // One computation per window: <DerivedProvider> runs the engine once and every component reads
 // the shared result through useDerived(). Without a provider (tests, isolated mounts) it computes locally.
 const DerivedContext = createContext<Derived | null>(null);
+let shownBuilds: { key?: string; options: BuildOption[]; index: number } = { options: [], index: -1 };
 
 export function DerivedProvider({ children }: { children: ReactNode }) {
   const value = useDerivedCompute();
@@ -959,8 +973,8 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
   const myOverride = game && roles !== NO_OVERRIDES ? roles[playerKey(game.me)] : undefined;
   const lastPosition = myOverride ? opggPosition(myOverride) : champSelectPosition;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const gameMode = useMemo(() => modeOverride ?? effectiveMode(state), [live, clientInfo, settings.mode, settings.lastMode, modeOverride]);
-  const gameModeDetected = !modeOverride && settings.mode === "auto" && !!detectedMode(state);
+  const gameMode = useMemo(() => modeOverride ?? effectiveMode(state), [live, clientInfo, demoStage, settings.mode, settings.lastMode, modeOverride]);
+  const gameModeDetected = !modeOverride && (!!demoStage || settings.mode === "auto") && !!detectedMode(state);
   const choiceKey = baseChampion ? webKey(gameMode, baseChampion.id, lastPosition) : undefined;
   const choice = choiceKey ? settings.buildChoices?.[choiceKey] : undefined;
 
@@ -985,7 +999,39 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
     });
     return { ...r, available: sourcesForMode(gameMode, !!modeDataset), notice: fallbackNotice(r, champion.name) };
   }, [champion, modeDataset, modeHistory, web, settings.webStats, gameMode, lastPosition, pickedSource]);
-  const championStats = source?.stats;
+  const usualStats = source?.stats;
+  const tierRows = useApp((s) => s.tierLists.sr?.rows);
+  const foes = champSelect?.foes;
+  const playing = !champSelect && !!(live || demo);
+  const laneRole = gameMode === "sr" ? (opggPosition(playing ? game?.me.position : undefined) ?? opggPosition(lastPosition) ?? opggPosition(champSelect?.position)) : undefined;
+  const enemyLanes = playing ? (game?.enemies ?? []).map((p) => p.position ?? "").join() : "";
+  const laner = useMemo(() => {
+    if (!laneRole) return undefined;
+    const seats: Seat[] = foes ? foes.map((f) => ({ champion: f.champion, role: opggPosition(f.position) })) : live || demo ? (game?.enemies ?? []).map((p) => ({ champion: p.champion, role: opggPosition(p.position) })) : [];
+    return laneOpponent(foes ? seatRoles(seats, tierRows ?? []) : seats, laneRole);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laneRole, foes, live || demo ? enemiesKey : "", enemyLanes, tierRows]);
+  const versus = source?.active === "opgg" && baseChampion && laner && laner.id !== baseChampion.id ? web.champions[webKey(gameMode, baseChampion.id, laneRole, laner.id)] : undefined;
+  useEffect(() => {
+    if (baseChampion && laner && laner.id !== baseChampion.id && settings.webStats) void ensureChampionStats(gameMode, baseChampion.id, false, laneRole, laner.id);
+  }, [baseChampion, laner, settings.webStats, gameMode, laneRole]);
+  const versusStats = typeof versus === "object" ? versus : undefined;
+  const builds = useMemo(
+    () =>
+      data && champion && source?.statsSource === "global" && usualStats
+        ? buildList({ data, champion, threat, stats: usualStats, variant, variantIsDefault, mode: gameMode, augments: myAugments }, laner && versusStats ? { id: laner.id, stats: versusStats } : undefined)
+        : [],
+    [data, champion, threat, source, usualStats, variant, variantIsDefault, gameMode, myAugments, laner, versusStats],
+  );
+  const ownedKey = live || demo ? (game?.me.items ?? []).map((i) => i.id).join() : "";
+  const buildIndex = useMemo(() => currentBuild(builds, choice, ownedKey ? ownedKey.split(",").map(Number) : []), [builds, choice, ownedKey]);
+  const build = builds[buildIndex];
+  const matchup: Derived["matchup"] = !laner || !versus ? "none" : versus === "loading" || versus === "error" ? versus : builds.some((b) => b.vs) ? "ok" : "few";
+  const championStats = useMemo(() => (build?.vs && usualStats && versusStats ? withMatchup(usualStats, versusStats) : usualStats), [build?.vs, usualStats, versusStats]);
+  const followed = useMemo(() => (build ? { ...choice, core: build.key, vs: build.vs } : choice), [build, choice]);
+  useEffect(() => {
+    if (!modeOverride) shownBuilds = { key: choiceKey, options: builds, index: buildIndex };
+  }, [modeOverride, choiceKey, builds, buildIndex]);
   const statsSource = source?.statsSource ?? "none";
   const statsProvider = source?.active ?? "none";
   // "Baseline" is the plain template: no personal history either. HexMayhem's mode-wide augment
@@ -993,7 +1039,26 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
   const sourceHistory = useMemo(() => (source?.active === "none" && source.selected === "baseline" ? [] : modeHistory), [source?.active, source?.selected, modeHistory]);
   const useHexGlobal = settings.webStats && gameMode !== "arena" && (pickedSource === "auto" || source?.active === "hexmayhem");
 
-  const plan = useMemo(() => {
+  const settledPicks = useRef<SettledPicks | undefined>(undefined);
+  const picks = useMemo(() => {
+    if (!data || !game || gameMode !== "sr" || game.loading || game.ended) return undefined;
+    settledPicks.current = settlePicks(settledPicks.current, {
+      data,
+      me: game.me,
+      champion,
+      enemies: game.enemies,
+      gold: game.gold,
+      gameTime: game.gameTime,
+      position: lastPosition,
+      stats: championStats,
+      style: variantIsDefault ? undefined : variant,
+      choice: followed,
+      meUnknown: game.meUnknown,
+    });
+    return settledPicks.current.advice;
+  }, [data, champion, game, gameMode, lastPosition, championStats, variant, variantIsDefault, followed]);
+
+  const basePlan = useMemo(() => {
     if (!data || !champion || !game) return undefined;
     // The app-wide item map follows the app's mode only (recommendBuild uses `mode` itself).
     if (!modeOverride) setItemMap(itemMapFor(gameMode));
@@ -1011,14 +1076,15 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
       variant,
       variantIsDefault,
       mode: gameMode,
-      choice,
+      choice: followed,
       // Item quests, granted items and item re-weighting from the augments you took.
       augments: myAugments,
     });
     // Only the parts of `game` it reads (live snapshots share unchanged parts, see liveStable.ts):
     // a poll where only the clock moved doesn't rebuild the plan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, champion, game?.me, game?.gold, game?.source, threat, settings.playstyle, settings.startGold, championStats, statsSource, sourceHistory, variant, variantIsDefault, gameMode, choice, myAugments]);
+  }, [data, champion, game?.me, game?.gold, game?.source, threat, settings.playstyle, settings.startGold, championStats, statsSource, sourceHistory, variant, variantIsDefault, gameMode, followed, myAugments]);
+  const plan = useMemo(() => (basePlan && data && (live || demo) ? leadWithPick(basePlan, picks, data, game?.gold ?? 0) : basePlan), [basePlan, picks, data, live, demo, game?.gold]);
 
   // Build-change intel: announce when the enemy team's items change your situational recommendations.
   useEffect(() => {
@@ -1032,7 +1098,6 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
     const ev = buildChanges(prev.plan, plan, { at: live.gameTime, recent: state.intel, data: state.data ?? undefined });
     if (!ev.length) return;
     set((s) => ({ intel: appendIntel(s.intel, ev) }));
-    if (currentView !== "main") return;
     for (const e of ev) {
       if (toastedBuild.has(e.id)) continue;
       toastedBuild.add(e.id);
@@ -1083,7 +1148,7 @@ function useDerivedCompute(modeOverride?: GameModeKind): Derived {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const power = useMemo(() => scoreboardPower(game, data, { mode: gameMode, myChampion: champion }), [data, game?.me, game?.allies, game?.enemies, game?.gameMode, !game, gameMode, champion]);
   const mode: Derived["mode"] = live ? "live" : demo ? "demo" : champSelect ? "champselect" : "explore";
-  return { game, mode, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, levelOrder, guide, advice, shop, power, choiceKey, choice };
+  return { game, mode, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
 }
 
 /** Passive + Q/W/E/R info (names, icons, descriptions) for a champion; [] while loading. */
@@ -1099,6 +1164,20 @@ export function useChampionSpells(championId: string | undefined): ChampionSpell
     };
   }, [version, championId]);
   return spells;
+}
+
+export function useSpellBook(championIds: string[]): SpellBook {
+  const version = useApp((s) => s.data?.version);
+  const [book, setBook] = useState<SpellBook>({});
+  const wanted = championIds.join();
+  useEffect(() => {
+    let alive = true;
+    if (version) for (const id of wanted.split(",").filter(Boolean)) void loadChampionSpells(version, id).then((spells) => alive && spells.length && setBook((b) => ({ ...b, [id]: spells })));
+    return () => {
+      alive = false;
+    };
+  }, [version, wanted]);
+  return book;
 }
 
 /** Riot's title, lore, tips and ratings for a champion (Data Dragon); undefined while loading / unavailable. */
@@ -1169,6 +1248,24 @@ export const actions = {
       set((s) => ({ tierLists: { ...s.tierLists, [mode]: { ...s.tierLists[mode], status: "error", error: String(e) } } }));
     }
   },
+  async loadMatchups(championId: string, position: TierPosition) {
+    if (!state.settings.webStats) return;
+    const key = matchupKey(championId, position);
+    const cur = state.matchups[key];
+    const maxAge = cur?.status === "error" ? 60_000 : STATS_MAX_AGE_H * 3600e3;
+    if (cur && (cur.status === "loading" || Date.now() - cur.at < maxAge)) return;
+    const put = (table: MatchupTable) => set((s) => ({ matchups: { ...s.matchups, [key]: table } }));
+    put({ status: "loading", rows: cur?.rows ?? [], at: Date.now() });
+    try {
+      const rows = parseOpggMatchups(await bridge.fetchText(opggChampionUrl("ranked", championId, position, "counters"), `opgg-ranked-${championId.toLowerCase()}-${position}-counters.html`, STATS_MAX_AGE_H));
+      if (!rows.length) throw new Error("No matchups on the page");
+      noteNet(true);
+      put({ status: "ok", rows, at: Date.now() });
+    } catch (e) {
+      noteNet(false, e);
+      put({ status: "error", rows: cur?.rows ?? [], at: Date.now() });
+    }
+  },
   /** Star / unstar a champion (shown on Home). */
   toggleFavorite(id: string) {
     const favs = state.settings.favorites ?? [];
@@ -1221,7 +1318,6 @@ export const actions = {
   },
   /** Try the stats sites again (the offline note's "Try again", or the network coming back). */
   retryNetwork() {
-    webErrorAt.clear();
     // Failed champion stats are fetched again by the next derive.
     set((s) => ({
       web: { ...s.web, champions: Object.fromEntries(Object.entries(s.web.champions).filter(([, v]) => v !== "error")) },
@@ -1242,14 +1338,15 @@ export const actions = {
     else delete next[key];
     return actions.updateSettings({ buildChoices: next });
   },
-  /** Settings → About → Check for updates. */
-  checkForUpdates() {
-    return checkForUpdate(true);
+  pickBuild(index: number) {
+    const { key, options } = shownBuilds;
+    const b = options[index];
+    if (!key || !b) return;
+    return actions.setBuildChoice(key, { core: b.key, vs: b.vs });
   },
-  /** Never offer this release again (a newer one is offered as usual). */
-  skipUpdate(version: string) {
-    set({ update: null });
-    return actions.updateSettings({ skipUpdate: version });
+  cycleBuild(step: number) {
+    const n = shownBuilds.options.length;
+    if (n > 1) return actions.pickBuild((shownBuilds.index + step + n) % n);
   },
   /** Pick your Summoner's Rift role ("" = auto). In a live game this sets your lane too. */
   setSrRole(role: string) {
@@ -1274,7 +1371,7 @@ export const actions = {
   /** Save a pasted share code's picks (and build style) for its champion + mode; shows that champion. */
   importBuildCode(text: string): { ok: true; champion: string; mode: GameModeKind } | { ok: false; error: string } {
     const b = decodeBuild(text);
-    if (!b) return { ok: false, error: "That isn't a Nexis build code (it starts with NX1-)." };
+    if (!b) return { ok: false, error: "That isn't a Runespike build code (it starts with NX1-)." };
     const champ = state.data ? findChampion(state.data, b.champion) : undefined;
     if (!champ) return { ok: false, error: `Unknown champion in the code: ${b.champion}` };
     const key = webKey(b.mode, champ.id, b.position);
@@ -1364,8 +1461,13 @@ export const actions = {
     await bridge.requestScan();
   },
   async clearHistory() {
+    const settings = actions.updateSettings({ historySince: new Date().toISOString() });
     set({ history: [] });
-    await bridge.saveHistory([]);
+    await Promise.all([settings, bridge.saveHistory([])]);
+  },
+  syncAccount(): Promise<boolean> {
+    accountSync ??= runAccountSync().finally(() => (accountSync = undefined));
+    return accountSync;
   },
   /**
    * History → Import past games: your recent games from the League client's own match history
@@ -1403,15 +1505,44 @@ export const actions = {
 
 // ------------------------------------------------------------------ History: import past games
 
+const ACCOUNT_STORE = "account.json";
+let accountSync: Promise<boolean> | undefined;
+async function runAccountSync(): Promise<boolean> {
+  const account = parseAccount(await bridge.lcuMe());
+  if (!account) return false;
+  set({ account });
+  await bridge.saveStore(ACCOUNT_STORE, account);
+  rememberMe(account.riotId);
+  await importClientGames(state.history.some((m) => m.account === account.riotId) ? 20 : 100, account.riotId, () => state.settings.historySince).catch(() => 0);
+  return true;
+}
+
 let clientImport: Promise<number> | undefined;
 async function runClientImport(max: number): Promise<number> {
+  const account = parseAccount(await bridge.lcuMe().catch(() => null));
+  const added = await importClientGames(max, account?.riotId);
+  if (!state.settings.showClientGames) await actions.updateSettings({ showClientGames: true });
+  return added;
+}
+
+async function importClientGames(max: number, account?: string, since = () => ""): Promise<number> {
   const data = state.data;
   if (!data) throw new Error("Game data is still loading.");
   // The backend serves indexes 0..199.
-  const found = await fetchClientGames(bridge.lcuMatchHistory, Math.min(max, 200), (raw) => parseClientHistory(raw, data.championsByKey));
-  const fresh = found.filter((r) => !state.history.some((m) => m.id === r.id || sameGame(m, r)));
+  const games = await fetchClientGames(bridge.lcuMatchHistory, Math.min(max, 200), (raw) => parseClientHistory(raw, data.championsByKey));
+  const found = games.map((r) => (account ? { ...r, account } : r));
+  const known = (r: MatchRecord) => state.history.find((m) => m.id === r.id || sameGame(m, r));
+  const details = new Map(
+    found.flatMap((r) => {
+      const own = known(r);
+      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account };
+      return own && (own.queue !== next.queue || own.account !== next.account) ? [[own.id, next] as const] : [];
+    }),
+  );
+  if (details.size) set((s) => ({ history: s.history.map((m) => ({ ...m, ...details.get(m.id) })) }));
+  const fresh = found.filter((r) => r.date > since() && !known(r));
   if (fresh.length) await actions.importHistory(fresh);
-  if (!state.settings.showClientGames) await actions.updateSettings({ showClientGames: true });
+  else if (details.size) await bridge.saveHistory(state.history);
   return fresh.length;
 }
 
@@ -1528,7 +1659,7 @@ export function useMigrateBuildChoice(d: Derived) {
   const { choiceKey, choice, championStats, statsSource, plan } = d;
   const variantIsDefault = !d.variant || d.variants[0]?.id === d.variant.id;
   useEffect(() => {
-    if (currentView !== "main" || !choiceKey || !choice || statsSource !== "global" || !plan) return;
+    if (!choiceKey || !choice || statsSource !== "global" || !plan) return;
     if (!needsMigration(choice)) return; // nothing legacy: no index picks, no rune key without shards
     const patch = migrateChoice(choice, {
       rune: runeOptions(championStats).map(runeKey),
@@ -1556,21 +1687,22 @@ export function useLeagueAutoImport(d: Derived) {
   }, [input]);
 
   const meId = champSelect?.me?.id;
+  const importKey = meId && [meId, d.choice?.core, d.choice?.vs].filter(Boolean).join("|");
   const inChampSelect = !!champSelect;
   const statsLoading = state.settings.webStats && statsEntry === "loading";
   useEffect(() => {
     if (!inChampSelect) lastAutoImported = undefined; // next champ select imports again
   }, [inChampSelect]);
   useEffect(() => {
-    if (!li.auto || !(li.runes || li.itemSets) || !meId || currentView !== "main" || statsLoading || state.demoStage) return;
-    if (!autoImportDue(lastAutoImported, meId) || input?.champion.id !== meId || !input.plan) return;
+    if (!li.auto || !(li.runes || li.itemSets) || !meId || statsLoading || state.demoStage) return;
+    if (!autoImportDue(lastAutoImported, importKey) || input?.champion.id !== meId || !input.plan) return;
     const t = setTimeout(() => {
-      if (!autoImportDue(lastAutoImported, meId) || leagueImportInput?.champion.id !== meId) return;
-      lastAutoImported = meId;
+      if (!autoImportDue(lastAutoImported, importKey) || leagueImportInput?.champion.id !== meId) return;
+      lastAutoImported = importKey;
       void runLeagueImport(leagueImportInput, true);
     }, 1500);
     return () => clearTimeout(t);
-  }, [li.auto, li.runes, li.itemSets, meId, statsLoading, input?.champion.id, !!input?.plan]);
+  }, [li.auto, li.runes, li.itemSets, importKey, statsLoading, input?.champion.id, !!input?.plan]);
 }
 
 // ------------------------------------------------------------------ backend wiring
@@ -1578,19 +1710,31 @@ export function useLeagueAutoImport(d: Derived) {
 export interface ChampSelectRaw {
   localPlayerCellId?: number;
   myTeam?: Array<{ cellId: number; championId: number; championPickIntent?: number; assignedPosition?: string; gameName?: string; tagLine?: string; nameVisibilityType?: string }>;
+  theirTeam?: Array<{ cellId: number; championId: number; assignedPosition?: string }>;
+  bans?: { myTeamBans?: number[]; theirTeamBans?: number[] };
+  actions?: Array<Array<{ actorCellId?: number; championId?: number; completed?: boolean; isAllyAction?: boolean; type?: string }>>;
   benchChampions?: Array<{ championId: number }>;
   benchEnabled?: boolean;
   /** Added by the backend: champion keys offered to you as cards. */
   subsetChampionIds?: number[];
 }
 
-function parseChampSelect(raw: ChampSelectRaw | null, data: StaticData): ChampSelectState | null {
+export const matchupKey = (championId: string, position: TierPosition) => `${championId}:${position}`;
+
+export function parseChampSelect(raw: ChampSelectRaw | null, data: StaticData): ChampSelectState | null {
   if (!raw || !raw.myTeam) return null;
   const byKey = (k: number) => data.championsByKey.get(k);
   const meCell = raw.myTeam.find((p) => p.cellId === raw.localPlayerCellId);
   // Hover (pick intent): only while nothing is locked in that slot.
   const hoverOf = (p: { championId: number; championPickIntent?: number }) => (!byKey(p.championId) && p.championPickIntent ? byKey(p.championPickIntent) : undefined);
   const hover = meCell ? hoverOf(meCell) : undefined;
+  const done = (raw.actions ?? []).flat().filter((a) => a?.completed);
+  const picked = new Set(done.filter((a) => a.type === "pick").map((a) => a.actorCellId));
+  const picking = (raw.actions ?? []).flat().some((a) => a?.type === "pick");
+  const bansOf = (listed: number[] | undefined, ally: boolean) => {
+    const keys = [...(listed ?? []), ...done.filter((a) => a.type === "ban" && !!a.isAllyAction === ally).map((a) => a.championId ?? 0)];
+    return [...new Set(keys)].map(byKey).filter((c): c is Champion => !!c);
+  };
   return {
     position: meCell?.assignedPosition || undefined,
     me: meCell ? byKey(meCell.championId) : undefined,
@@ -1603,7 +1747,10 @@ function parseChampSelect(raw: ChampSelectRaw | null, data: StaticData): ChampSe
       position: p.assignedPosition || undefined,
       isMe: p.cellId === raw.localPlayerCellId,
       ...(hoverOf(p) ? { hover: hoverOf(p) } : {}),
+      locked: !!byKey(p.championId) && (!picking || picked.has(p.cellId)),
     })),
+    foes: (raw.theirTeam ?? []).map((p) => ({ cell: p.cellId, champion: byKey(p.championId), position: p.assignedPosition || undefined })),
+    bans: { ally: bansOf(raw.bans?.myTeamBans, true), enemy: bansOf(raw.bans?.theirTeamBans, false) },
     bench: (raw.benchChampions ?? []).map((b) => byKey(b.championId)).filter((c): c is Champion => !!c),
     ...(raw.subsetChampionIds?.length ? { offers: raw.subsetChampionIds.map(byKey).filter((c): c is Champion => !!c) } : {}),
   };
@@ -1621,7 +1768,7 @@ let timelineRec: TimelineRecorder | null = null;
 /** Remember the auto-detected champion so the app stays on it after the game / outside champ select. */
 function rememberChampion(id: string) {
   if (state.explore.champion !== id || state.explore.source !== "detected") set((s) => ({ explore: { ...s.explore, champion: id, source: "detected" } }));
-  if (state.settings.lastChampion !== id && currentView === "main") {
+  if (state.settings.lastChampion !== id) {
     const settings = { ...state.settings, lastChampion: id };
     set({ settings });
     void bridge.saveSettingsRaw({ lastChampion: id }, true, true);
@@ -1629,7 +1776,7 @@ function rememberChampion(id: string) {
 }
 
 function rememberMode(mode: GameModeKind | undefined) {
-  if (!mode || mode === state.settings.lastMode || currentView !== "main") return;
+  if (!mode || mode === state.settings.lastMode) return;
   const settings = { ...state.settings, lastMode: mode };
   set({ settings });
   void bridge.saveSettingsRaw({ lastMode: mode }, true, true);
@@ -1674,7 +1821,7 @@ function onLiveGame(raw: AllGameDataRaw) {
     pickTracker = NEW_TRACKER;
     if (offerActive) {
       offerActive = false;
-      if (currentView === "main") void bridge.setOfferActive(false);
+      void bridge.setOfferActive(false);
     }
     toastedBuild.clear();
     // The same game coming back after a gap in the game's data (it looked over for a few seconds):
@@ -1682,10 +1829,10 @@ function onLiveGame(raw: AllGameDataRaw) {
     const parked = parkedAugments && parkedAugments.key === key && Date.now() - parkedAugments.at < PARK_MS ? parkedAugments.augs : [];
     parkedAugments = null;
     // The main window owns your augments (the HUD layer draws them from its view, app/hudFeed.tsx).
-    set({ ...(currentView === "main" ? { myAugments: parked } : {}), offered: [], scan: { status: "idle" }, intel: [] });
+    set({ myAugments: parked, offered: [], scan: { status: "idle" }, intel: [] });
   }
   // Nexis restarted mid-game (it or the PC crashed): bring back this game's picks, if it's the same game.
-  if (savedSession && currentView === "main" && !snap.loading && !snap.ended) restoreSession(snap, key);
+  if (savedSession && !snap.loading && !snap.ended) restoreSession(snap, key);
   const fromChampSelect = !!state.champSelect;
   if (snap !== state.live || state.champSelect) set({ live: snap, champSelect: null, ...(state.tab === "champselect" ? { tab: "live" as Tab } : {}) });
   // Scoreboard intel: what changed since the last snapshot (items completed, levels, fights).
@@ -1694,14 +1841,16 @@ function onLiveGame(raw: AllGameDataRaw) {
     if (ev.length) set((s) => ({ intel: appendIntel(s.intel, ev) }));
   }
   if (!snap.loading) intelPrev = snap;
-  if (currentView === "main" && state.data) {
+  if (state.data) {
     const before = timelineRec;
     timelineRec = stepTimeline(timelineRec, snap, state.data);
     if (timelineRec !== before) noteSessionChange();
+    const samples = timelineRec?.timeline.samples ?? [];
+    if (samples !== state.timeline) set({ timeline: samples });
   }
   // Open the Live game page once per game: on the loading screen, straight from champ select or
   // from Home (only matters if the overlay is open; never mid-change in Settings or Overlays).
-  if (tabSwitchedFor !== key && currentView === "main" && !snap.ended && (snap.loading || fromChampSelect || state.tab === "home" || tabRestored)) {
+  if (tabSwitchedFor !== key && !snap.ended && (snap.loading || fromChampSelect || state.tab === "home" || tabRestored)) {
     tabSwitchedFor = key;
     if (!keepsTab(state.tab)) set({ tab: "live" });
   }
@@ -1711,7 +1860,7 @@ function onLiveGame(raw: AllGameDataRaw) {
   // Only the main window records history (the HUD window has no augment picks), and never
   // spectated games (no active player).
   rememberMe(raw.activePlayer?.riotId);
-  if (snap.ended && recordedGame !== key && currentView === "main" && (raw.activePlayer?.riotId || raw.activePlayer?.summonerName)) {
+  if (snap.ended && recordedGame !== key && (raw.activePlayer?.riotId || raw.activePlayer?.summonerName)) {
     recordedGame = key;
     clearSession();
     void recordMatch(snap);
@@ -1751,7 +1900,7 @@ function currentSession(now = Date.now()): SavedSession | null {
 /** Something of the session changed: save it within `SESSION_SAVE_MS` (never more often). */
 function noteSessionChange() {
   // Not until a saved session was restored or turned down (it would be overwritten by an empty one).
-  if (currentView !== "main" || !started || savedSession || pendingRecovery || sessionTimer || !state.live || state.demoStage) return;
+  if (!started || savedSession || pendingRecovery || sessionTimer || !state.live || state.demoStage) return;
   sessionTimer = setTimeout(() => {
     sessionTimer = undefined;
     const s = currentSession();
@@ -1765,7 +1914,6 @@ function noteSessionChange() {
 
 /** The game is over (recorded): its session has nothing more to give. */
 function clearSession() {
-  if (currentView !== "main") return;
   if (sessionTimer) clearTimeout(sessionTimer);
   sessionTimer = undefined;
   savedSession = null;
@@ -1838,10 +1986,9 @@ function discardRecovery() {
 
 /** Remember your Riot ID and region (local settings only) so links to your OP.GG profile can be built. */
 function rememberMe(riotId?: string | null) {
-  if (currentView !== "main") return;
   const region = opggRegionFromPlatform(state.clientInfo?.platformId || state.clientInfo?.region || "");
   const patch: Partial<Settings> = {};
-  if (riotId && riotId.includes("#") && riotId !== state.settings.myRiotId) patch.myRiotId = riotId;
+  if (typeof riotId === "string" && riotId.includes("#") && riotId !== state.settings.myRiotId) patch.myRiotId = riotId;
   if (region && region !== state.settings.myRegion) patch.myRegion = region;
   if (Object.keys(patch).length) void actions.updateSettings(patch);
 }
@@ -1889,8 +2036,8 @@ function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch"
 async function saveGameRecord(rec: MatchRecord) {
   const history = [...state.history, rec];
   set({ history, postGame: state.settings.showPostGame ? rec : null });
-  await bridge.saveHistory(history);
   if (state.settings.showPostGame) void bridge.showOverlay();
+  await bridge.saveHistory(history).catch((e) => bridge.diagNote("ui", `match history not saved: ${String(e)}`.slice(0, 300)));
   // End-of-game stats that came in before the record: add them now; else read them in a moment.
   const early = pendingEog && Date.now() - pendingEog.at < 10 * 60_000 ? pendingEog.eog : undefined;
   if (!(early && (await attachEog(early)))) void readEogStats(rec.id);
@@ -1902,7 +2049,7 @@ async function saveGameRecord(rec: MatchRecord) {
 let pendingEog: { eog: EogGame; at: number } | null = null;
 
 function onEogStats(raw: unknown) {
-  if (currentView !== "main" || !state.data) return;
+  if (!state.data) return;
   const eog = parseEogBlock(raw, state.data.championsByKey);
   if (!eog || eog.remake) return;
   void attachEog(eog).then((done) => {
@@ -1951,7 +2098,7 @@ async function readEogStats(id: string) {
  */
 async function recoverUnrecordedGame(snap: GameSnapshot, augments: string[], timeline: GameTimeline | undefined) {
   const champ = snap.me.champion;
-  if (!champ || snap.gameTime < 120 || currentView !== "main") return;
+  if (!champ || snap.gameTime < 120) return;
   for (let i = 0; i < 5; i++) {
     await new Promise((r) => setTimeout(r, i ? 15_000 : 4_000));
     const data = state.data;
@@ -2031,21 +2178,21 @@ function onScan(payload: { ok: boolean; auto?: boolean; error?: string; scan?: {
       : { tracker: pickTracker, picked: undefined };
     pickTracker = step.tracker;
     // Pick-detection trace for Settings → Diagnostics: only when what's on screen changes.
-    if (currentView === "main" && payload.ok && (pickTracker.offer.length || matches.length)) {
+    if (payload.ok && (pickTracker.offer.length || matches.length)) {
       const seen = matches.map((m) => m.augment.name).join(" | ");
       if (seen !== lastTrace) {
         lastTrace = seen;
         bridge.diagNote("picks", `${matches.length} card${matches.length === 1 ? "" : "s"}${seen ? `: ${seen}` : ""}`);
       }
     }
-    if (step.picked && currentView === "main") bridge.diagNote("picks", `picked ${step.picked}${state.settings.detectPicks ? "" : " (detection off)"}`);
+    if (step.picked) bridge.diagNote("picks", `picked ${step.picked}${state.settings.detectPicks ? "" : " (detection off)"}`);
     // Fast scans while an offer is open (cards on screen or the pick still being decided).
     const active = pickTracker.offer.length > 0;
     if (active !== offerActive) {
       offerActive = active;
-      if (currentView === "main") void bridge.setOfferActive(active);
+      void bridge.setOfferActive(active);
     }
-    if (step.picked && currentView === "main" && state.settings.detectPicks && !state.myAugments.includes(step.picked)) actions.takeAugment(step.picked);
+    if (step.picked && state.settings.detectPicks && !state.myAugments.includes(step.picked)) actions.takeAugment(step.picked);
     if (matches.length >= 2) {
       missedScans = 0;
       const names = matches.map((m) => m.augment.name);
@@ -2141,7 +2288,7 @@ function noteNet(ok: boolean, error?: unknown) {
 let lastFetchOk = 0;
 
 /** Loads per-champion stats for a mode. Providers register per mode (HexMayhem for Mayhem, OP.GG for ARAM / SR). */
-export type ChampionStatsProvider = (championId: string, data: StaticData, maxAgeHours: number, position?: string) => Promise<ChampionStats | undefined>;
+export type ChampionStatsProvider = (championId: string, data: StaticData, maxAgeHours: number, position?: string, vs?: string) => Promise<ChampionStats | undefined>;
 const providers: Partial<Record<GameModeKind, ChampionStatsProvider>> = {
   mayhem: async (id, data, maxAge) => {
     // HexMayhem publishes no runes: OP.GG's Mayhem runes page fills them in (failure = no runes).
@@ -2158,8 +2305,12 @@ const providers: Partial<Record<GameModeKind, ChampionStatsProvider>> = {
 };
 const opggProvider =
   (mode: OpggMode): ChampionStatsProvider =>
-  async (id, data, maxAge, pos) => {
+  async (id, data, maxAge, pos, vs) => {
     const position = mode === "ranked" ? pos : undefined;
+    if (vs) {
+      const page = parseOpggChampionPage(await bridge.fetchText(opggChampionUrl(mode, id, position, "build", vs), `opgg-${mode}-${id.toLowerCase()}-${position ?? "main"}-vs-${vs.toLowerCase()}.html`, maxAge));
+      return page && opggToChampionStats(page, data);
+    }
     const get = (page: "build" | "items" | "runes") =>
       bridge
         .fetchText(opggChampionUrl(mode, id, position, page), `opgg-${mode}-${id.toLowerCase()}-${position ?? "main"}-${page}.html`, maxAge)
@@ -2172,33 +2323,43 @@ providers.aram = opggProvider("aram");
 providers.sr = opggProvider("ranked");
 providers.arena = arenaStatsProvider(bridge.fetchText, bridge.fetchJson, registerArenaAugments);
 
-export function registerStatsProvider(mode: GameModeKind, provider: ChampionStatsProvider) {
-  providers[mode] = provider;
-}
-
 /** Stats are refreshed at most this often (hours) unless the user forces a refresh. */
 const STATS_MAX_AGE_H = 3;
 
-async function ensureChampionStats(mode: GameModeKind, id: string, force = false, position = rolePosition(state)) {
-  const key = webKey(mode, id, position);
+async function ensureChampionStats(mode: GameModeKind, id: string, force = false, position = rolePosition(state), vs?: string) {
+  const key = webKey(mode, id, position, vs);
   const prev = state.web.champions[key];
+  const known = typeof prev === "object";
   // 10: failed fetches are retried after 2 minutes instead of never.
-  const retryable = prev === "error" && Date.now() - (webErrorAt.get(key) ?? 0) > 120_000;
+  const retryable = prev !== "loading" && Date.now() - (webTriedAt.get(key) ?? (known ? Infinity : 0)) > (known ? STATS_MAX_AGE_H * 3600e3 : 120_000);
   if (!state.data || (!force && prev && !retryable)) return;
   const provider = providers[mode];
   if (!provider) return;
-  set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "loading" } } }));
+  webTriedAt.set(key, Date.now());
+  if (!known) set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "loading" } } }));
   try {
-    const cs = await provider(id, state.data!, force ? 0 : STATS_MAX_AGE_H, position);
+    const cs = await provider(id, state.data!, force ? 0 : STATS_MAX_AGE_H, position, vs);
     if (!cs) throw new Error("No stats on page");
     set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: cs }, version: s.web.version + 1, fetchedAt: Date.now() } }));
   } catch (e) {
     noteNet(false, e);
-    webErrorAt.set(key, Date.now());
-    set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "error" } } }));
+    if (!known) set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "error" } } }));
   }
 }
-const webErrorAt = new Map<string, number>();
+const webTriedAt = new Map<string, number>();
+
+async function refreshGameData() {
+  const version = state.data?.version;
+  if (!version) return;
+  try {
+    const [latest] = await patchVersions();
+    if (!latest || latest === version) return;
+    const data = await loadStaticData();
+    if (data.version !== version) set({ data });
+  } catch (e) {
+    noteNet(false, e);
+  }
+}
 
 // ------------------------------------------------------------------ OP.GG player scouting
 
@@ -2219,7 +2380,7 @@ async function scoutPlayers(snap: GameSnapshot, gameKey: string) {
 
 /** Fetch OP.GG profiles for these Riot IDs (game or champ select), 3 at a time, cached ~1 h. */
 async function scoutRiotIds(ids: string[], gameKey: string) {
-  if (currentView !== "main" || !state.settings.webStats || state.scout.gameKey === gameKey) return;
+  if (!state.settings.webStats || state.scout.gameKey === gameKey) return;
   const region = opggRegionFromPlatform(state.clientInfo?.platformId || state.clientInfo?.region || "");
   if (!region) return; // need the League client's region first; retried on the next snapshot
   const players = ids.filter((id) => /#/.test(id)); // skip hidden / streamer-mode names
@@ -2258,6 +2419,7 @@ async function clientRecentGames(riotId: string): Promise<RecentGame[]> {
   if (!bridge.lcuScoutAvailable() || !state.data) return [];
   const hit = clientGamesCache.get(riotId);
   if (hit && Date.now() - hit.at < CLIENT_GAMES_TTL) return hit.games;
+  for (const [id, old] of clientGamesCache) if (Date.now() - old.at >= CLIENT_GAMES_TTL) clientGamesCache.delete(id);
   try {
     const puuid = await bridge.lcuPuuid(riotId);
     const games = parseLcuHistory(await bridge.lcuPlayerHistory(puuid, 20), state.data.championsByKey, puuid);
@@ -2270,34 +2432,6 @@ async function clientRecentGames(riotId: string): Promise<RecentGame[]> {
   }
 }
 
-// ------------------------------------------------------------------ update check
-
-const GH_API = "https://api.github.com/repos/exodux-dev/NexisOverlay";
-
-/**
- * A newer release than this app (GitHub API, public repo; cached 6 h unless `force`), with the
- * commit titles since this version. Update opens the releases page; Nexis never replaces its own exe.
- */
-async function checkForUpdate(force = false): Promise<"latest" | "available" | "error" | "dev"> {
-  if (currentView !== "main" || BUILD.sha === "dev") return "dev";
-  const age = force ? 0 : 6;
-  try {
-    const release = await bridge.fetchJson<ReleaseLite>(`${GH_API}/releases/latest`, "update-release.json", age);
-    let changes: string[] = [];
-    if (release?.tag_name && pickUpdate({ release, appVersion: BUILD.version })) {
-      const cmp = await bridge
-        .fetchJson<{ commits?: Array<{ commit?: { message?: string } }> }>(`${GH_API}/compare/${BUILD.sha}...${release.tag_name}`, `update-compare-${BUILD.sha.slice(0, 7)}-${release.tag_name}.json`, 24)
-        .catch(() => undefined);
-      changes = (cmp?.commits ?? []).map((c) => c.commit?.message ?? "").reverse();
-    }
-    const offer = pickUpdate({ release, changes, appVersion: BUILD.version });
-    set({ update: shownUpdate(offer, state.settings.skipUpdate, force) });
-    return offer ? "available" : "latest";
-  } catch {
-    return "error"; // offline or GitHub unreachable: no notice
-  }
-}
-
 async function loadStats() {
   const url = state.settings.statsUrl.trim();
   if (!url) {
@@ -2307,7 +2441,7 @@ async function loadStats() {
   set({ statsStatus: "loading" });
   try {
     const ds = await bridge.fetchJson<StatsDataset>(url, `stats-${url}`, 6);
-    if (!ds || typeof ds !== "object" || !ds.champions) throw new Error("Not a Nexis stats dataset");
+    if (!ds || typeof ds !== "object" || !ds.champions) throw new Error("This file isn't a statistics dataset.");
     set({ stats: ds, statsStatus: "ok", statsError: undefined });
   } catch (e) {
     const msg = String(e);
@@ -2315,7 +2449,7 @@ async function loadStats() {
       stats: null,
       statsStatus: "error",
       statsError: /404/.test(msg)
-        ? "No dataset published at this URL yet — run the stats aggregator (see docs/STATS.md). Using your own match history + baseline builds meanwhile."
+        ? "There is no file at this address yet. Builds work without it."
         : msg,
     });
   }
@@ -2342,7 +2476,7 @@ function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
   }
   // Champ select opens the Live game page (not from Settings or Overlays, mid-change). When nothing is on any
   // more (a dodge), App leaves that page for Home; a game starting keeps it.
-  if (fresh && currentView === "main" && !keepsTab(state.tab)) set({ tab: "live" });
+  if (fresh && !keepsTab(state.tab)) set({ tab: "live" });
   // A champion browsed by hand before queueing isn't a pick preview: until you hover or lock one,
   // champ select shows suggested picks.
   if (fresh && state.explore.source === "manual") set((s) => ({ explore: { ...s.explore, source: "detected" } }));
@@ -2355,14 +2489,17 @@ function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
     // The sample session saves nothing (Riot ID, role, last champion) and scouts no one.
     if (cs?.me) void ensureChampionStats(effectiveMode(state), cs.me.id);
     if (cs?.hover && state.settings.webStats) void ensureChampionStats(effectiveMode(state), cs.hover.id);
-    if (cs && currentView === "main") void actions.loadTierList(effectiveMode(state));
+    if (cs) void actions.loadTierList(effectiveMode(state));
     return;
   }
   if (cs?.position && cs.position !== state.lastPosition) set({ lastPosition: cs.position });
-  if (fresh) rememberMe(cs?.mates?.find((m) => m.isMe)?.riotId);
+  if (fresh) {
+    rememberMe(cs?.mates?.find((m) => m.isMe)?.riotId);
+    void refreshGameData();
+  }
   // A new champ select with an assigned role replaces a role picked by hand earlier (even when
   // it's the same role as last time, so a browsed role never leaks into this game's build).
-  if (fresh && cs?.position && state.settings.srRole && currentView === "main") void actions.updateSettings({ srRole: "" });
+  if (fresh && cs?.position && state.settings.srRole) void actions.updateSettings({ srRole: "" });
   // A new hover replaces a pick-helper preview, so the build follows what you're hovering.
   if (cs && !cs.me && cs.hover && cs.hover.id !== prevHover) {
     const id = cs.hover.id;
@@ -2379,7 +2516,7 @@ function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
   const ids = (cs?.mates ?? []).map((m) => m.riotId).filter((x): x is string => !!x);
   if (ids.length) void scoutRiotIds(ids, `cs:${[...ids].sort().join(",")}`);
   // Champ select helper needs this mode's tier list (bench / trade suggestions).
-  if (cs && currentView === "main") void actions.loadTierList(effectiveMode(state));
+  if (cs) void actions.loadTierList(effectiveMode(state));
 }
 
 // ------------------------------------------------------------------ demo stages
@@ -2410,7 +2547,7 @@ function clearDemoStage() {
   const patch: Partial<State> = { demo: false, demoStage: null };
   if (!state.live) {
     if (stage === "champselect") patch.champSelect = null;
-    Object.assign(patch, { offered: [], offeredSource: "manual", statCards: [], cards: [], myAugments: [], scan: { status: "idle" }, intel: [] } satisfies Partial<State>);
+    Object.assign(patch, { offered: [], offeredSource: "manual", statCards: [], cards: [], myAugments: [], scan: { status: "idle" }, intel: [], timeline: [] } satisfies Partial<State>);
   }
   if (state.postGame && state.postGame.id === demoKit?.recordId) patch.postGame = null;
   if (state.scout.gameKey === DEMO_SCOUT_KEY) patch.scout = { profiles: {} };
@@ -2449,21 +2586,32 @@ function setDemoStage(stage: DemoStage | null) {
       offered: stage === "augments" ? [...demoKit.offered] : [],
       offeredSource: "manual",
       statCards: stage === "stats" ? [...demoKit.statCards] : [],
+      timeline: demoKit.timeline(stage),
     });
   }
   set({ scout: { region: "na", gameKey: DEMO_SCOUT_KEY, profiles: demoKit.profiles(data) } });
-  if (currentView === "main") set({ tab: "live" });
+  set({ tab: "live" });
+}
+
+function onUpdate(update: bridge.UpdateStatus) {
+  const before = state.update;
+  set({ update });
+  const version = update.version ?? "";
+  if (update.justUpdated && !before?.justUpdated) toast(tf("Runespike is now version {version}", { version: BUILD.version }), "good", { id: "updated", detail: t("Your settings and history are unchanged."), duration: 9000 });
+  if (update.stage === before?.stage) return;
+  if (update.stage === "downloading") toast(tf("Installing Runespike {version}…", { version }), "info", { id: "update", detail: t("Your settings stay as they are."), duration: 0 });
+  else if (update.stage === "ready") toast(tf("Runespike {version} is installed", { version }), "good", { id: "update", detail: t("It opens the next time you start Runespike."), duration: 9000 });
+  else if (update.stage === "manual") toast(tf("Runespike {version} is out", { version }), "warn", { id: "update", detail: t("It couldn't be installed in this folder. Download it in Settings → General."), duration: 9000 });
+  else dismissToast("update");
 }
 
 let started = false;
-let currentView: "main" | "hud" = "main";
-export async function init(view: "main" | "hud" = "main") {
+export async function init() {
   if (started) return;
   started = true;
-  currentView = view;
   try {
     const raw = await bridge.getSettingsRaw();
-    const settings = normalizeSettings(raw, view === "main");
+    const settings = normalizeSettings(raw);
     applyTheme(settings);
     set((s) => ({ settings, explore: { ...s.explore, champion: settings.lastChampion || "", source: "detected" } }));
     // Listen right away (not after the static data loads, nor never when that fails): the hud
@@ -2474,10 +2622,11 @@ export async function init(view: "main" | "hud" = "main") {
       applyTheme(settings);
       set({ settings });
     });
-    // Persist migrations (e.g. moved hotkeys) so the backend re-registers them.
-    if (JSON.stringify(raw) !== JSON.stringify(settings) && view === "main") set({ hotkeyErrors: await bridge.saveSettingsRaw(settingsPatch(raw, settings), true, true) });
-    set({ history: await bridge.loadHistory() });
-    if (view === "main") await restorePlace();
+    await bridge.on<bridge.UpdateStatus>("update-status", onUpdate);
+    void bridge.getUpdateStatus().then(onUpdate, () => {});
+    if (JSON.stringify(raw) !== JSON.stringify(settings)) set({ hotkeyErrors: await bridge.saveSettingsRaw(settingsPatch(raw, settings), true, true) });
+    set({ history: await bridge.loadHistory(), account: savedAccount(await bridge.loadStore<unknown>(ACCOUNT_STORE).catch(() => null)) });
+    await restorePlace();
     const data = await loadStaticData((m) => set({ loadingMsg: m }));
     set({ data, status: "ready" });
   } catch (e) {
@@ -2485,22 +2634,21 @@ export async function init(view: "main" | "hud" = "main") {
     set({ status: "error", error: String(e), net: isNetworkError(e) || browserOffline() ? "offline" : state.net });
     return;
   }
-  if (view === "main") {
-    window.addEventListener("offline", () => set({ net: "offline" }));
-    window.addEventListener("online", () => actions.retryNetwork());
-  }
+  window.addEventListener("offline", () => set({ net: "offline" }));
+  window.addEventListener("online", () => actions.retryNetwork());
   void loadStats();
   void loadWebGlobal();
   void loadCombos();
-  void checkForUpdate();
 
-  if (view === "main") await loadSession();
+  await loadSession();
+  await bridge.on<number>("cycle-build", (step) => void actions.cycleBuild(step));
+  await bridge.on<number>(PICK_BUILD_EVENT, (index) => void actions.pickBuild(index));
   await bridge.on<AllGameDataRaw>("live-game", onLiveGame);
   await bridge.on("live-game-ended", () => {
     // No real game to end: leave a demo stage's sample offers alone.
     if (state.demoStage && !state.live) return;
     // Missed the game-over event? Recover the game from the client's match history.
-    if (currentView === "main" && state.live && !state.live.loading && recordedGame !== lastGameKey) {
+    if (state.live && !state.live.loading && recordedGame !== lastGameKey) {
       void recoverUnrecordedGame(state.live, [...state.myAugments], timelineRec?.timeline);
     }
     if (lastGameKey && state.myAugments.length) parkedAugments = { key: lastGameKey, augs: [...state.myAugments], at: Date.now() };
@@ -2511,6 +2659,7 @@ export async function init(view: "main" | "hud" = "main") {
     pickTracker = NEW_TRACKER;
     // The game is over (its record already holds the augments): nothing carries into the next one.
     set({ live: null, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
+    void refreshGameData();
   });
   await bridge.on<ClientInfo>("client-info", (info) => {
     set({ clientInfo: info });
@@ -2520,31 +2669,16 @@ export async function init(view: "main" | "hud" = "main") {
   await bridge.on<ChampSelectRaw | null>("champ-select", (raw) => onChampSelect(raw));
   await bridge.on("augment-scan", onScan);
   await bridge.on<boolean>("shop-open", (open) => set({ shopOpen: !!open }));
-  if (view === "main") {
-    // A scan's result shows on the Live game page (and Augments): it doesn't switch tabs.
-    await bridge.on("augment-scan-started", () => set({ scan: { status: "scanning" } }));
-    await bridge.on<Tab>("navigate", (tab) => set({ tab: navigateTarget(tab) }));
-    await bridge.on<boolean>("fullscreen-exclusive", (on) => set({ fullscreenExclusive: !!on }));
-    void bridge
-      .getFullscreenExclusive()
-      .then((on) => set({ fullscreenExclusive: on }))
-      .catch(() => {});
-    // Tray menu → Check for updates: a found update shows its prompt, anything else a toast.
-    await bridge.on("check-updates", () => void checkUpdatesFromTray());
-    // The League client's end-of-game stats (everyone's damage, gold…): added to the game's record.
-    await bridge.on<unknown>("eog-stats", (raw) => onEogStats(raw));
-  }
-}
-
-async function checkUpdatesFromTray() {
-  const result = await checkForUpdate(true);
-  const msg = {
-    available: "A new version is out: see Update in the top bar.",
-    latest: "You're on the newest version.",
-    error: "Couldn't reach GitHub. Try again later.",
-    dev: "Development build: updates aren't checked.",
-  }[result];
-  toast(msg, result === "error" ? "warn" : result === "available" ? "good" : "info", { id: "update-check" });
+  // A scan's result shows on the Live game page (and Augments): it doesn't switch tabs.
+  await bridge.on("augment-scan-started", () => set({ scan: { status: "scanning" } }));
+  await bridge.on<Tab>("navigate", (tab) => set({ tab: navigateTarget(tab) }));
+  await bridge.on<boolean>("fullscreen-exclusive", (on) => set({ fullscreenExclusive: !!on }));
+  void bridge
+    .getFullscreenExclusive()
+    .then((on) => set({ fullscreenExclusive: on }))
+    .catch(() => {});
+  // The League client's end-of-game stats (everyone's damage, gold…): added to the game's record.
+  await bridge.on<unknown>("eog-stats", (raw) => onEogStats(raw));
 }
 
 /** Reopen the page / sections the main window was on last time (ui.json). */

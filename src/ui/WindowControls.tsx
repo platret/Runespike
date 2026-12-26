@@ -1,5 +1,5 @@
 // Main-window size & placement controls: size presets, lock, edge/corner resize grips,
-// Esc-to-hide and the "use Borderless" hint. Placement itself is saved by the backend
+// Esc-to-hide and League's display mode. Placement itself is saved by the backend
 // (src-tauri/src/window.rs) — nothing here touches settings.json except the lock toggle.
 
 import { t as tx } from "../i18n";
@@ -8,9 +8,11 @@ import { actions, useApp } from "../app/store";
 import {
   WINDOW_PRESETS,
   currentPreset,
+  isMaximized,
   isTauri,
   leagueWindowMode,
   resetWindow,
+  setMiniMode,
   setWindowPreset,
   startResize,
   type LeagueWindowMode,
@@ -19,7 +21,6 @@ import {
 } from "../bridge";
 import { Toggle } from "./controls";
 import { Icon } from "./icons";
-import "./window-controls.css";
 
 // ------------------------------------------------------------------ window size (live)
 
@@ -36,14 +37,24 @@ export function useWindowPreset(): WindowPreset | null {
   return currentPreset(w, h);
 }
 
-/** Double-click on the top bar: Compact ⇄ Standard. */
-export function toggleCompact() {
-  void setWindowPreset(currentPreset() === "compact" ? "standard" : "compact");
+export function useMaximized(): boolean {
+  const [max, setMax] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const check = () => void isMaximized().then((on) => alive && setMax(on));
+    check();
+    window.addEventListener("resize", check);
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", check);
+    };
+  }, []);
+  return max;
 }
 
 function PresetButtons({ active }: { active: WindowPreset | null }) {
   return (
-    <div className="win-presets" role="group" aria-label="Window size">
+    <div className="win-presets" role="group" aria-label={tx("Window size")}>
       {WINDOW_PRESETS.map((p) => (
         <button
           key={p.id}
@@ -70,8 +81,10 @@ function PresetButtons({ active }: { active: WindowPreset | null }) {
 export function WindowMenu() {
   const [open, setOpen] = useState(false);
   const locked = useApp((s) => s.settings.windowLocked);
+  const pickBar = useApp((s) => !!s.champSelect && s.settings.autoShowChampSelect && !s.settings.champSelectFull);
   const active = useWindowPreset();
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -82,6 +95,7 @@ export function WindowMenu() {
       if (e.key === "Escape") {
         e.preventDefault(); // handled: don't also hide the overlay
         setOpen(false);
+        trigger.current?.focus();
       }
     };
     window.addEventListener("mousedown", onDown, true);
@@ -93,28 +107,32 @@ export function WindowMenu() {
   }, [open]);
 
   return (
-    <div className="tb-window" ref={ref}>
+    <div ref={ref} onBlur={(e) => e.relatedTarget && !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
       <button
+        ref={trigger}
         type="button"
-        className={`icon-btn tb-window-btn ${open ? "active" : ""}`}
+        className={`icon-btn ${open ? "active" : ""}`}
         onClick={() => setOpen((o) => !o)}
-        title="Window size & position"
-        aria-label="Window size & position"
+        title={tx("Window size and position")}
+        aria-label={tx("Window size and position")}
         aria-expanded={open}
         aria-haspopup="dialog"
       >
-        <Icon name={locked ? "lock" : "window"} size={15} />
+        <Icon name={locked ? "lock" : "window"} size={16} />
       </button>
       {open && (
-        <div className="win-pop" role="dialog" aria-label="Window size & position">
-          <span className="win-pop-title">{tx("Window size")}</span>
+        <div className="pop win-pop" role="dialog" aria-label={tx("Window size and position")}>
           <PresetButtons active={active} />
-          <Toggle checked={locked} onChange={(windowLocked) => void actions.updateSettings({ windowLocked })} label="Lock position" sub="No dragging or edge-resizing" />
+          <Toggle checked={locked} onChange={(windowLocked) => void actions.updateSettings({ windowLocked })} label="Lock position" sub="No dragging or resizing" />
           <div className="win-pop-foot">
-            <span className="dim small">{tx("Drag the top bar to move \u00b7 edges to resize \u00b7 double-click the bar for Compact")}</span>
-            <button type="button" className="btn btn-ghost btn-sm" disabled={!isTauri} onClick={() => void resetWindow()}>
-              {tx("Re-center")}
+            <button type="button" className="btn btn-sm" disabled={!isTauri} onClick={() => void resetWindow()}>
+              {tx("Center window")}
             </button>
+            {pickBar && (
+              <button type="button" className="btn btn-sm" onClick={() => void setMiniMode(true)}>
+                {tx("Shrink to pick bar")}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -138,7 +156,8 @@ const GRIPS: Array<{ dir: ResizeDirection; cls: string }> = [
 /** Invisible edge/corner handles (the window has no native frame). */
 export function ResizeGrips() {
   const locked = useApp((s) => s.settings.windowLocked);
-  if (!isTauri || locked) return null;
+  const max = useMaximized();
+  if (!isTauri || locked || max) return null;
   return (
     <div className="resize-grips" aria-hidden="true">
       {GRIPS.map((g) => (
@@ -178,7 +197,7 @@ export function useEscToHide() {
 
 let modeCache: LeagueWindowMode | null = null;
 
-/** League's display mode, read-only (refreshed each time the card mounts). */
+/** League's display mode, read-only (refreshed each time the row mounts). */
 export function useLeagueWindowMode(): LeagueWindowMode | null {
   const [mode, setMode] = useState<LeagueWindowMode | null>(modeCache);
   useEffect(() => {
@@ -194,60 +213,4 @@ export function useLeagueWindowMode(): LeagueWindowMode | null {
     };
   }, []);
   return mode;
-}
-
-/** "League must run in Borderless or Windowed" — with the detected mode when we can read it. */
-export function DisplayModeNote({ compact = false }: { compact?: boolean }) {
-  const m = useLeagueWindowMode();
-  const bad = m?.mode === "fullscreen";
-  const good = m?.mode === "borderless" || m?.mode === "windowed";
-  return (
-    <div className={`display-note ${bad ? "bad" : good ? "good" : ""} ${compact ? "compact" : ""}`}>
-      <Icon name={bad ? "warning" : good ? "check" : "info"} size={15} />
-      <span>
-        {bad ? (
-          tx("League is set to Fullscreen: overlays can't appear over it. In League: Settings → Video → Window Mode → Borderless.")
-        ) : good ? (
-          tx(m?.mode === "borderless" ? "League runs in Borderless mode: the overlay can appear over the game." : "League runs in Windowed mode: the overlay can appear over the game.")
-        ) : (
-          tx("Play League in Borderless (or Windowed) mode: Settings → Video → Window Mode. Exclusive Fullscreen can't show overlays.")
-        )}
-      </span>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Settings card body
-
-export function WindowSettings() {
-  const locked = useApp((s) => s.settings.windowLocked);
-  const fsNoticeOff = useApp((s) => s.settings.fullscreenNoticeOff);
-  const active = useWindowPreset();
-  return (
-    <>
-      <PresetButtons active={active} />
-      <Toggle
-        checked={locked}
-        onChange={(windowLocked) => void actions.updateSettings({ windowLocked })}
-        label="Lock position"
-        sub="Turns off dragging the top bar and resizing from the edges"
-      />
-      <div className="field-row">
-        <div className="field-text">
-          <span className="field-label">{tx("Position")}</span>
-          <span className="field-hint">{tx("Size and position are remembered. Re-center to put it back on the game's monitor.")}</span>
-        </div>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!isTauri} onClick={() => void resetWindow()}>
-          {tx("Re-center")}
-        </button>
-      </div>
-      <DisplayModeNote />
-      <Toggle
-        checked={!fsNoticeOff}
-        onChange={(on) => void actions.updateSettings({ fullscreenNoticeOff: !on })}
-        label="Warn when League is in fullscreen"
-        sub="A notice at the top of the window while League runs in exclusive fullscreen, where overlays can't appear"
-      />
-    </>
-  );
 }

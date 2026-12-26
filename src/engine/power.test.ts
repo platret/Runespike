@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoAllGameData, makeFixtureStaticData } from "../dev/fixture";
 import { parseLiveGame } from "./live";
-import { buildingToward, categoryOf, laneMatchups, scoreboardPower, shortGold, signedGold, teamDiffText, teamPower } from "./power";
+import { buildingToward, categoryOf, laneMatchups, scoreboardPower, shortGold, signedGold, teamPower } from "./power";
 import { findItem } from "./staticData";
 import type { GameSnapshot, PlayerState } from "./types";
 
@@ -214,9 +214,6 @@ describe("text", () => {
     expect(signedGold(2100)).toBe("+2.1k");
     expect(signedGold(-850)).toBe("−850");
     expect(signedGold(0)).toBe("±0");
-    expect(teamDiffText(-2100)).toBe("Enemy team +2.1k item gold");
-    expect(teamDiffText(1000)).toBe("Your team +1k item gold");
-    expect(teamDiffText(120)).toBe("Even item gold");
   });
 });
 

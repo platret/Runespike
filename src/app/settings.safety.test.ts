@@ -14,19 +14,16 @@ describe("settings normalization is additive", () => {
     leagueImport: { runes: true },
     windowLocked: true,
     someFutureKey: { kept: true },
-    hotkeysMigrated: true,
   };
 
   it("keeps every user value, including keys it doesn't know", () => {
-    for (const migrate of [false, true]) {
-      const s = normalizeSettings(user, migrate) as unknown as Record<string, unknown>;
-      for (const [k, v] of Object.entries(user)) {
-        if (k === "theme" || k === "leagueImport") continue;
-        expect(s[k], k).toEqual(v);
-      }
-      expect((s.theme as { scale: number }).scale).toBe(1.1);
-      expect(s.leagueImport).toEqual({ runes: true, itemSets: false, auto: false });
+    const s = normalizeSettings(user) as unknown as Record<string, unknown>;
+    for (const [k, v] of Object.entries(user)) {
+      if (k === "theme" || k === "leagueImport") continue;
+      expect(s[k], k).toEqual(v);
     }
+    expect((s.theme as { scale: number }).scale).toBe(1.1);
+    expect(s.leagueImport).toEqual({ runes: true, itemSets: false, auto: false });
   });
 
   it("adds missing keys with defaults", () => {
@@ -37,18 +34,35 @@ describe("settings normalization is additive", () => {
     expect(s.theme.preset).toBe(DEFAULT_SETTINGS.theme.preset);
   });
 
-  it("moves the old Alt+Z defaults once, never a deliberate choice afterwards", () => {
-    const old = normalizeSettings({ hotkeyToggle: "Alt+Z", hotkeyScan: "Ctrl+Q" }, true) as unknown as Record<string, unknown>;
-    expect(old.hotkeyToggle).toBe(DEFAULT_SETTINGS.hotkeyToggle);
-    expect(old.hotkeyScan).toBe("Ctrl+Q");
-    expect(old.hotkeysMigrated).toBe(true);
-    const later = normalizeSettings({ hotkeyToggle: "Alt+Z", hotkeysMigrated: true }, true);
-    expect(later.hotkeyToggle).toBe("Alt+Z");
+  it("keeps the player's own hotkeys", () => {
+    const s = normalizeSettings({ hotkeyToggle: "Alt+Z", hotkeyScan: "Ctrl+Q", hotkeyBig: "" });
+    expect(s).toMatchObject({ hotkeyToggle: "Alt+Z", hotkeyScan: "Ctrl+Q", hotkeyBig: "", hotkeyHud: DEFAULT_SETTINGS.hotkeyHud });
+  });
+
+  it("falls back to defaults for broken values", () => {
+    const s = normalizeSettings({ hotkeyBig: 5, hudBig: "yes", opacity: 40, lastMode: "moon", scanRegion: "all", hud: { scale: 99, opacity: -1 } } as never);
+    expect(s).toMatchObject({ hotkeyBig: "Tab", hudBig: true, opacity: 1, lastMode: DEFAULT_SETTINGS.lastMode, scanRegion: DEFAULT_SETTINGS.scanRegion });
+    expect(s.hud.scale).toBeLessThanOrEqual(2);
+    expect(s.hud.opacity).toBeGreaterThan(0);
+    const junk = normalizeSettings({ theme: { scale: "big", radius: 900, density: 5, accent: null }, leagueImport: { runes: 5, itemSets: true } } as never);
+    expect(junk.theme).toEqual({ ...DEFAULT_SETTINGS.theme, radius: 20 });
+    expect(junk.leagueImport).toEqual({ runes: false, itemSets: true, auto: false });
+  });
+
+  it("moves only the old default corners to the new look", () => {
+    expect(normalizeSettings({ hudLook: 3, theme: { preset: "nextitem", radius: 10 } } as never).theme.radius).toBe(DEFAULT_SETTINGS.theme.radius);
+    expect(normalizeSettings({ hudLook: 3, theme: { preset: "nextitem", radius: 14 } } as never).theme.radius).toBe(14);
+    expect(normalizeSettings({ ...DEFAULT_SETTINGS, theme: { ...DEFAULT_SETTINGS.theme, radius: 10 } }).theme.radius).toBe(10);
+  });
+
+  it("shows the introduction until it was finished once", () => {
+    expect(normalizeSettings({}).onboarded).toBe(false);
+    expect(normalizeSettings({ onboarded: true }).onboarded).toBe(true);
   });
 
   it("doesn't mutate the stored object", () => {
     const raw = JSON.parse(JSON.stringify(user));
-    normalizeSettings(raw, true);
+    normalizeSettings(raw);
     expect(raw).toEqual(user);
   });
 });
@@ -77,7 +91,7 @@ describe("build option picks (settings.buildChoices)", () => {
     expect(normalizeSettings({}).buildChoices).toEqual({});
     expect(DEFAULT_SETTINGS.buildChoices).toEqual({});
     const stored = { "sr:Ahri:mid": { rune: 1, core: 2 }, "aram:Jinx": { boots: 0 }, "sr:Jinx:adc": { core: "3031,3094,3036", spells: "4+7" } };
-    expect(normalizeSettings({ buildChoices: stored }, true).buildChoices).toEqual(stored);
+    expect(normalizeSettings({ buildChoices: stored }).buildChoices).toEqual(stored);
     expect(normalizeSettings({ buildChoices: "junk" } as unknown as Record<string, unknown>).buildChoices).toEqual({});
   });
 });
@@ -87,7 +101,7 @@ describe("data source picks (settings.dataSources)", () => {
     expect(normalizeSettings({}).dataSources).toEqual({});
     expect(DEFAULT_SETTINGS.dataSources).toEqual({});
     const stored = { mayhem: "opgg", sr: "personal" };
-    expect(normalizeSettings({ dataSources: stored }, true).dataSources).toEqual(stored);
+    expect(normalizeSettings({ dataSources: stored }).dataSources).toEqual(stored);
     expect(normalizeSettings({ dataSources: "bad" } as never).dataSources).toEqual({});
   });
 });
@@ -96,7 +110,7 @@ describe("role overrides (settings.roleOverrides)", () => {
   it("adds null for old settings and keeps stored overrides", () => {
     expect(normalizeSettings({}).roleOverrides).toBeNull();
     const stored = { game: "CLASSIC|a|b", roles: { "CHAOS:Vladimir": "MIDDLE" as const } };
-    expect(normalizeSettings({ roleOverrides: stored }, true).roleOverrides).toEqual(stored);
+    expect(normalizeSettings({ roleOverrides: stored }).roleOverrides).toEqual(stored);
   });
 });
 
@@ -105,21 +119,6 @@ describe("badge placement (settings.badgePlacement)", () => {
     expect(normalizeSettings({}).badgePlacement).toBe("above");
     expect(normalizeSettings({ badgePlacement: "below" }).badgePlacement).toBe("below");
     expect(normalizeSettings({ badgePlacement: "sideways" } as never).badgePlacement).toBe("above");
-  });
-});
-
-describe("theme v2 (Nexis default, League kept as Classic)", () => {
-  it("new installs get the Nexis theme", () => {
-    expect(normalizeSettings({}).theme.preset).toBe("nexis");
-  });
-  it("moves the old League default to Nexis once; a later pick of Classic is kept", () => {
-    const old = normalizeSettings({ theme: { preset: "league" } } as never, true) as unknown as { theme: { preset: string }; themeV2: boolean };
-    expect(old.theme.preset).toBe("nexis");
-    expect(old.themeV2).toBe(true);
-    const later = normalizeSettings({ theme: { preset: "league" }, themeV2: true } as never, true);
-    expect(later.theme.preset).toBe("league");
-    // Other presets are never touched.
-    expect(normalizeSettings({ theme: { preset: "void" } } as never, true).theme.preset).toBe("void");
   });
 });
 
@@ -195,14 +194,37 @@ describe("Rift role keys (mid / middle)", () => {
   });
 });
 
-describe("HUD v2: leaner default", () => {
-  it("an untouched HUD ends on the tiny stats table (via Standard), a customized one is kept", () => {
-    const untouched = normalizeSettings({ hud: { x: 0.9, y: 0.1 } } as never, true);
-    expect(untouched.hud).toMatchObject({ showStats: true, showBuildPath: false, showThreats: false, showHint: false, compact: true, x: 0.9 });
-    const custom = normalizeSettings({ hud: { showThreats: false, showBuildPath: true } } as never, true);
-    expect(custom.hud.showBuildPath).toBe(true);
-    // Only once.
-    const later = normalizeSettings({ hudV2: true, hud: { showBuildPath: true, showThreats: true, showHint: true } } as never, true);
-    expect(later.hud.showBuildPath).toBe(true);
+describe("overlay defaults", () => {
+  it("only the item panel shows, top right, small and see-through, and Tab opens the full view", () => {
+    const s = normalizeSettings({});
+    expect(s).toMatchObject({ hudEnabled: true, hudBig: true, hotkeyBig: "Tab", hotkeyToggle: "Ctrl+Alt+N", hotkeyHud: "Alt+Shift+X", hotkeyHudEdit: "Alt+Shift+M", hotkeyBuildPrev: "Alt+Shift+Left", hotkeyBuildNext: "Alt+Shift+Right", hotkeyScan: "Ctrl+Alt+S", hotkeyBoard: "Alt+X" });
+    expect(s).toMatchObject({ autoDetectAugments: true, detectPicks: true, loadingTags: true, shopDetect: true });
+    expect(s.hud).toMatchObject({ position: "items", showNextItem: true, showStats: false, levelArrows: false, pickReminder: false, showSkillOrder: false, showBuildPath: false, showThreats: false, idleDim: false, hoverMode: "fade", scale: 0.85, opacity: 0.45 });
+  });
+
+  it("moves settings that were never touched to the lighter look, once", () => {
+    const old = { hud: { scale: 1, opacity: 0.86, hoverMode: "off", x: 0.3, y: 0.4 }, hotkeyHud: "Ctrl+Alt+O", hotkeyHudEdit: "Ctrl+Alt+M" };
+    const s = normalizeSettings(old);
+    expect(s.hud).toMatchObject({ scale: 0.85, opacity: 0.45, hoverMode: "fade", x: 0.3, y: 0.4 });
+    expect(s).toMatchObject({ hotkeyHud: "Alt+Shift+X", hotkeyHudEdit: "Alt+Shift+M" });
+    const again = normalizeSettings({ ...s, hotkeyHud: "Ctrl+Alt+O", hud: { ...s.hud, scale: 1, opacity: 0.86, hoverMode: "off" } });
+    expect(again.hud).toMatchObject({ scale: 1, opacity: 0.86, hoverMode: "off" });
+    expect(again.hotkeyHud).toBe("Ctrl+Alt+O");
+  });
+
+  it("moves an overlay that was never moved next to the items, once, and leaves the rest of its look alone", () => {
+    const old = { hudLook: 2, hotkeyBoard: "Ctrl+Alt+B", hud: { position: "top-right", x: null, y: null, scale: 1, opacity: 0.86 } };
+    const s = normalizeSettings(old);
+    expect(s.hud).toMatchObject({ position: "items", scale: 1, opacity: 0.86 });
+    expect(s.hotkeyBoard).toBe("Alt+X");
+    expect(normalizeSettings({ ...s, hud: { ...s.hud, position: "top-right" } }).hud.position).toBe("top-right");
+    expect(normalizeSettings({ ...old, hud: { ...old.hud, x: 0.3, y: 0.4 } }).hud).toMatchObject({ position: "top-right", x: 0.3, y: 0.4 });
+    expect(normalizeSettings({ ...old, hud: { ...old.hud, position: "bottom-left" } }).hud.position).toBe("bottom-left");
+  });
+
+  it("keeps a look and shortcuts the user chose", () => {
+    const s = normalizeSettings({ hud: { scale: 1.2, opacity: 0.6, hoverMode: "hide" }, hotkeyHud: "F9" });
+    expect(s.hud).toMatchObject({ scale: 1.2, opacity: 0.6, hoverMode: "hide" });
+    expect(s).toMatchObject({ hotkeyHud: "F9", hotkeyHudEdit: "Alt+Shift+M" });
   });
 });

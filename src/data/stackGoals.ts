@@ -27,13 +27,13 @@ export const STACK_PLANS: Record<string, StackPlan> = {
       { stacks: 125, unlock: "Q burns targets", by: { sr: 15, aram: 11, mayhem: 8 } },
       { stacks: 225, unlock: "Q executes low-HP targets", by: { sr: 25, aram: 18, mayhem: 14 } },
     ],
-    tip: "Q champions and Q-kill minions to stack — every ability hit on a champion counts. Don't skip waves for fights you can't win before 25 stacks.",
+    tip: "Q champions and Q-kill minions to stack. Every ability hit on a champion counts. Don't skip waves for fights you can't win before 25 stacks.",
   },
   Veigar: {
     name: "Phenomenal Evil",
     goals: [
       { stacks: 100, unlock: "Solid one-shot potential with R", by: { sr: 14, aram: 10, mayhem: 8 } },
-      { stacks: 250, unlock: "Huge AP lead — E/W combos delete squishies", by: { sr: 25, aram: 18, mayhem: 14 } },
+      { stacks: 250, unlock: "Huge AP lead, E/W combos delete squishies", by: { sr: 25, aram: 18, mayhem: 14 } },
       { stacks: 500, unlock: "Late-game monster", by: { sr: 40, aram: 28, mayhem: 22 } },
     ],
     tip: "Last-hit minions with Q (2 per Q in ARAM waves) and hit champions with abilities for stacks.",
@@ -45,7 +45,7 @@ export const STACK_PLANS: Record<string, StackPlan> = {
       { stacks: 300, unlock: "Q chunks squishies", by: { sr: 25, aram: 18, mayhem: 14 } },
       { stacks: 500, unlock: "Q one-shots carries", by: { sr: 35, aram: 26, mayhem: 20 } },
     ],
-    tip: "Last-hit every minion you can with Q — Q kills on champions and large monsters give more stacks.",
+    tip: "Last-hit every minion you can with Q. Q kills on champions and large monsters give more stacks.",
   },
   Senna: {
     name: "Mist / Absolution",
@@ -80,7 +80,7 @@ export const STACK_PLANS: Record<string, StackPlan> = {
   Chogath: {
     name: "Feast",
     goals: [{ stacks: 6, unlock: "Max size from champion Feasts", by: { sr: 25, aram: 18, mayhem: 14 } }],
-    tip: "Use R on champions when possible — champion Feasts give the full stack; minions only half.",
+    tip: "Use R on champions when possible. Champion Feasts give the full stack; minions only half.",
   },
 };
 

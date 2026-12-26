@@ -7,7 +7,6 @@ import {
   cleanGameText,
   countUnknown,
   formatRanks,
-  parseBurn,
   parseRichText,
   resolveExpression,
   resolvePlaceholders,
@@ -124,12 +123,6 @@ describe("ability helpers", () => {
     expect(formatRanks([9, 8, 7.5])).toBe("9/8/7.5");
     expect(formatRanks([0.1 + 0.2])).toBe("0.3");
     expect(formatRanks([])).toBe("?");
-  });
-  it("parses burn strings", () => {
-    expect(parseBurn("9/8/7/6/5")).toEqual([9, 8, 7, 6, 5]);
-    expect(parseBurn("7")).toEqual([7]);
-    expect(parseBurn("n/a")).toEqual([]);
-    expect(parseBurn(undefined)).toEqual([]);
   });
   it("builds the cost line from resource + champion resource name", () => {
     expect(abilityCost(AHRI_Q, "Mana")).toBe("55/65/75/85/95 Mana");

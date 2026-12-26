@@ -2,7 +2,7 @@
 // suggests may hold two of a group — core options, build order, situational list, swaps.
 
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { makeFixtureRaw } from "../dev/fixture";
 import { ARCHETYPE_BUILDS, CHAMPION_BUILDS } from "../data/itemKb";
 import { itemGroup, uniqueByGroup } from "./augmentItems";
@@ -11,8 +11,13 @@ import { assembleStaticData, findChampion, findItem } from "./staticData";
 import { analyzeEnemies } from "./threat";
 import type { ChampionStats, Item, PlayerState, StaticData } from "./types";
 import { variantsFor } from "./variants";
-import { setLanguage } from "../i18n";
+import { loadLanguage, setLanguage } from "../i18n";
 import { te } from "../i18nText";
+
+beforeAll(async () => {
+  await loadLanguage("es");
+  await loadLanguage("pt");
+});
 
 const raw = makeFixtureRaw();
 // The shared fixture has two Hydras; Ultra Hydra needs the third.

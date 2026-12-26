@@ -1,330 +1,157 @@
-/* ==================================================================
-   Game timeline (prefix gtl-): item timings, item-gold chart and
-   CS/min + KDA trends. Used in the post-game summary (portal on
-   <body>) and the History match detail, so only :root tokens.
-   ================================================================== */
-
 .gtl {
-  --gtl-you: var(--gold);
-  --gtl-team: var(--blue);
-  --gtl-enemy: var(--red);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-width: 0;
+  gap: 12px;
 }
-.gtl-row {
+.gtl-keys {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.gtl-row-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
   flex-wrap: wrap;
-}
-.gtl-label,
-.gtl-trend-label {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--title);
-}
-.gtl-headline {
-  font-size: 12.5px;
+  gap: 4px 20px;
   color: var(--text-2);
+  font-size: var(--fs-small);
 }
-.gtl-headline strong {
-  color: var(--gold-text);
-  font-weight: 700;
+.gtl-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.gtl-muted {
+.gtl-key b,
+.gtl-tip b {
+  color: var(--text);
+  font-weight: var(--fw-strong);
+}
+.gtl-swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.gtl-swatch.gtl-buy {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.gtl-you {
+  --ink: var(--text);
+}
+.gtl-team {
+  --ink: var(--ap);
+}
+.gtl-enemy {
+  --ink: var(--bad);
+}
+.gtl-swatch:not(.gtl-buy) {
+  background: var(--ink);
+}
+
+.gtl-plot {
+  position: relative;
+}
+.gtl-plot svg {
+  display: block;
+}
+.gtl-plot text {
+  fill: var(--muted);
   font-size: 12px;
-  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.gtl-sr {
+.gtl-grid {
+  stroke: var(--line);
+}
+.gtl-half {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.gtl-level line,
+.pf-patch-mark line {
+  stroke: var(--line-strong);
+  stroke-dasharray: 3 4;
+}
+.gtl-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gtl-line.gtl-you {
+  stroke-width: 2.5;
+}
+.gtl-dot {
+  fill: var(--ink);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.gtl-dot.gtl-buy {
+  fill: var(--gold);
+}
+.gtl-band {
+  fill: var(--raised);
+}
+.gtl-cross {
+  stroke: var(--faint);
+}
+.gtl-tip {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
+  top: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--raised);
+  color: var(--text-2);
+  font-size: var(--fs-small);
   white-space: nowrap;
+  pointer-events: none;
+}
+.gtl-tip-left {
+  margin-left: -14px;
+  transform: translateX(-100%);
+}
+.gtl-tip .gtl-key {
+  justify-content: space-between;
+}
+.gtl-tip .gtl-key b {
+  margin-left: auto;
 }
 
-/* Item timings and the CS/min + KDA tiles share a row; the tiles wrap below when the timings
-   need the width (many items, long headline). */
-.gtl-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 12px 16px;
-  min-width: 0;
-}
-.gtl-timings {
-  flex: 1 1 auto;
-  max-width: 100%;
-}
-.gtl-top > .gtl-trends {
-  flex: 1 0 300px;
-  max-width: 100%;
-}
-
-/* item timings */
-.gtl-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 6px;
+.gtl-build {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 16px 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .gtl-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 4px 3px;
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
-}
-.gtl-item + .gtl-item::before {
-  content: "";
-  position: absolute;
-  left: -5px;
-  top: 19px;
-  width: 4px;
-  height: 1px;
-  background: var(--frame-subtle);
-}
-.gtl-item-t {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-2);
-}
-.gtl-item-boots .gtl-item-t {
-  color: var(--muted);
-}
-.gtl-item-spike {
-  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
-  background: color-mix(in srgb, var(--gold) 9%, transparent);
-}
-.gtl-item-spike .gicon {
-  border-color: var(--gold) !important;
-  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--gold) 70%, transparent);
-}
-.gtl-item-spike .gtl-item-t {
-  color: var(--gold-text);
-}
-
-/* chart */
-.gtl-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: 11.5px;
-  color: var(--text-2);
-}
-.gtl-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.gtl-key line {
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-.gtl-key.gtl-you line {
-  stroke: var(--gtl-you);
-}
-.gtl-key.gtl-team line {
-  stroke: var(--gtl-team);
-  stroke-dasharray: 5 3;
-}
-.gtl-key.gtl-enemy line {
-  stroke: var(--gtl-enemy);
-  stroke-dasharray: 1.5 3;
-}
-.gtl-key-buy circle {
-  fill: rgb(var(--bg-rgb));
-  stroke: var(--gtl-you);
-  stroke-width: 2;
-}
-.gtl-plot {
-  position: relative;
-  margin-top: 6px;
-}
-.gtl-plot svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-  touch-action: none;
-}
-.gtl-grid line {
-  stroke: rgba(var(--ink-rgb), 0.07);
-  stroke-width: 1;
-}
-.gtl-grid text,
-.gtl-axis {
-  font-family: var(--font-body);
-  font-size: 10px;
-  fill: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.gtl-lvl line {
-  stroke: rgba(var(--ink-rgb), 0.14);
-  stroke-dasharray: 2 3;
-}
-.gtl-lvl text {
-  font-family: var(--font-body);
-  font-size: 9.5px;
-  font-weight: 600;
-  fill: var(--muted);
-}
-.gtl-line {
-  fill: none;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.gtl-line.gtl-you {
-  stroke: var(--gtl-you);
-  stroke-width: 2.25;
-}
-.gtl-line.gtl-team {
-  stroke: var(--gtl-team);
-  stroke-dasharray: 6 4;
-  opacity: 0.9;
-}
-.gtl-line.gtl-enemy {
-  stroke: var(--gtl-enemy);
-  stroke-dasharray: 1.5 4;
-  opacity: 0.9;
-}
-.gtl-buy {
-  fill: rgb(var(--bg-rgb));
-  stroke: var(--gtl-you);
-  stroke-width: 2;
-}
-.gtl-cross line {
-  stroke: rgba(var(--ink-rgb), 0.3);
-}
-.gtl-cross circle {
-  stroke: rgb(var(--bg-rgb));
-  stroke-width: 2;
-}
-.gtl-cross .gtl-you {
-  fill: var(--gtl-you);
-}
-.gtl-cross .gtl-team {
-  fill: var(--gtl-team);
-}
-.gtl-cross .gtl-enemy {
-  fill: var(--gtl-enemy);
-}
-.gtl-tip {
-  position: absolute;
-  top: 4px;
-  transform: translateX(10px);
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 9px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--frame);
-  background: var(--tip-bg, rgb(var(--bg-rgb)));
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.8);
-  font-size: 11.5px;
-  color: var(--text-2);
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 2;
+  min-width: 0;
 }
-.gtl-tip-left {
-  transform: translateX(calc(-100% - 10px));
+.gtl-item .item-icon {
+  align-self: flex-start;
+  margin-bottom: 6px;
 }
-.gtl-tip strong {
-  color: var(--text);
+.gtl-item-name {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
 }
-.gtl-tip b {
-  color: var(--text);
-  font-weight: 600;
-  margin-left: 4px;
+.gtl-item-note {
+  color: var(--muted);
+  font-size: var(--fs-small);
 }
-.gtl-tip i {
-  display: inline-block;
-  width: 8px;
-  height: 2px;
-  margin-right: 6px;
-  vertical-align: middle;
-  border-radius: 1px;
+.gtl-item.is-sold .gicon {
+  opacity: 0.45;
 }
-.gtl-tip .gtl-you i {
-  background: var(--gtl-you);
-}
-.gtl-tip .gtl-team i {
-  background: var(--gtl-team);
-}
-.gtl-tip .gtl-enemy i {
-  background: var(--gtl-enemy);
-}
-
-/* trends */
-.gtl-trends {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.gtl-trend {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: 12px;
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--frame-subtle);
-  background: rgba(var(--panel-rgb), 0.45);
-}
-.gtl-trend-val {
-  grid-row: 2;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 700;
-  line-height: 1.15;
-  color: var(--gold-text);
-}
-.gtl-trend svg {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  width: 100%;
-  height: 32px;
-}
-.gtl-trend path {
-  fill: none;
-  stroke: var(--gtl-you);
-  stroke-width: 1.75;
-  vector-effect: non-scaling-stroke;
-  stroke-linejoin: round;
-}
-
-.gtl-compact .gtl-trend-val {
-  font-size: 17px;
-}
-@media (max-width: 480px) {
-  .gtl-trends {
-    grid-template-columns: 1fr;
-  }
-}
-/* History detail is wide: keep the chart's text at a readable scale. */
-.gtl-compact .gtl-top,
-.gtl-compact > .gtl-row,
-.gtl-compact .gtl-plot,
-.gtl-compact .gtl-trends {
-  max-width: 720px;
+.gtl-item.is-sold .gtl-item-name {
+  color: var(--muted);
 }

@@ -1,256 +1,166 @@
-// "Shop now": gold-aware purchase advice for the current phase (engine/phase.ts → derived.shop).
-// Replaces the old "Next buy" card: buy-now list, "save for" progress and short shop tips.
-
-import { tf, t as tx } from "../i18n";
-import { te } from "../i18nText";
+import type { ReactNode } from "react";
 import { useApp, type Derived } from "../app/store";
 import type { BuildPlan, ItemRec } from "../engine/build";
 import type { GamePhase, ShopAdvice, ShopBuy } from "../engine/phase";
 import type { Item } from "../engine/types";
-import { Card } from "../ui/controls";
-import { gold } from "../ui/format";
-import { GameIcon } from "../ui/GameIcon";
-import { ItemTooltip } from "../ui/ItemIcon";
-import { Icon } from "../ui/icons";
-import { Tip } from "../ui/Tip";
+import { t, tf } from "../i18n";
+import { te } from "../i18nText";
 import { AugmentTag, QuestProgress } from "../ui/AugmentNotes";
+import { gold } from "../ui/format";
+import { Icon } from "../ui/icons";
+import { ItemIcon } from "../ui/ItemIcon";
 import "./shop.css";
 
-const TRACK: Record<"sr" | "other" | "arena", Array<{ phase: GamePhase; label: string }>> = {
-  sr: [
-    { phase: "early", label: "Early" },
-    { phase: "laning", label: "Laning" },
-    { phase: "mid", label: "Mid" },
-    { phase: "late", label: "Late" },
-  ],
-  other: [
-    { phase: "early", label: "Early" },
-    { phase: "mid", label: "Mid" },
-    { phase: "late", label: "Late" },
-  ],
-  arena: [
-    { phase: "early", label: "Early" },
-    { phase: "mid", label: "Mid" },
-    { phase: "late", label: "Late" },
-  ],
-};
+type Items = Map<number, Item> | undefined;
 
-function PhaseTrack({ shop, mode }: { shop: ShopAdvice; mode: Derived["gameMode"] }) {
-  const steps = TRACK[mode === "sr" ? "sr" : mode === "arena" ? "arena" : "other"];
-  const at = steps.findIndex((s) => s.phase === shop.phase);
+const PHASES: GamePhase[] = ["early", "mid", "late"];
+const RIFT_PHASES: GamePhase[] = ["early", "laning", "mid", "late"];
+
+function Phase({ shop, rift }: { shop: ShopAdvice; rift: boolean }) {
+  const steps = rift ? RIFT_PHASES : PHASES;
+  const at = steps.indexOf(shop.phase);
   return (
-    <div className={`shop-phase phase-${shop.phase}`}>
-      <span className="shop-phase-pill">
-        <span className="shop-phase-dot" />
-        {te(shop.phaseLabel)}
-      </span>
-      {shop.phase !== "pregame" && (
-        <ol className="shop-track" aria-label={tx("Game phase")}>
+    <span className="shop-phase">
+      {te(shop.phaseLabel)}
+      {at >= 0 && (
+        <span className="shop-track" aria-hidden="true">
           {steps.map((s, i) => (
-            <li key={s.phase} className={i < at ? "is-past" : i === at ? "is-now" : ""} title={tx(s.label)}>
-              <span />
-            </li>
+            <i key={s} className={i <= at ? "is-on" : ""} />
           ))}
-        </ol>
+        </span>
       )}
-    </div>
+    </span>
   );
 }
 
-function GoldChip({ shop, startGold, arena }: { shop: ShopAdvice; startGold: number; arena: boolean }) {
-  if (shop.gold !== undefined)
-    return (
-      <span className="shop-gold" title={tx("Current gold")}>
-        <Icon name="coin" size={14} />
-        <span className="tnum">{gold(shop.gold)}</span>
-      </span>
-    );
-  if (arena) return null;
+function Coins({ value }: { value: number }) {
   return (
-    <span className="shop-gold shop-gold-start" title={tx("Starting gold")}>
-      <span className="dim">{tx("Start")}</span>
-      <Icon name="coin" size={14} />
-      <span className="tnum">{gold(startGold)}</span>
+    <span className="shop-coins tnum">
+      <Icon name="coin" size={14} aria-hidden="true" />
+      {gold(value)}
     </span>
   );
 }
 
 function BuyRow({ b, item, best, augment }: { b: ShopBuy; item?: Item; best: boolean; augment?: string }) {
-  const discounted = !!item && b.cost < item.cost;
   return (
-    <li className={`shop-buy ${best ? "is-best" : ""}`}>
-      <Tip content={<ItemTooltip item={item} note={b.reason} fallbackName={b.name} />}>
-        <span className="shop-buy-icon" tabIndex={0}>
-          <GameIcon src={b.icon ?? item?.icon} name={b.name} size={best ? 46 : 38} />
-        </span>
-      </Tip>
-      <span className="shop-buy-body">
-        <span className="shop-buy-name">
+    <li className={best ? "shop-buy is-best" : "shop-buy"}>
+      <ItemIcon item={item} name={b.name} size={44} note={b.reason} />
+      <span className="row-main">
+        <span className="shop-name">
           {b.name}
-          {augment && <AugmentTag augment={augment} label={false} />}
+          {augment && <AugmentTag augment={augment} />}
         </span>
-        <span className="shop-buy-reason">{te(b.reason)}</span>
+        <span className="row-note">{te(b.reason)}</span>
       </span>
-      <span className="shop-buy-cost">
-        <Icon name="coin" size={12} />
-        <span className="tnum">{gold(b.cost)}</span>
-        {discounted && <span className="shop-buy-full tnum">{gold(item!.cost)}</span>}
+      <span className="shop-cost">
+        <Coins value={b.cost} />
+        {!!item && b.cost < item.cost && <s className="tnum">{gold(item.cost)}</s>}
       </span>
     </li>
   );
 }
 
-function SaveFor({ shop, plan, items }: { shop: ShopAdvice; plan?: BuildPlan; items?: Map<number, Item> }) {
-  const s = shop.saveFor!;
-  const item = items?.get(Number(s.itemId));
-  const rec: ItemRec | undefined = plan?.order.find((r) => String(r.item.id) === s.itemId);
-  const cost = item?.cost ?? s.need;
-  const have = Math.max(0, cost - s.need);
-  const invested = Math.min(have, rec?.invested ?? 0);
-  const pct = (n: number) => `${Math.max(0, Math.min(100, (n / Math.max(1, cost)) * 100))}%`;
-  const progress = Math.round((have / Math.max(1, cost)) * 100);
+function Target({ item, rec, name, title, children }: { item?: Item; rec?: ItemRec; name: string; title: string; children: ReactNode }) {
   return (
-    <div className="shop-save">
-      <div className="shop-sub">{tx("Save for")}</div>
-      <div className="shop-save-main">
-        <Tip content={<ItemTooltip item={item} rec={rec} fallbackName={s.name} />}>
-          <span className="shop-save-icon" tabIndex={0}>
-            <GameIcon src={s.icon ?? item?.icon} name={s.name} size={52} />
-          </span>
-        </Tip>
-        <div className="shop-save-info">
-          <div className="shop-save-name">
-            {s.name}
-            {rec?.augment && <AugmentTag augment={rec.augment} />}
-          </div>
-          <div className="shop-save-need">
-            <strong className="tnum">{gold(s.need)}g</strong> {tx("more")}
-            {item && <span className="dim tnum"> · {tf("{gold}g total", { gold: gold(cost) })}</span>}
-          </div>
-        </div>
-      </div>
-      <div
-        className="shop-bar"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress}
-        aria-label={`${s.name}: ${tf("{pct}% of the gold", { pct: progress })}`}
-      >
-        <span className="shop-bar-inv" style={{ width: pct(invested) }} />
-        <span className="shop-bar-gold" style={{ width: pct(have - invested) }} />
-      </div>
-      <div className="shop-bar-legend">
-        {invested > 0 && (
-          <span>
-            <i className="lg lg-inv" />
-            {tx("In components")} {gold(invested)}
-          </span>
-        )}
-        {have - invested > 0 && (
-          <span>
-            <i className="lg lg-gold" />
-            {tx("Gold")} {gold(have - invested)}
-          </span>
-        )}
-        <span className="shop-bar-pct tnum">{progress}%</span>
+    <div className="shop-target">
+      <ItemIcon item={item} rec={rec} name={name} size={44} />
+      <div className="row-main">
+        <span className="row-note">{t(title)}</span>
+        <span className="shop-name">
+          {name}
+          {rec?.augment && <AugmentTag augment={rec.augment} />}
+        </span>
+        {children}
       </div>
     </div>
   );
 }
 
-function SaveFallback({ shop, plan, arena, items }: { shop: ShopAdvice; plan?: BuildPlan; arena: boolean; items?: Map<number, Item> }) {
+function SaveFor({ save, plan, items }: { save: NonNullable<ShopAdvice["saveFor"]>; plan?: BuildPlan; items: Items }) {
+  const item = items?.get(Number(save.itemId));
+  const rec = plan?.order.find((r) => String(r.item.id) === save.itemId);
+  const cost = item?.cost ?? save.need;
+  const have = Math.max(0, cost - save.need);
+  const invested = Math.min(have, rec?.invested ?? 0);
+  const share = (n: number) => Math.round((n / Math.max(1, cost)) * 100);
+  return (
+    <Target title={have ? "Save for" : "Then save for"} item={item} rec={rec} name={save.name}>
+      <span className="row-note tnum">
+        {have ? tf("{gold} more of {total}", { gold: gold(save.need), total: gold(cost) }) : tf("{gold} gold", { gold: gold(cost) })}
+        {invested > 0 && ` · ${tf("{gold} in parts", { gold: gold(invested) })}`}
+      </span>
+      {have > 0 && (
+        <span
+          className="shop-bar"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={share(have)}
+          aria-label={`${save.name}: ${tf("{pct}% of the gold", { pct: share(have) })}`}
+        >
+          <i className="is-parts" style={{ width: `${share(invested)}%` }} />
+          <i style={{ width: `${share(have - invested)}%` }} />
+        </span>
+      )}
+    </Target>
+  );
+}
+
+function NoTarget({ shop, plan, arena, items }: { shop: ShopAdvice; plan?: BuildPlan; arena: boolean; items: Items }) {
   const next = plan?.next;
-  // Arena outside a game: gold arrives per round, so show the first target without a gold comparison.
-  if (next?.goldUnknown) {
-    const it = next.rec.item;
+  if (next?.goldUnknown)
     return (
-      <div className="shop-save">
-        <div className="shop-sub">{tx("First target")}</div>
-        <div className="shop-save-main">
-          <Tip content={<ItemTooltip item={it} rec={next.rec} />}>
-            <span className="shop-save-icon" tabIndex={0}>
-              <GameIcon src={it.icon} name={it.name} size={52} />
-            </span>
-          </Tip>
-          <div className="shop-save-info">
-            <div className="shop-save-name">
-              {it.name}
-              {next.rec.augment && <AugmentTag augment={next.rec.augment} />}
-            </div>
-            <div className="shop-save-need dim">
-              <Icon name="coin" size={12} /> {gold(next.costLeft)}g · {tx("buy it in your first shop phase")}
-            </div>
-          </div>
-        </div>
-      </div>
+      <Target title="First target" item={next.rec.item} rec={next.rec} name={next.rec.item.name}>
+        <span className="row-note tnum">
+          {tf("{gold} gold", { gold: gold(next.costLeft) })}, {t("buy it in your first shop phase")}
+        </span>
+      </Target>
     );
-  }
   if (shop.phase === "pregame") return null;
-  // No save target in a game: either the next item is affordable right now, or the build is done.
   const first = shop.buyNow[0] && items?.get(Number(shop.buyNow[0].itemId));
   const ready = !!first?.completed;
-  // Only claim "Build complete" when the plan really has nothing left to buy.
-  if (!ready && (!plan || plan.next)) return null;
-  const done = !ready;
+  if (!ready && (!plan || next)) return null;
+  const spare = plan?.swaps.length ? "Consider the late-game swaps below." : arena ? "Spend each round's gold on stat anvils." : "Hold gold for Elixirs and Control Wards.";
   return (
-    <div className="shop-save shop-save-done">
-      <span className="shop-done-icon">
-        <Icon name="check" size={20} />
-      </span>
-      <div>
-        <div className="shop-save-name">{tx(done ? "Build complete" : "Ready to buy")}</div>
-        <div className="dim small">
-          {tx(
-            done
-              ? plan?.swaps.length
-                ? "Consider the late-game swaps below."
-                : arena
-                  ? "Spend each round's gold on stat anvils."
-                  : "Hold gold for Elixirs and Control Wards."
-              : "You can afford your next item — finish it on this back.",
-          )}
-        </div>
+    <div className="shop-target shop-done">
+      <Icon name="check" size={20} />
+      <div className="row-main">
+        <span className="shop-name">{t(ready ? "Ready to buy" : "Build complete")}</span>
+        <span className="row-note">{t(ready ? "You can afford your next item." : spare)}</span>
       </div>
     </div>
   );
+}
+
+function nothingToBuy(shop: ShopAdvice, arena: boolean): string {
+  if (shop.phase === "pregame") return t(arena ? "Gold arrives every round. The first shop opens after the game starts." : "No starting items for this build yet.");
+  if (shop.saveFor) return tf("Nothing useful for {gold} gold. Keep it for {item}.", { gold: gold(shop.gold ?? 0), item: shop.saveFor.name });
+  return t("Nothing to buy right now.");
 }
 
 export function ShopCard({ d }: { d: Derived }) {
-  const shop = d.shop;
+  const { shop, plan } = d;
   const items = useApp((s) => s.data?.items);
   const startGold = useApp((s) => (d.gameMode === "sr" ? 500 : s.settings.startGold));
-  const plan = d.plan;
   const arena = d.gameMode === "arena";
   const pregame = shop.phase === "pregame";
   const total = shop.buyNow.reduce((s, b) => s + b.cost, 0);
-  const left = shop.gold !== undefined ? shop.gold - total : undefined;
-  // Green "ready" state when the best buy finishes an item (or the build is done).
-  const firstBuy = shop.buyNow[0] && items?.get(Number(shop.buyNow[0].itemId));
-  const ready = !pregame && (!!firstBuy?.completed || (!shop.saveFor && shop.buyNow.length > 0));
-
+  const left = shop.gold === undefined ? 0 : shop.gold - total;
+  const held = shop.gold === undefined ? (arena ? undefined : tf("You start with {gold} gold", { gold: gold(startGold) })) : tf("You have {gold} gold", { gold: gold(shop.gold) });
   return (
-    <Card
-      title={pregame ? "Shop — starting buy" : "Shop now"}
-      icon="coin"
-      className={`shop-card ${ready ? "is-ready" : ""}`}
-      extra={
+    <section className="section shop-card" aria-labelledby="shop-title">
+      <header className="section-head">
+        <h2 className="section-title" id="shop-title">
+          {t(pregame ? "Start with" : "Buy now")}
+        </h2>
         <div className="shop-head">
-          <PhaseTrack shop={shop} mode={d.gameMode} />
-          <GoldChip shop={shop} startGold={startGold} arena={arena} />
+          {!pregame && <Phase shop={shop} rift={d.gameMode === "sr"} />}
+          {held && <span className="tnum">{held}</span>}
         </div>
-      }
-    >
-      <div className="shop-grid">
-        <div className="shop-col shop-col-buy">
-          <div className="shop-sub">
-            {tx(pregame ? (arena ? "First shop" : "Starting items") : "Buy now")}
-            {shop.buyNow.length > 1 && (
-              <span className="shop-sub-total tnum">
-                {gold(total)}g{left !== undefined && left > 0 ? ` · ${tf("{gold}g left", { gold: gold(left) })}` : ""}
-              </span>
-            )}
-          </div>
+      </header>
+      <div className="panel">
+        <div className="shop-grid">
           {shop.buyNow.length ? (
             <ol className="shop-buys">
               {shop.buyNow.map((b, i) => (
@@ -262,40 +172,27 @@ export function ShopCard({ d }: { d: Derived }) {
                   augment={plan?.order.find((r) => String(r.item.id) === b.itemId && !r.owned)?.augment}
                 />
               ))}
+              {shop.gold !== undefined && shop.buyNow.length > 1 && (
+                <li className="shop-total tnum">
+                  {tf("{gold} in total", { gold: gold(total) })}
+                  {left > 0 && ` · ${tf("{gold} left", { gold: gold(left) })}`}
+                </li>
+              )}
             </ol>
           ) : (
-            <div className="shop-empty">
-              <Icon name="info" size={15} />
-              <span>
-                {pregame
-                  ? tx(arena ? "Gold arrives every round — the first shop opens after the game starts." : "No starting items for this build yet.")
-                  : shop.saveFor
-                    ? tf("Nothing useful to buy with {gold}g — keep the gold for {item}.", { gold: gold(shop.gold ?? 0), item: shop.saveFor.name })
-                    : tx("Nothing to buy right now.")}
-              </span>
-            </div>
+            <p className="shop-none">{nothingToBuy(shop, arena)}</p>
           )}
+          {shop.saveFor ? <SaveFor save={shop.saveFor} plan={plan} items={items} /> : <NoTarget shop={shop} plan={plan} arena={arena} items={items} />}
         </div>
-
-        <div className="shop-col shop-col-save">
-          {shop.saveFor ? <SaveFor shop={shop} plan={plan} items={items} /> : <SaveFallback shop={shop} plan={plan} arena={arena} items={items} />}
-        </div>
-
         {shop.tips.length > 0 && (
-          <div className="shop-col shop-col-tips">
-            <div className="shop-sub">{tx("Shop tips")}</div>
-            <ul className="shop-tips">
-              {shop.tips.map((t) => (
-                <li key={t}>
-                  <Icon name="spark" size={12} />
-                  <span>{te(t)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ul className="shop-tips" aria-label={t("Shop tips")}>
+            {shop.tips.map((tip) => (
+              <li key={tip}>{te(tip)}</li>
+            ))}
+          </ul>
         )}
+        {plan && <QuestProgress plan={plan} />}
       </div>
-      {plan && <QuestProgress plan={plan} />}
-    </Card>
+    </section>
   );
 }

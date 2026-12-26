@@ -21,7 +21,7 @@ export interface ReportRow {
 }
 
 /** Earlier games needed before a comparison means anything. */
-export const REPORT_MIN_GAMES = 2;
+const REPORT_MIN_GAMES = 2;
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSettings } from "../app/store";
-import { BAR, HUD_DEFAULTS, LAYOUT_DEFAULTS, abilitySlot, migrateBadgeLayout, normalizeHud, normalizeLayout, sameLayout, withLayoutOf, withReset } from "./hudSettings";
-import { dragRect, keepOnScreen, moveElement, nudgeStep, resizeElement, snapRect, toFreeFrac, unionRect, type Rect } from "./layoutMath";
+import { BAR, HUD_DEFAULTS, LAYOUT_DEFAULTS, abilitySlot, normalizeHud, normalizeLayout, sameLayout, withLayoutOf, withReset } from "./hudSettings";
+import { bigFit, dragRect, hudUnit, keepOnScreen, moveElement, nudgeStep, resizeElement, snapRect, toFreeFrac, unionRect, type Rect } from "./layoutMath";
 import { badgeStyle } from "./layerParts";
 
 const SCREEN = { width: 1920, height: 1080 };
@@ -119,14 +119,14 @@ describe("layout editor → settings", () => {
   });
 
   it("HUD resize scales and clamps", () => {
-    expect(resizeElement("hud", HUD_DEFAULTS, 1.25).scale).toBe(1.25);
+    expect(resizeElement("hud", { ...HUD_DEFAULTS, scale: 1 }, 1.25).scale).toBe(1.25);
     expect(resizeElement("hud", HUD_DEFAULTS, 0.1).scale).toBe(0.7);
   });
 
   it("reset puts one piece (or all) back", () => {
     const moved = { ...HUD_DEFAULTS, x: 0.2, y: 0.3, scale: 1.3, barX: 0.5, layout: { badges: { dx: 0.1, dy: 0.1, scale: 1.2 }, notices: { x: 0.2, y: 0.2 } } };
     const hudOnly = withReset(moved, "hud");
-    expect(hudOnly).toMatchObject({ x: null, y: null, scale: 1, barX: 0.5 });
+    expect(hudOnly).toMatchObject({ x: null, y: null, scale: HUD_DEFAULTS.scale, barX: 0.5 });
     expect(hudOnly.layout.badges.dx).toBe(0.1);
     const all = withReset(moved, "all");
     expect(sameLayout(all, HUD_DEFAULTS)).toBe(true);
@@ -140,44 +140,31 @@ describe("layout editor → settings", () => {
   });
 });
 
-describe("layout settings migration", () => {
+describe("layout settings", () => {
   it("normalizes a missing / partial / invalid layout", () => {
     expect(normalizeHud({}).layout).toEqual(LAYOUT_DEFAULTS);
     expect(normalizeLayout({ badges: { dy: 0.04 }, notices: { x: 7 } })).toEqual({ badges: { dx: 0, dy: 0.04, scale: 1 }, notices: { x: 1, y: 0.005 } });
     expect(normalizeLayout("junk")).toEqual(LAYOUT_DEFAULTS);
   });
 
-  it("takes the old global badge offset / size over, once", () => {
-    const h = normalizeHud({});
-    expect(migrateBadgeLayout(h, {}, { badgeOffset: -0.03, badgeScale: 1.25 }).layout.badges).toEqual({ dx: 0, dy: -0.03, scale: 1.25 });
-    // a HUD that already has its own badge layout keeps it
-    const own = normalizeHud({ layout: { badges: { dx: 0.1, dy: 0.02, scale: 0.9 } } });
-    expect(migrateBadgeLayout(own, { layout: { badges: { dx: 0.1, dy: 0.02, scale: 0.9 } } }, { badgeOffset: -0.03, badgeScale: 1.25 })).toBe(own);
-  });
-
-  it("settings: badges stay where they were (active and per-mode layouts)", () => {
-    const s = normalizeSettings({ badgeOffset: 0.02, theme: { badgeScale: 1.2 }, hud: { scale: 1.1 }, hudByMode: { arena: { scale: 0.9 } } } as never, true);
-    expect(s.hud.layout.badges).toEqual({ dx: 0, dy: 0.02, scale: 1.2 });
-    expect(s.hud.scale).toBe(1.1);
-    expect(s.hudByMode.arena?.layout.badges).toEqual({ dx: 0, dy: 0.02, scale: 1.2 });
+  it("each mode keeps its own badge layout and arrow calibration", () => {
+    const badges = { dx: 0, dy: 0.02, scale: 1.2 };
+    const s = normalizeSettings({ hud: { scale: 1.1, layout: { badges }, barX: 0.48 }, hudByMode: { arena: { scale: 0.9, layout: { badges } }, moon: { scale: 1 } } } as never);
+    expect(s.hud).toMatchObject({ scale: 1.1, barX: 0.48 });
+    expect(s.hud.layout.badges).toEqual(badges);
     expect(s.hudByMode.arena?.scale).toBe(0.9);
-    // the level-up arrow keeps its calibration (it is already stored as screen fractions)
-    const cal = normalizeSettings({ hud: { barX: 0.48, barY: 0.94, barGap: 0.05 } } as never);
-    expect(cal.hud).toMatchObject({ barX: 0.48, barY: 0.94, barGap: 0.05 });
-    // and a saved layout is not overwritten by the old values on the next load
-    const again = normalizeSettings({ ...s, badgeOffset: 0.09 } as never, true);
-    expect(again.hud.layout.badges).toEqual({ dx: 0, dy: 0.02, scale: 1.2 });
+    expect(s.hudByMode.arena?.layout.badges).toEqual(badges);
+    expect(Object.keys(s.hudByMode)).toEqual(["arena"]);
   });
 
   it("fresh install: default layout", () => {
     expect(normalizeSettings({}).hud.layout).toEqual(LAYOUT_DEFAULTS);
   });
 
-  it("migrated badges render exactly where the old offset put them", () => {
+  it("a moved badge row renders at its offset", () => {
     const region = { x: 0.14, y: 0.16, w: 0.72, h: 0.46 };
-    const s = normalizeSettings({ badgeOffset: 0.02 } as never);
+    const s = normalizeSettings({ hud: { layout: { badges: { dy: 0.02 } } } } as never);
     const style = badgeStyle(region, 0.5, s.hud.layout.badges, "above") as Record<string, string>;
-    // old: top calc((y + offset) * 100vh - 8px), left (x + cardX * w) * 100vw
     expect(style.top).toBe("calc(18vh - 8px)");
     expect(style.left).toBe("50vw");
     expect(style["--nl-shift"]).toBe("-100%");
@@ -187,5 +174,63 @@ describe("layout settings migration", () => {
   it("ability slots follow the moved bar", () => {
     const h = moveElement("levelup", HUD_DEFAULTS, box(0, 0), 96, 0, SCREEN);
     expect(abilitySlot(h, "Q", 1920, 1080).x - abilitySlot(HUD_DEFAULTS, "Q", 1920, 1080).x).toBeCloseTo(96, 0);
+  });
+});
+
+describe("full view fit", () => {
+  const corner = { x: 1, y: 0.075, scale: 1 };
+  const place = (screen: { width: number; height: number }, panel = corner, enemies = 5) => {
+    const fit = bigFit(screen, panel, enemies)!;
+    const left = fit.side === "left" ? fit.sideGap : screen.width - fit.sideGap - fit.width;
+    return { fit, left, right: left + fit.width };
+  };
+  const SCREENS: [number, number, number, number][] = [
+    [1920, 1080, 420, 5],
+    [2560, 1440, 560, 5],
+    [1280, 720, 298, 3],
+    [3440, 1440, 560, 5],
+  ];
+
+  it.each(SCREENS)("%ix%i: %i px wide with %i enemy lines", (width, height, wide, lines) => {
+    const { fit } = place({ width, height });
+    expect(fit).toMatchObject({ side: "right", edge: "top", width: wide, enemies: lines });
+  });
+
+  it("never covers the centred scoreboard, whatever the corner or size", () => {
+    for (const [width, height] of SCREENS)
+      for (const x of [0, 0.2, 0.5, 0.8, 1])
+        for (const y of [0, 0.5, 1])
+          for (const scale of [0.6, 1, 1.5, 2]) {
+            const { fit, left, right } = place({ width, height }, { x, y, scale });
+            const board = (height * 8) / 9;
+            const clear = fit.side === "left" ? right <= (width - board) / 2 : left >= (width + board) / 2;
+            expect(clear, `${width}x${height} at ${x},${y} x${scale}`).toBe(true);
+            expect(left).toBeGreaterThanOrEqual(0);
+            expect(right).toBeLessThanOrEqual(width);
+          }
+  });
+
+  it("opens from the panel's own corner", () => {
+    const screen = { width: 1920, height: 1080 };
+    expect(place(screen, { x: 0, y: 0.075, scale: 1 }).fit).toMatchObject({ side: "left", edge: "top", sideGap: 14 });
+    expect(place(screen, { x: 0, y: 1, scale: 1 }).fit).toMatchObject({ side: "left", edge: "bottom", edgeGap: 14 });
+    expect(place(screen, { x: 1, y: 1, scale: 1 }).fit).toMatchObject({ side: "right", edge: "bottom", edgeGap: 14 });
+  });
+
+  it("drops enemy lines, not width, for a bigger panel and never asks for more lines than enemies", () => {
+    const screen = { width: 1280, height: 720 };
+    expect(place(screen, { ...corner, scale: 1.5 }).fit.enemies).toBeLessThanOrEqual(place(screen).fit.enemies);
+    expect(place({ width: 1920, height: 1080 }, corner, 2).fit.enemies).toBe(2);
+  });
+
+  it("keeps the small panel when there is no room beside the scoreboard", () => {
+    expect(bigFit({ width: 1280, height: 960 }, corner)).toBeNull();
+    expect(bigFit({ width: 1024, height: 768 }, corner)).toBeNull();
+  });
+
+  it("the base size stays between 12 and 24 px", () => {
+    expect(hudUnit({ width: 1024, height: 600 })).toBe(12);
+    expect(hudUnit(SCREEN)).toBeCloseTo(13.82, 2);
+    expect(hudUnit({ width: 7680, height: 4320 })).toBe(24);
   });
 });

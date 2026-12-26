@@ -1,10 +1,10 @@
 [package]
 name = "nexis-overlay"
-version = "1.7.0"
-description = "Open-source, lightweight League of Legends ARAM Mayhem overlay"
+version = "2.0.0"
+description = "Next-item overlay for League of Legends, based on NexisOverlay"
 license = "MIT"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.90"
 
 [lib]
 name = "nexis_overlay_lib"
@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time", "sync", "fs"] }
@@ -27,6 +28,8 @@ tokio-tungstenite = { version = "0.29", default-features = false, features = ["c
 native-tls = "0.2"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 log = "0.4"
+semver = "1"
+sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 xcap = "0.9"

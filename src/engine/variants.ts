@@ -25,8 +25,8 @@ const V = (id: string, label: string, archetype: Archetype, extra: Partial<Build
 /** Curated alternatives for flexible champions. The first entry is the default. */
 const CURATED: Record<string, BuildVariant[]> = {
   Kayn: [
-    V("red", "Rhaast (red)", "bruiser", { damage: "ad", core: ["Black Cleaver", "Sundered Sky", "Sterak's Gage"], blurb: "Drain tank — vs melee/tanky comps" }),
-    V("blue", "Shadow Assassin (blue)", "ad_assassin", { damage: "ad", core: ["Youmuu's Ghostblade", "Profane Hydra", "Hubris"], blurb: "Backline assassin — vs ranged/squishy comps" }),
+    V("red", "Rhaast (red)", "bruiser", { damage: "ad", core: ["Black Cleaver", "Sundered Sky", "Sterak's Gage"], blurb: "Drain tank, vs melee and tanky comps" }),
+    V("blue", "Shadow Assassin (blue)", "ad_assassin", { damage: "ad", core: ["Youmuu's Ghostblade", "Profane Hydra", "Hubris"], blurb: "Backline assassin, vs ranged and squishy comps" }),
   ],
   Varus: [
     V("lethality", "Lethality", "ad_assassin", { core: ["Youmuu's Ghostblade", "Hubris", "Serylda's Grudge"], blurb: "Long-range Q poke" }),
@@ -86,7 +86,7 @@ const CURATED: Record<string, BuildVariant[]> = {
   MissFortune: [V("crit", "Crit", "adc_crit"), V("lethality", "Lethality", "ad_assassin")],
   Draven: [V("crit", "Crit", "adc_crit"), V("lethality", "Lethality", "ad_assassin")],
   MasterYi: [V("onhit", "On-hit", "adc_onhit"), V("crit", "Crit", "adc_crit")],
-  Ashe: [V("onhit", "On-hit", "adc_onhit"), V("crit", "Crit", "adc_crit")],
+  Ashe: [V("crit", "Crit", "adc_crit"), V("onhit", "On-hit", "adc_onhit")],
   Rengar: [V("lethality", "Lethality", "ad_assassin"), V("bruiser", "Bruiser", "bruiser")],
   Khazix: [V("lethality", "Lethality", "ad_assassin"), V("bruiser", "Bruiser", "bruiser")],
   Pantheon: [V("lethality", "Lethality", "ad_assassin"), V("bruiser", "Bruiser", "bruiser")],

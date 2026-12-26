@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eogRecordIndex, eogRows, myFocus, normalizePlayers, orderPlayers, parseEogBlock, rankOf, teamsOf, withEog } from "./eogStats";
-import { parseHistoryImport, withValidTimeline } from "./history";
+import { parseHistoryImport } from "./history";
 import type { Champion, MatchPlayer, MatchRecord } from "./types";
 
 const champs: Array<[number, string]> = [
@@ -227,12 +227,13 @@ describe("the Stats table", () => {
 
 describe("stored players", () => {
   it("old records load unchanged; malformed players are dropped", () => {
+    const load = (m: MatchRecord) => parseHistoryImport([m]).records[0]!;
     const old = rec();
-    expect(withValidTimeline(old)).toBe(old);
+    expect(load(old)).toEqual(old);
     const bad = { ...rec(), players: [{ ch: 5 }, "x"] } as unknown as MatchRecord;
-    expect("players" in withValidTimeline(bad)).toBe(false);
+    expect("players" in load(bad)).toBe(false);
     const mixed = { ...rec(), players: [{ ch: "Ahri", t: 100, me: 1, k: 2.4, d: -1, n: "Player One" }, { t: 1 }] } as unknown as MatchRecord;
-    expect(withValidTimeline(mixed).players).toEqual([{ ch: "Ahri", t: 100, me: 1, k: 2, n: "Player One" }]);
+    expect(load(mixed).players).toEqual([{ ch: "Ahri", t: 100, me: 1, k: 2, n: "Player One" }]);
     expect(normalizePlayers(undefined)).toBeUndefined();
   });
 

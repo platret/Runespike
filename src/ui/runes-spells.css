@@ -1,529 +1,94 @@
-/* RunesSpells — top rune page + summoner spell pairs.
-   League-client framed look; every color derives from the theme tokens (theme.css). */
-
-.rs-card {
-  --rs-frame: var(--frame, color-mix(in srgb, var(--accent) 45%, rgb(var(--bg-rgb))));
-  --rs-frame-lo: var(--frame-subtle, color-mix(in srgb, var(--accent) 22%, rgb(var(--bg-rgb))));
-  --rs-frame-hi: var(--frame-bright, var(--accent));
-  --rs-title: var(--title, color-mix(in srgb, var(--accent) 60%, var(--text)));
-  --rs-well: rgba(var(--bg-rgb), 0.45);
-  --rs-gap: calc(10px * var(--density, 1));
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--rs-gap);
-  font-family: var(--font-body, var(--font));
-  color: var(--text);
-  min-width: 0;
-}
-:root[data-theme="light"] .rs-card {
-  --rs-well: rgba(var(--ink-rgb), 0.035);
-}
-
-/* Each block looks like a regular Card: same surface, border, radius and padding. */
-.rs-block {
-  position: relative;
-  min-width: 0;
-  padding: calc(14px * var(--d, 1)) calc(16px * var(--d, 1)) calc(16px * var(--d, 1));
-  border: 1px solid var(--fr-line, var(--border));
-  border-radius: var(--fr-r, var(--r-card));
-  background: var(--fr-surface, var(--panel));
-  box-shadow: var(--fr-shadow, none);
-}
-
-/* Header row matches .card-head; the title is a .card-title (sentence case + icon). */
-.rs-head {
+.rs {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.rs-pages {
+  flex: 1 1 380px;
+}
+.rs-pages > .row {
+  flex: 1;
+}
+.rs-single {
+  padding: 16px 0 16px 16px;
+}
+.rs-single .opt-rates {
+  text-align: left;
+}
+.rs-sheet {
+  display: flex;
+  flex: 1.2 1 440px;
+  gap: 16px;
+  padding: 16px 20px;
+  box-shadow: -1px -1px 0 var(--line);
+}
+.rs-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
-  min-height: 26px;
-  margin-bottom: calc(12px * var(--d, 1));
+  min-width: 0;
 }
-.rs-title {
-  flex: none;
+.rs-col:first-child {
+  flex: 1.2;
 }
-
-.rs-rates {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.rs-wr {
-  font-size: 11px;
-  color: var(--muted);
-}
-.rs-wr b {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-.rs-wr.rs-good b {
-  color: var(--green, #34d399);
-}
-.rs-wr.rs-bad b {
-  color: var(--red, #f87171);
-}
-.rs-pr {
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-/* ---------- summoner spells */
-.rs-spells {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: calc(6px * var(--density, 1));
-}
-.rs-spell-row {
+.rs-tree {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-}
-.rs-spell-row + .rs-spell-row {
-  padding-top: calc(6px * var(--density, 1));
-  border-top: 1px solid var(--border);
-}
-.rs-spell-icons {
-  flex: none;
-  display: inline-flex;
-  gap: 3px;
-}
-.rs-spell {
-  display: inline-flex;
-  border-radius: var(--icon-radius, 4px);
-}
-.rs-spell-icons .gicon {
-  border: 1px solid var(--rs-frame);
-}
-.rs-spell-names {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--text-2, var(--text));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---------- options: rune page tabs + pickable spell pairs (u.gg-style) */
-.rs-hint {
-  font-size: 11px;
+  height: 20px;
   color: var(--muted);
-  white-space: nowrap;
-}
-.rs-spell-row.rs-pickable {
-  position: relative;
-  margin: 0 -6px;
-  padding: 5px 6px;
-  border-radius: var(--fr-r-sm, var(--r-sm, 8px));
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-.rs-spell-row.rs-pickable + .rs-spell-row.rs-pickable {
-  padding-top: 5px;
-  border-top: 1px solid transparent;
-}
-.rs-spell-row.rs-pickable:not(.is-on):hover {
-  background: var(--panel-2);
-}
-.rs-spell-row.rs-pickable:not(.is-on) .rs-spell-icons {
-  opacity: 0.78;
-}
-.rs-spell-row.rs-pickable.is-on {
-  border-color: color-mix(in srgb, var(--rs-frame-hi) 45%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--rs-frame-hi) 13%, transparent), transparent 85%);
-}
-.rs-spell-row.rs-pickable.is-on::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 7px;
-  bottom: 7px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--rs-frame-hi);
-}
-.rs-spell-row.rs-pickable:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
-  outline-offset: 1px;
-}
-.rs-block {
-  container-type: inline-size;
-}
-.rs-title > .tip-anchor {
-  margin-left: 6px;
-  vertical-align: 1px;
-}
-.rs-source {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 999px;
-  padding: 1px 8px;
-  white-space: nowrap;
-}
-
-/* ---------- rune pages: one readable row per page */
-.rs-pages {
-  list-style: none;
-  margin: 0 0 calc(10px * var(--density, 1));
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.rs-page-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-  border-radius: var(--fr-r-sm, var(--r-sm, 8px));
-  transition: background 0.15s, border-color 0.15s;
-}
-.rs-page-row.rs-pickable {
-  cursor: pointer;
-}
-.rs-page-row:not(.is-on):hover {
-  background: var(--panel-2);
-}
-.rs-page-row:not(.is-on) .rs-page-icons {
-  opacity: 0.8;
-}
-.rs-page-row.is-on {
-  border-color: color-mix(in srgb, var(--rs-frame-hi) 45%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--rs-frame-hi) 14%, transparent), transparent 90%);
-}
-.rs-page-row.is-on::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: 8px;
-  bottom: 8px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--rs-frame-hi);
-}
-.rs-page-row:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
-  outline-offset: 1px;
-}
-.rs-page-icons {
-  position: relative;
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-}
-.rs-page-icons .rs-page-sub {
-  position: absolute;
-  right: -5px;
-  bottom: -4px;
-  border-radius: 50%;
-  background: rgb(var(--bg-rgb));
-  box-shadow: 0 0 0 1px var(--rs-frame-lo);
-}
-.rs-page-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-.rs-page-name {
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-.rs-page-trees {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-.rs-page-row .rs-rates {
-  flex: none;
-}
-.rs-single {
-  display: flex;
-  justify-content: flex-end;
-  margin: -4px 0 6px;
-}
-
-/* ---------- the selected page, laid out like League's rune screen */
-.rs-sheet {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: calc(12px * var(--density, 1));
-  padding-top: calc(10px * var(--density, 1));
-  border-top: 1px solid var(--border);
-}
-@container (max-width: 330px) {
-  .rs-sheet {
-    grid-template-columns: 1fr;
-  }
-}
-.rs-col {
-  --tree: var(--rs-frame-hi);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.rs-col[data-tree="precision"] {
-  --tree: #c8aa6e;
-}
-.rs-col[data-tree="domination"] {
-  --tree: #d44242;
-}
-.rs-col[data-tree="sorcery"] {
-  --tree: #9faafc;
-}
-.rs-col[data-tree="resolve"] {
-  --tree: #a1d586;
-}
-.rs-col[data-tree="inspiration"] {
-  --tree: #49aab9;
-}
-.rs-col-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-bottom: 4px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--tree) var(--hue-text-k, 100%), var(--text));
-  border-bottom: 1px solid color-mix(in srgb, var(--tree) 35%, transparent);
-  white-space: nowrap;
+  font-size: var(--fs-small);
 }
 .rs-line {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-  border-radius: var(--r-sm, 8px);
-}
-/* Rune names wrap onto a second line rather than being cut off. */
-.rs-line-name {
-  min-width: 0;
-  font-size: 12.5px;
+  gap: 10px;
+  border-radius: var(--r-icon);
+  font-size: var(--fs-small);
   line-height: 1.25;
-  color: var(--text-2, var(--text));
-  overflow-wrap: break-word;
 }
-.rs-line-key .rs-line-name {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text);
+.rs-key {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-title);
 }
-.rs-keystone,
-.rs-rune {
+.rs-page-icons {
+  position: relative;
+  display: flex;
   flex: none;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 50%;
+  padding-right: 8px;
 }
-.rs-keystone {
-  padding: 2px;
-  border: 1px solid color-mix(in srgb, var(--tree) 70%, transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--tree) 30%, transparent);
+.rs-page-icons > :last-child {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  background: var(--panel);
 }
-.rs-rune {
-  border: 1px solid color-mix(in srgb, var(--tree) 45%, transparent);
-  background: rgba(var(--shade-rgb), 0.25);
-}
-.rs-shards {
+.rs-page-name {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border);
-}
-.rs-shard {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   min-width: 0;
-  font-size: 11.5px;
-  line-height: 1.25;
+  line-height: 1.35;
+}
+.rs-page-name small {
   color: var(--muted);
+  font-size: var(--fs-caption);
 }
-.rs-shard .gicon {
-  flex: none;
-  border-radius: 50%;
-  background: rgba(var(--shade-rgb), 0.35);
+.opt-main b {
+  font-weight: var(--fw-strong);
 }
-/* Readable rates everywhere in this card. */
-.rs-wr {
-  font-size: 11.5px;
-}
-.rs-wr b {
-  font-size: 14px;
-}
-.rs-pr {
-  font-size: 11px;
-}
-
-/* ---------- stat shards: their own column of the sheet */
-.rs-col-shards {
-  box-shadow: none;
-}
-.rs-col-shards .rs-shards {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  gap: 6px;
-}
-.rs-col-shards .rs-shard {
-  font-size: 12px;
-}
-/* Narrow: primary | secondary, shards as a row underneath. */
-.rs-sheet .rs-col-shards {
-  grid-column: 1 / -1;
-}
-.rs-sheet .rs-col-shards .rs-shards {
-  flex-direction: row;
-  flex-wrap: wrap;
-  column-gap: 14px;
-}
-
-/* Room for three tree columns (primary | secondary | shards) in the block itself. */
-@container (min-width: 520px) {
-  .rs-sheet {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .rs-sheet .rs-col-shards {
-    grid-column: auto;
-  }
-  .rs-sheet .rs-col-shards .rs-shards {
-    flex-direction: column;
-  }
-}
-
-/* ---------- Build tab: runes and spells across the full width */
-.rs-wide {
-  container: rs-wide / inline-size;
-  min-width: 0;
-}
-/* Below 1150px the spells sit under the runes (pairs side by side), so the rune sheet keeps
-   its width and the spells block has no empty space below the last pair. */
-.rs-wide .rs-card {
-  grid-template-columns: minmax(0, 1fr);
-}
-@container rs-wide (min-width: 1150px) {
-  .rs-wide .rs-card {
-    grid-template-columns: minmax(0, 1fr) minmax(270px, 320px);
-    align-items: stretch;
-  }
-}
-
-/* Runes block wide enough: pages on the left, the selected page (primary | secondary | shards)
-   beside them. */
-@container (min-width: 800px) {
-  .rs-wide .rs-body {
-    display: grid;
-    grid-template-columns: minmax(230px, 0.85fr) minmax(0, 1.6fr);
-    gap: 16px;
-    align-items: start;
-  }
-  .rs-wide .rs-pages {
-    margin-bottom: 0;
-  }
-  .rs-wide .rs-single {
-    margin: 0;
-    justify-content: flex-start;
-  }
-  .rs-wide .rs-sheet {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding: 0 0 0 16px;
-    border-top: 0;
-    border-left: 1px solid var(--border);
-  }
-  .rs-wide .rs-sheet .rs-col-shards {
-    grid-column: auto;
-  }
-  .rs-wide .rs-sheet .rs-col-shards .rs-shards {
-    flex-direction: column;
-  }
-}
-
-/* ---------- Build tab: summoner spells, easy to read at a glance */
-.rs-wide .rs-block:has(.rs-spells) {
+.rs-pair {
   display: flex;
-  flex-direction: column;
-}
-/* Pairs wrap side by side when the block is wide (a lone last pair stretches, no hole);
-   one per line in the narrow spells column. */
-.rs-wide .rs-spells {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 8px;
-}
-.rs-wide .rs-spells > .rs-spell-row {
-  flex: 1 1 260px;
-}
-.rs-wide .rs-spell-row,
-.rs-wide .rs-spell-row + .rs-spell-row {
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--fr-r-sm, 10px);
-}
-.rs-wide .rs-spell-row.is-on {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  background: var(--fr-accent-soft);
-}
-.rs-wide .rs-spell-icons {
+  flex: none;
   gap: 4px;
 }
-.rs-wide .rs-spell-icons .gicon {
-  border-radius: 7px;
-}
-.rs-wide .rs-spell-names {
-  font-size: 12.5px;
-  font-weight: 650;
-  color: var(--text);
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-/* Spell rows: names and pick rate stacked beside the icons, win rate on the right, so names
-   never get cut off in the narrow column. */
-.rs-wide .rs-spell-row {
+.rs-spells > .opts {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "icons name wr" "icons pr pr";
-  column-gap: 10px;
-  row-gap: 2px;
-  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
 }
-.rs-wide .rs-spell-row .rs-spell-icons {
-  grid-area: icons;
-}
-.rs-wide .rs-spell-row .rs-spell-names {
-  grid-area: name;
-}
-.rs-wide .rs-spell-row .rs-rates {
-  display: contents;
-}
-.rs-wide .rs-spell-row .rs-wr {
-  grid-area: wr;
-  justify-self: end;
-}
-.rs-wide .rs-spell-row .rs-pr {
-  grid-area: pr;
-  align-self: start;
+.rs-spells .row {
+  height: 100%;
+  border-top: 0;
 }

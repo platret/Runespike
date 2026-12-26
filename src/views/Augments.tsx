@@ -1,35 +1,36 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { tf, t as tx } from "../i18n";
 import { te } from "../i18nText";
-import { augmentTargets, RARITY_ORDER } from "../engine/augmentPlan";
+import { augmentTargets, RARITY_ORDER, type AugmentTarget } from "../engine/augmentPlan";
 import { DataSourceBar } from "../ui/DataSourceBar";
-import { MODE_LABEL as GAME_MODE_LABEL, actions, useApp, webKey, type Derived } from "../app/store";
+import { MODE_LABEL as GAME_MODE_LABEL, actions, hasAugments, useApp, webKey, type Derived } from "../app/store";
 import { combosFor, rerollAdvice, synergiesFor, type AugmentScore, type AugmentSynergy } from "../engine/augments";
 import { buildLabel, type AugmentCombo } from "../engine/sources/combos";
 import { statName, type StatCardScore, type StatScore } from "../engine/statPicks";
 import { norm } from "../engine/text";
 import type { AugmentRarity } from "../engine/types";
-import { Card, Empty, Kbd, Meter, Pill, Segmented, SkeletonCard, Spinner } from "../ui/controls";
+import { Card, Empty, Kbd, Segmented, SkeletonCard, Spinner } from "../ui/controls";
 import { ChampionPicker } from "../ui/ChampionPicker";
 import { GameIcon } from "../ui/GameIcon";
 import { AugmentTip, AugmentTooltip } from "../ui/GameTips";
 import { ItemIcon } from "../ui/ItemIcon";
-import { ARCHETYPE_LABEL } from "../ui/format";
 import { RARITY_LABEL } from "../ui/format";
 import { Icon } from "../ui/icons";
+import { ModeSelect } from "../ui/ModeSelect";
 import { Tip } from "../ui/Tip";
 import { PageHeader } from "../ui/PageHeader";
 import { ArenaPlacement } from "../ui/arenaText";
-import "./augments.css";
 import { AugmentIcon } from "../ui/AugmentIcon";
+import "./augments.css";
 
 type Grade = AugmentScore["grade"];
+type SynCtx = Parameters<typeof synergiesFor>[1];
 const GRADES: Grade[] = ["S", "A", "B", "C", "D"];
 const GRADE_HINT: Record<Grade, string> = { S: "Take it", A: "Strong", B: "Solid", C: "Situational", D: "Avoid" };
-
 const WR_SOURCE: Record<string, string> = { champion: "this champion", global: "all champions", personal: "your games" };
 
-/** Short card blurb: whole sentences up to `max` characters, else the first one cut on a word boundary. */
+const pct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
+
 function shortDesc(text: string, max = 110): string {
   const t = text.trim();
   if (t.length <= max) return t;
@@ -48,18 +49,24 @@ function fmtN(n: number): string {
   return n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
 }
 
-/** HexMayhem "God-Tier Combos", once the store loads them into `web.combos` (read defensively). */
-function useCombos(): AugmentCombo[] | undefined {
-  return useApp((s) => (s.web as { combos?: AugmentCombo[] }).combos);
+function useSynergyContext(d: Derived): SynCtx {
+  const owned = useApp((s) => s.myAugments);
+  const combos = useApp((s) => (s.web as { combos?: AugmentCombo[] }).combos);
+  return useMemo<SynCtx>(() => ({ combos, owned, champion: d.champion ?? d.baseChampion }), [combos, owned, d.champion, d.baseChampion]);
 }
 
-type SynCtx = Parameters<typeof synergiesFor>[1];
-
-/** Combo synergies for a scored augment, plus its reasons with the combo reason first (deduped). */
 function withSynergies(s: AugmentScore, ctx: SynCtx): { syn: AugmentSynergy[]; reasons: string[] } {
   const syn = ctx.combos?.length ? synergiesFor(s.augment, ctx) : [];
   const combo = syn.slice(0, 1).map((x) => x.reason);
   return { syn, reasons: [...combo, ...s.reasons.filter((r) => !combo.includes(r))].slice(0, 3) };
+}
+
+function GradeMark({ grade, className = "aug-grade" }: { grade: Grade; className?: string }) {
+  return (
+    <span className={`${className} g-${grade}`} title={`${tx("Tier")} ${grade} · ${tx(GRADE_HINT[grade])}`}>
+      {grade}
+    </span>
+  );
 }
 
 function WinLine({ s }: { s: AugmentScore }) {
@@ -67,40 +74,36 @@ function WinLine({ s }: { s: AugmentScore }) {
   const pr = s.winRate.pickRate;
   return (
     <span className="aug-wr">
-      <span className="aug-wr-main">
-        {(s.winRate.rate * 100).toFixed(1)}% {s.winRate.metric === "top4" ? "top 4" : tx("win||stats line")}
-        {pr !== undefined && (
-          <>
-            {" "}
-            · {(pr * 100).toFixed(1)}% {tx("pick||stats line")}
-          </>
-        )}{" "}
-        · {fmtN(s.winRate.games)} {tx("games")}
-      </span>
-      <span className="aug-wr-src">&nbsp;· {tx(WR_SOURCE[s.winRate.source])}</span>
+      {[
+        `${pct(s.winRate.rate)} ${s.winRate.metric === "top4" ? tx("top 4") : tx("win||stats line")}`,
+        pr !== undefined && `${pct(pr)} ${tx("pick||stats line")}`,
+        `${fmtN(s.winRate.games)} ${tx("games")}`,
+        tx(WR_SOURCE[s.winRate.source]),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     </span>
   );
 }
 
 function AugTip({ s, ctx }: { s: AugmentScore; ctx: SynCtx }) {
   const { syn, reasons } = withSynergies(s, ctx);
-  const comboReason = syn[0]?.reason;
   return (
-    <div className="tt tt-wide">
-      <div className="tt-head">
-        <strong>{s.augment.name}</strong>
-        <span className={`grade-mini g-${s.grade}`}>{s.grade}</span>
-      </div>
-      <div className={`tt-kind rar-text-${s.augment.rarity}`}>
-        {tx(RARITY_LABEL[s.augment.rarity])} · {tx("score")} {Math.round(s.score * 100)}
+    <div className="tt tt-game">
+      <div className="tt-game-head">
+        <AugmentIcon name={s.augment.name} rarity={s.augment.rarity} size={40} />
+        <div className="tt-game-title">
+          <strong>{s.augment.name}</strong>
+          <span className="tt-game-sub">
+            {tx(RARITY_LABEL[s.augment.rarity])} · {tx("Tier")} {s.grade} · {Math.round(s.score * 100)}/100
+          </span>
+        </div>
       </div>
       <p className="tt-desc">{s.augment.desc}</p>
       {reasons.length > 0 && (
         <ul className="tt-list">
-          {reasons.map((r, i) => (
-            <li key={i} className={r === comboReason ? "tt-combo" : undefined}>
-              {te(r)}
-            </li>
+          {reasons.map((r) => (
+            <li key={r}>{te(r)}</li>
           ))}
         </ul>
       )}
@@ -114,113 +117,177 @@ function AugTip({ s, ctx }: { s: AugmentScore; ctx: SynCtx }) {
   );
 }
 
-function OfferCard({ s, best, ctx }: { s: AugmentScore; best: boolean; ctx: SynCtx }) {
-  const { syn, reasons } = withSynergies(s, ctx);
-  const comboReason = syn[0]?.reason;
+function OfferFrame({
+  name,
+  grade,
+  score,
+  best,
+  sub,
+  icon,
+  onRemove,
+  className = "",
+  children,
+}: {
+  name: string;
+  grade: Grade;
+  score: number;
+  best: boolean;
+  sub: string;
+  icon?: ReactNode;
+  onRemove?: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const points = Math.round(score * 100);
   return (
-    <article className={`offer rar-${s.augment.rarity} ${best ? "offer-best" : ""}`}>
-      {best && <span className="ribbon">{tx("#1 Pick")}</span>}
+    <article className={`offer ${best ? "offer-best" : ""} ${className}`} data-offer={name}>
       <div className="offer-top">
-        <span className={`rar-label rar-text-${s.augment.rarity}`}>{tx(RARITY_LABEL[s.augment.rarity])}</span>
-        <button type="button" className="icon-btn icon-btn-sm" onClick={() => actions.toggleOffered(s.augment.name)} aria-label={tx("Remove from offered")} title={tx("Remove")}>
-          <Icon name="close" size={13} />
-        </button>
+        {best ? (
+          <span className="ribbon">
+            <Icon name="check" size={14} strokeWidth={3} />
+            {tx(grade === "C" || grade === "D" ? "Best of these" : "Best pick")}
+          </span>
+        ) : (
+          <span className="offer-hint">{tx(GRADE_HINT[grade])}</span>
+        )}
+        {onRemove && (
+          <button type="button" className="icon-btn icon-btn-sm" onClick={onRemove} aria-label={tx("Remove from offered")} title={tx("Remove")}>
+            <Icon name="close" size={14} />
+          </button>
+        )}
       </div>
-      <div className="offer-grade-row">
-        <span className={`grade-big g-${s.grade}`}>{s.grade}</span>
-        <div className="offer-score">
-          <span className="offer-hint">{tx(GRADE_HINT[s.grade])}</span>
-          <span className="tnum dim small">{Math.round(s.score * 100)}/100</span>
+      <div className="offer-id">
+        {icon}
+        <div className="offer-title">
+          <h3 className="offer-name">{name}</h3>
+          <span className="offer-sub">{sub}</span>
         </div>
-      </div>
-      <Meter value={s.score} tone={s.grade === "S" || s.grade === "A" ? "gold" : s.grade === "B" ? "blue" : "muted"} />
-      <h4 className="offer-name">{s.augment.name}</h4>
-      <WinLine s={s} />
-      {comboReason && (
-        <span className="combo-tag" title={syn[0].combo.note}>
-          <Icon name="spark" size={12} />
-          {te(comboReason)}
+        <span className="offer-grade" title={tf("Score {n} of 100", { n: points })}>
+          <span className="grade-big">{grade}</span>
+          <span className="tnum">{points}</span>
         </span>
-      )}
-      <ul className="offer-reasons">
-        {(reasons.length ? reasons.filter((r) => r !== comboReason) : [tx("No strong synergy signals for your champion")]).map((r, i) => (
-          <li key={i}>{te(r)}</li>
-        ))}
-      </ul>
+      </div>
+      {children}
+    </article>
+  );
+}
+
+function OfferCard({ s, best, ctx }: { s: AugmentScore; best: boolean; ctx: SynCtx }) {
+  const { reasons } = withSynergies(s, ctx);
+  return (
+    <OfferFrame
+      name={s.augment.name}
+      grade={s.grade}
+      score={s.score}
+      best={best}
+      sub={tx(RARITY_LABEL[s.augment.rarity])}
+      icon={<AugmentIcon name={s.augment.name} rarity={s.augment.rarity} size={best ? 56 : 48} />}
+      onRemove={() => actions.toggleOffered(s.augment.name)}
+    >
+      <p className="offer-why">{te(reasons[0] ?? tx("No strong synergy signals for your champion"))}</p>
       <p className="offer-desc" title={s.augment.desc}>
         {shortDesc(s.augment.desc)}
       </p>
-      <button type="button" className={`btn ${best ? "btn-primary" : "btn-ghost"} offer-take`} onClick={() => actions.takeAugment(s.augment.name)}>
+      {reasons.length > 1 && best && (
+        <ul className="offer-reasons">
+          {reasons.slice(1).map((r) => (
+            <li key={r}>{te(r)}</li>
+          ))}
+        </ul>
+      )}
+      <WinLine s={s} />
+      <button type="button" className={`btn ${best ? "btn-primary" : ""}`} onClick={() => actions.takeAugment(s.augment.name)}>
         {tx("Take")}
       </button>
-    </article>
+    </OfferFrame>
   );
 }
 
-/** One stat option of a Stat Anvil offer (stat cards, not augments: nothing to "take"). */
 function StatOfferCard({ s, best }: { s: StatCardScore; best: boolean }) {
   const values = s.card.stats.map((id) => (s.card.values?.[id] !== undefined ? `+${s.card.values[id]} ${tx(statName(id))}` : tx(statName(id))));
   return (
-    <article className={`offer stat-offer ${best ? "offer-best" : ""}`} data-stat-card={s.card.name}>
-      {best && <span className="ribbon">{tx("#1 Pick")}</span>}
-      <div className="offer-grade-row">
-        <span className={`grade-big g-${s.grade}`}>{s.grade}</span>
-        <div className="offer-score">
-          <span className="offer-hint">{tx(GRADE_HINT[s.grade])}</span>
-          <span className="tnum dim small">{Math.round(s.score * 100)}/100</span>
-        </div>
-      </div>
-      <Meter value={s.score} tone={s.grade === "S" || s.grade === "A" ? "gold" : s.grade === "B" ? "blue" : "muted"} />
-      <h4 className="offer-name">{s.card.name}</h4>
-      <span className="dim small stat-offer-values">{values.join(" · ")}</span>
-      {s.reason && (
-        <ul className="offer-reasons">
-          <li>{te(s.reason)}</li>
-        </ul>
-      )}
-    </article>
+    <OfferFrame name={s.card.name} grade={s.grade} score={s.score} best={best} sub={values.join(" · ")} className="stat-offer">
+      {s.reason && <p className="offer-why">{te(s.reason)}</p>}
+    </OfferFrame>
   );
 }
 
-/** "Stat pick": the Stat Anvil cards on screen, ranked for your champion. */
+function OfferSection({ title, onClear, className = "", lead, children }: { title: string; onClear: () => void; className?: string; lead?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={`section ${className}`} aria-label={tx(title)}>
+      <header className="section-head">
+        <h2 className="section-title">{tx(title)}</h2>
+        {lead}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClear}>
+          {tx("Clear")}
+        </button>
+      </header>
+      {children}
+    </section>
+  );
+}
+
 function StatOfferPanel({ d }: { d: Derived }) {
   const ranked = d.statOfferRanked;
   if (!ranked.length) return null;
-  const best = ranked[0];
+  const take = tf("Take {name}", { name: ranked[0].card.name });
   return (
-    <Card
+    <OfferSection
       title="Stat pick"
-      icon="spark"
+      onClear={actions.clearStatOffer}
       className="stat-pick-card"
-      extra={
-        <button type="button" className="btn btn-ghost btn-sm" onClick={actions.clearStatOffer}>
-          {tx("Clear")}
-        </button>
+      lead={
+        <span className="offer-lead stat-pick-best" role="status">
+          {d.baseChampion ? `${take} ${tf("for {name}", { name: d.baseChampion.name })}` : take}
+        </span>
       }
     >
-      <p className="small no-margin stat-pick-best" role="status">
-        {tf("Take {name}", { name: best.card.name })}
-        {d.baseChampion ? ` · ${tf("for {name}", { name: d.baseChampion.name })}` : ""}
-      </p>
       <div className="offers">
         {ranked.map((s, i) => (
           <StatOfferCard key={s.card.name} s={s} best={i === 0 && ranked.length > 1} />
         ))}
       </div>
-    </Card>
+    </OfferSection>
   );
 }
 
-/** Stat picks priority for your champion: useful even when the scan misses the cards. */
+function AugmentOfferPanel({ d, ctx }: { d: Derived; ctx: SynCtx }) {
+  const offered = d.offeredRanked;
+  if (!offered.length) return null;
+  const reroll = rerollAdvice(offered);
+  const style = d.variants.length > 1 && d.variant ? ` · ${d.variant.label}` : "";
+  return (
+    <OfferSection
+      title="Offered now"
+      onClear={actions.clearOffered}
+      lead={d.baseChampion && <span className="offer-lead">{tf("Ranked for {name}", { name: d.baseChampion.name }) + style}</span>}
+    >
+      {reroll?.reroll && (
+        <div className="note" role="note">
+          <Icon name="swap" size={16} />
+          <p className="note-text no-margin">
+            <strong>{tx("Consider a reroll")}</strong> {te(reroll.reason)}
+          </p>
+        </div>
+      )}
+      <div className="offers">
+        {offered.map((s, i) => (
+          <OfferCard key={s.augment.name} s={s} best={i === 0 && offered.length > 1} ctx={ctx} />
+        ))}
+      </div>
+    </OfferSection>
+  );
+}
+
 function StatPriority({ ranked, championName }: { ranked: StatScore[]; championName: string }) {
   return (
-    <Card title="Stat picks" icon="check" collapseId="stat-picks" extra={<span className="dim small">{tf("Best stats for {name}", { name: championName })}</span>}>
+    <Card title="Stat picks" foldId="stat-picks" extra={<span className="dim aug-note-line">{tf("Best stats for {name}", { name: championName })}</span>}>
       <ol className="stat-priority">
         {ranked.slice(0, 5).map((s) => (
           <li key={s.id}>
-            <span className={`grade-mini g-${s.grade}`}>{s.grade}</span>
+            <GradeMark grade={s.grade} />
             <strong>{tx(statName(s.id))}</strong>
-            <span className="dim small">{te(s.reason)}</span>
+            <span>{te(s.reason)}</span>
           </li>
         ))}
       </ol>
@@ -228,60 +295,35 @@ function StatPriority({ ranked, championName }: { ranked: StatScore[]; championN
   );
 }
 
-/** "Consider a reroll" — static evaluation of the offer on screen (Mayhem lets you reroll augment offers). */
-function RerollBanner({ offered }: { offered: AugmentScore[] }) {
-  const advice = rerollAdvice(offered);
-  if (!advice?.reroll) return null;
-  return (
-    <div className="reroll-banner" role="note">
-      <span className="reroll-icon">
-        <Icon name="swap" size={16} />
-      </span>
-      <div className="reroll-text">
-        <strong>{tx("Consider a reroll")}</strong>
-        <span>{te(advice.reason)}</span>
-      </div>
-    </div>
-  );
+function targetNote({ score, pairsWith }: AugmentTarget): string {
+  if (pairsWith.length) return tf("Pairs with {names}", { names: pairsWith.join(", ") });
+  if (score.winRate) return `${pct(score.winRate.rate)} ${tx(score.winRate.metric === "top4" ? "top 4" : "win||stats line")}`;
+  return te(score.reasons[0]) ?? "";
 }
 
-/** Top HexMayhem "God-Tier Combos" for your champion (and multi-augment combos with what you own). */
-const RARITY_NAME = { prismatic: "Prismatic", gold: "Gold", silver: "Silver" } as const;
-
-/** "Look for next": the best augments still to take, per rarity (offers come one rarity at a time). */
-const LookForNext = memo(function LookForNext({ ranked, ctx }: { ranked: AugmentScore[]; ctx: SynCtx }) {
-  const targets = useMemo(() => augmentTargets(ranked, ctx), [ranked, ctx]);
+const LookForNext = memo(function LookForNext({ ranked, ctx, championName }: { ranked: AugmentScore[]; ctx: SynCtx; championName: string }) {
+  const targets = useMemo(() => augmentTargets(ranked, ctx, 3), [ranked, ctx]);
   if (!RARITY_ORDER.some((r) => targets[r].length)) return null;
   return (
-    <Card title="Look for next" icon="spark" className="lfn-card" extra={<span className="dim small">{tx("Best picks left for this champion and what you own")}</span>}>
+    <Card title="Look for next" className="lfn-card" extra={<span className="dim aug-note-line">{tf("The best ones left for {name}", { name: championName })}</span>}>
       <div className="lfn-grid">
-        {RARITY_ORDER.map((r) =>
-          targets[r].length ? (
-            <div key={r} className={`lfn-col rar-chip-${r}`}>
-              <span className="lfn-rarity">
-                <span className="rar-dot" />
-                {tx(RARITY_NAME[r])}
-              </span>
-              {targets[r].map((t) => (
-                <AugmentTip key={t.score.augment.name} name={t.score.augment.name} block>
-                  <div className="lfn-item gt-focus" tabIndex={0}>
-                    <span className={`lfn-grade g-${t.score.grade}`}>{t.score.grade}</span>
-                    <span className="lfn-text">
-                      <span className="lfn-name">{t.score.augment.name}</span>
-                      <span className="lfn-sub">
-                        {t.pairsWith.length
-                          ? tf("Pairs with {names}", { names: t.pairsWith.join(", ") })
-                          : t.score.winRate
-                            ? `${(t.score.winRate.rate * 100).toFixed(1)}% ${t.score.winRate.metric === "top4" ? "top 4" : "WR"}`
-                            : te(t.score.reasons[0]) ?? ""}
-                      </span>
-                    </span>
-                  </div>
-                </AugmentTip>
-              ))}
-            </div>
-          ) : null,
-        )}
+        {RARITY_ORDER.filter((r) => targets[r].length).map((r) => (
+          <div key={r} className="lfn-col">
+            <h4>{tx(RARITY_LABEL[r])}</h4>
+            {targets[r].map((t) => (
+              <Tip key={t.score.augment.name} block content={<AugTip s={t.score} ctx={ctx} />}>
+                <div className="lfn-item gt-focus" tabIndex={0}>
+                  <AugmentIcon name={t.score.augment.name} rarity={r} size={36} />
+                  <span className="aug-text">
+                    <span className="lfn-name">{t.score.augment.name}</span>
+                    <span className="aug-sub">{targetNote(t)}</span>
+                  </span>
+                  <GradeMark grade={t.score.grade} />
+                </div>
+              </Tip>
+            ))}
+          </div>
+        ))}
       </div>
     </Card>
   );
@@ -292,118 +334,115 @@ function CombosCard({ ctx, championName }: { ctx: SynCtx; championName: string }
   const mine = useApp((s) => s.myAugments);
   const offered = useApp((s) => s.offered);
   const list = combosFor(ctx, 5);
+  if (!list.length) return null;
   return (
     <Card
       title={tf("Combos for {name}", { name: championName })}
-      icon="spark"
+      pad={false}
       className="combos-card"
       extra={
-        <span className="dim small" title={tx("HexMayhem “God-Tier Combos”: augment + core build, ranked by sample-adjusted win rate")}>
+        <span className="dim aug-note-line" title={tx("HexMayhem “God-Tier Combos”: augment + core build, ranked by sample-adjusted win rate")}>
           HexMayhem · {tx("god-tier combos")}
         </span>
       }
     >
-      {list.length === 0 ? (
-        <p className="dim small no-margin">{tf("No god-tier combos listed for {name} this patch — the tier list below still uses its own augment stats.", { name: championName })}</p>
-      ) : (
-        <ul className="combo-list">
-          {list.map((c, i) => {
-            const taken = c.augments.filter((a) => mine.includes(a));
-            const onOffer = c.augments.some((a) => offered.includes(a));
-            return (
-              <li key={`${c.augments.join("+")}:${i}`} className={`combo-row ${onOffer ? "combo-on-offer" : ""}`}>
-                <div className="combo-main">
-                  <div className="combo-augs">
-                    {c.augments.map((a) => (
-                      <Tip
-                        key={a}
-                        content={
-                          <AugmentTooltip name={a}>
-                            <div className="tt-foot dim small">{tx(offered.includes(a) ? "Click to remove from “Offered now”" : "Click to add to “Offered now” and compare")}</div>
-                          </AugmentTooltip>
-                        }
-                      >
-                        <button type="button" className={`combo-aug ${taken.includes(a) ? "combo-aug-mine" : ""}`} onClick={() => actions.toggleOffered(a)}>
-                          {a}
-                          {taken.includes(a) && <Icon name="check" size={11} strokeWidth={3} />}
-                        </button>
-                      </Tip>
-                    ))}
-                    {c.hidden && (
-                      <Pill tone="gold" title={tx("Few people play this combo — strong but under the radar")}>
-                        {tx("Hidden gem")}
-                      </Pill>
-                    )}
-                    {onOffer && <Pill tone="teal">{tx("On offer")}</Pill>}
-                  </div>
-                  <span className="dim small">
-                    {[
-                      buildLabel(c.build) && tf("{name} build", { name: buildLabel(c.build) ?? "" }),
-                      c.games !== undefined && `${fmtN(c.games)} ${tx("games")}`,
-                      c.lift !== undefined && tf("{lift}% vs. {name} average", { lift: `${c.lift >= 0 ? "+" : ""}${c.lift.toFixed(1)}`, name: championName }),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+      <ul className="rows">
+        {list.map((c, i) => {
+          const onOffer = c.augments.some((a) => offered.includes(a));
+          return (
+            <li key={`${c.augments.join("+")}:${i}`} className="row combo-row">
+              <div className="row-main">
+                <div className="combo-augs">
+                  {c.augments.map((a) => (
+                    <Tip
+                      key={a}
+                      content={
+                        <AugmentTooltip name={a}>
+                          <div className="tt-foot dim">{tx(offered.includes(a) ? "Click to remove from “Offered now”" : "Click to add to “Offered now” and compare")}</div>
+                        </AugmentTooltip>
+                      }
+                    >
+                      <button type="button" className="combo-aug" onClick={() => actions.toggleOffered(a)}>
+                        <AugmentIcon name={a} size={28} />
+                        {a}
+                        {mine.includes(a) && <Icon name="check" size={14} strokeWidth={3} className="ok" />}
+                      </button>
+                    </Tip>
+                  ))}
+                  {c.hidden && (
+                    <span className="badge" title={tx("Few people play this combo, strong but under the radar")}>
+                      {tx("Hidden gem")}
+                    </span>
+                  )}
+                  {onOffer && <span className="badge badge-gold">{tx("On offer")}</span>}
                 </div>
-                {c.items?.length ? (
-                  <div className="combo-items" aria-label={tx("Core build")}>
-                    {c.items.map((id, k) => (
-                      <ItemIcon key={`${id}:${k}`} item={items?.get(id)} name={`Item ${id}`} size={30} />
-                    ))}
-                  </div>
-                ) : null}
-                {c.winRate !== undefined && (
-                  <span className="combo-wr tnum" title={tx("Win rate with this augment + core build")}>
-                    {(c.winRate * 100).toFixed(1)}%<small>{tx("win")}</small>
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                <span className="row-note">
+                  {[
+                    buildLabel(c.build) && tf("{name} build", { name: buildLabel(c.build) ?? "" }),
+                    c.games !== undefined && `${fmtN(c.games)} ${tx("games")}`,
+                    c.lift !== undefined && tf("{lift}% vs. {name} average", { lift: `${c.lift >= 0 ? "+" : ""}${c.lift.toFixed(1)}`, name: championName }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+              {c.items?.length ? (
+                <div className="combo-items" aria-label={tx("Core build")}>
+                  {c.items.map((id, k) => (
+                    <ItemIcon key={`${id}:${k}`} item={items?.get(id)} name={`Item ${id}`} size={32} />
+                  ))}
+                </div>
+              ) : null}
+              {c.winRate !== undefined && (
+                <span className="combo-wr tnum" title={tx("Win rate with this augment + core build")}>
+                  {pct(c.winRate)} <small>{tx("win")}</small>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </Card>
   );
 }
 
-function ScanBanner() {
+function ScanStatus() {
   const scan = useApp((s) => s.scan);
+  if (scan.status === "scanning")
+    return (
+      <span className="scan-status">
+        <Spinner size={14} /> {tx("Scanning screen…")}
+      </span>
+    );
+  if (scan.status === "error")
+    return (
+      <span className="scan-status scan-error">
+        <Icon name="warning" size={16} /> {tx(scan.error ?? "")}
+      </span>
+    );
+  if (scan.status !== "done") return null;
+  const n = scan.matches?.length ?? 0;
+  return (
+    <span className="scan-status scan-ok">
+      <Icon name="check" size={16} />
+      {scan.stats ? tf("Found {n} stat options", { n: scan.stats }) : scan.ms !== undefined ? tf("Found {n} augments in {ms} ms", { n, ms: scan.ms }) : tf("Found {n} augments", { n })}
+    </span>
+  );
+}
+
+function ScanBar() {
+  const scanning = useApp((s) => s.scan.status === "scanning");
   const hotkey = useApp((s) => s.settings.hotkeyScan);
   const auto = useApp((s) => s.settings.autoDetectAugments);
   return (
-    <div className="banner">
-      <span className="banner-icon">
-        <Icon name="spark" size={18} />
+    <div className="aug-scan">
+      <p className="no-margin">
+        {tx(auto ? "Cards offered in game show up here by themselves." : "Automatic detection is off.")} {tx("Press")} <Kbd>{hotkey}</Kbd> {tx("to scan manually.")}
+      </p>
+      <span role="status">
+        <ScanStatus />
       </span>
-      <div className="banner-text">
-        <div>
-          {tx(auto ? "Augments are detected automatically in game and tier badges appear under the cards." : "Automatic detection is off.")} {tx("Press")}{" "}
-          <Kbd>{hotkey}</Kbd> {tx("to scan manually.")}
-        </div>
-        {scan.status === "scanning" && (
-          <div className="scan-status">
-            <Spinner size={13} /> {tx("Scanning screen…")}
-          </div>
-        )}
-        {scan.status === "error" && (
-          <div className="scan-status scan-error">
-            <Icon name="warning" size={14} /> {tx(scan.error ?? "")}
-          </div>
-        )}
-        {scan.status === "done" && scan.stats ? (
-          <div className="scan-status scan-ok">
-            <Icon name="check" size={14} /> {tf("Found {n} stat options", { n: scan.stats })}
-          </div>
-        ) : scan.status === "done" && (
-          <div className="scan-status scan-ok">
-            <Icon name="check" size={14} /> {scan.ms !== undefined
-              ? tf("Found {n} augments in {ms} ms", { n: scan.matches?.length ?? 0, ms: scan.ms })
-              : tf("Found {n} augments", { n: scan.matches?.length ?? 0 })}
-          </div>
-        )}
-      </div>
-      <button type="button" className="btn btn-primary" onClick={() => void actions.scan()} disabled={scan.status === "scanning"}>
+      <button type="button" className="btn btn-sm" onClick={() => void actions.scan()} disabled={scanning}>
         <Icon name="scan" size={16} />
         {tx("Scan screen")}
       </button>
@@ -411,24 +450,109 @@ function ScanBanner() {
   );
 }
 
-type RarityFilter = "all" | AugmentRarity;
-/** Tiers longer than this collapse to the first TIER_PREVIEW chips (about three rows) behind "Show all". */
-const TIER_COLLAPSE_AT = 30;
-const TIER_PREVIEW = 18;
+function MyAugments({ d }: { d: Derived }) {
+  const mine = useApp((s) => s.myAugments);
+  const byName = useMemo(() => new Map(d.allRanked.map((s) => [s.augment.name, s])), [d.allRanked]);
+  const playing = d.mode === "live" || d.mode === "demo";
+  if (!mine.length && !playing) return null;
+  return (
+    <Card title="Your augments this game" extra={<span className="dim aug-note-line">{tf("{n} taken", { n: mine.length })}</span>}>
+      {mine.length === 0 ? (
+        <p className="dim no-margin">{tx("None yet. Press “Take” on an offered augment. Owned augments influence the next recommendations.")}</p>
+      ) : (
+        <ul className="my-augs">
+          {mine.map((name) => (
+            <li key={name} className="my-aug">
+              <AugmentIcon name={name} rarity={byName.get(name)?.augment.rarity} size={28} />
+              <AugmentTip name={name}>
+                <span className="gt-focus" tabIndex={0}>
+                  {name}
+                </span>
+              </AugmentTip>
+              <button type="button" className="icon-btn icon-btn-sm" onClick={() => actions.removeAugment(name)} aria-label={tf("Remove {name}", { name })}>
+                <Icon name="close" size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
-const TierList = memo(function TierList({ ranked, ctx }: { ranked: AugmentScore[]; ctx: SynCtx }) {
+type RarityFilter = "all" | AugmentRarity;
+const TIER_PREVIEW: Record<Grade, number> = { S: 24, A: 16, B: 12, C: 8, D: 8 };
+
+function AugmentCell({ s, ctx, mine, offered, open, onToggle }: { s: AugmentScore; ctx: SynCtx; mine: boolean; offered: boolean; open: boolean; onToggle: (open: boolean) => void }) {
+  const name = s.augment.name;
+  const combo = !!ctx.combos?.length && synergiesFor(s.augment, ctx).length > 0;
+  const mark = mine ? "Picked" : offered ? "Comparing" : undefined;
+  return (
+    <span className="aug-chip-wrap">
+      <Tip block content={open ? null : <AugTip s={s} ctx={ctx} />}>
+        <button type="button" className={`aug-chip ${mark ? "is-marked" : ""}`} onClick={() => onToggle(!open)} aria-expanded={open} aria-haspopup="menu">
+          <AugmentIcon name={name} rarity={s.augment.rarity} size={32} />
+          <span className="aug-text">
+            <span className="aug-name">{name}</span>
+            <span className="aug-sub tnum">
+              {s.winRate ? pct(s.winRate.rate) : tx("No win-rate data")}
+              {combo && ` · ${tx("Known combo")}`}
+            </span>
+          </span>
+          {mark && (
+            <span className={mine ? "badge badge-good" : "badge"} role="img" aria-label={tx(mark)} title={tx(mark)}>
+              <Icon name={mine ? "check" : "swap"} size={12} />
+            </span>
+          )}
+        </button>
+      </Tip>
+      {open && (
+        <span className="pop aug-chip-menu" role="menu" aria-label={name}>
+          <button
+            type="button"
+            role="menuitem"
+            className="btn btn-ghost btn-sm"
+            autoFocus
+            onClick={() => {
+              if (mine) actions.removeAugment(name);
+              else actions.takeAugment(name);
+              onToggle(false);
+            }}
+          >
+            <Icon name={mine ? "close" : "check"} size={16} />
+            {tx(mine ? "Remove from my augments" : "I picked this")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              actions.toggleOffered(name);
+              onToggle(false);
+            }}
+          >
+            <Icon name="swap" size={16} />
+            {tx(offered ? "Remove from comparison" : "Compare with the offer")}
+          </button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const TierList = memo(function TierList({ ranked, ctx, note }: { ranked: AugmentScore[]; ctx: SynCtx; note: string }) {
   const offered = useApp((s) => s.offered);
   const mine = useApp((s) => s.myAugments);
   const [rarity, setRarity] = useState<RarityFilter>("all");
   const [q, setQ] = useState("");
   const [expanded, setExpanded] = useState<Grade[]>([]);
-  // The chip whose "Take / Compare" popup is open.
   const [menuFor, setMenuFor] = useState<string | null>(null);
   useEffect(() => {
     if (!menuFor) return;
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== "Escape") return;
       if (e instanceof PointerEvent && (e.target as HTMLElement | null)?.closest(".aug-chip-wrap")) return;
+      if (e instanceof KeyboardEvent) e.preventDefault();
       setMenuFor(null);
     };
     window.addEventListener("pointerdown", close);
@@ -441,17 +565,15 @@ const TierList = memo(function TierList({ ranked, ctx }: { ranked: AugmentScore[
   const rows = useMemo(() => {
     const n = norm(q);
     const list = ranked.filter((s) => (rarity === "all" || s.augment.rarity === rarity) && (!n || norm(s.augment.name).includes(n) || norm(s.augment.desc).includes(n)));
-    return GRADES.map((g) => ({ g, items: list.filter((s) => s.grade === g) }));
+    return GRADES.map((g) => ({ g, items: list.filter((s) => s.grade === g) })).filter((r) => r.items.length);
   }, [ranked, rarity, q]);
-  const total = rows.reduce((n, r) => n + r.items.length, 0);
 
   return (
     <Card
       title="Tier list"
-      icon="augments"
       className="tier-card"
       extra={
-        <div className="tier-tools">
+        <>
           <Segmented<RarityFilter>
             size="sm"
             label={tx("Rarity")}
@@ -465,14 +587,16 @@ const TierList = memo(function TierList({ ranked, ctx }: { ranked: AugmentScore[
             ]}
           />
           <label className="search search-sm">
-            <Icon name="search" size={14} />
+            <Icon name="search" size={16} />
             <input value={q} placeholder={tx("Search augments…")} aria-label={tx("Search augments")} onChange={(e) => setQ(e.target.value)} />
           </label>
-        </div>
+        </>
       }
     >
-      <p className="dim small tier-help">{tx("Click an augment to mark it as picked, or to compare it with what's offered.")}</p>
-      {total === 0 ? (
+      <p className="dim aug-note-line tier-help">
+        {note} {tx("Click an augment to mark it as picked, or to compare it with what's offered.")}
+      </p>
+      {rows.length === 0 ? (
         <Empty
           title="No augments match"
           icon="search"
@@ -492,169 +616,73 @@ const TierList = memo(function TierList({ ranked, ctx }: { ranked: AugmentScore[
           Try another name or rarity.
         </Empty>
       ) : (
-        <div className="tiers">
-          {rows
-            .filter((r) => r.items.length)
-            .map((r) => (
-              <div key={r.g} className="tier-row">
-                <div className={`tier-label g-${r.g}`}>
-                  <span>{r.g}</span>
-                </div>
-                <div className="tier-chips">
-                  {(r.items.length > TIER_COLLAPSE_AT && !q && !expanded.includes(r.g) ? r.items.slice(0, TIER_PREVIEW) : r.items).map((s) => {
-                    const isOffered = offered.includes(s.augment.name);
-                    const isMine = mine.includes(s.augment.name);
-                    const hasCombo = !!ctx.combos?.length && synergiesFor(s.augment, ctx).length > 0;
-                    const open = menuFor === s.augment.name;
-                    return (
-                      <span key={s.augment.name} className="aug-chip-wrap">
-                      <Tip content={open ? null : <AugTip s={s} ctx={ctx} />}>
-                        <button
-                          type="button"
-                          className={`aug-chip rar-chip-${s.augment.rarity} ${isOffered ? "chip-offered" : ""} ${isMine ? "chip-mine" : ""}`}
-                          onClick={() => setMenuFor(open ? null : s.augment.name)}
-                          aria-expanded={open}
-                          aria-haspopup="menu"
-                        >
-                          <AugmentIcon name={s.augment.name} rarity={s.augment.rarity} size={18} />
-                          {s.augment.name}
-                          {hasCombo && (
-                            <span className="chip-combo" aria-label={tx("Known combo")}>
-                              <Icon name="spark" size={11} />
-                            </span>
-                          )}
-                          {s.winRate ? (
-                            <span className="chip-wr" title={`${tx(s.winRate.metric === "top4" ? "Top-4 rate" : "Win rate")} · ${tx(WR_SOURCE[s.winRate.source])}`}>
-                              {(s.winRate.rate * 100).toFixed(1)}%
-                            </span>
-                          ) : (
-                            <span className="chip-wr chip-wr-none" title={tx("No win-rate data")}>
-                              —
-                            </span>
-                          )}
-                          {isOffered && <Icon name="check" size={12} strokeWidth={3} />}
-                          {isMine && <Icon name="check" size={12} strokeWidth={3} className="chip-mine-check" />}
-                        </button>
-                      </Tip>
-                      {open && (
-                        <span className="aug-chip-menu" role="menu" aria-label={s.augment.name}>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="btn btn-primary btn-sm"
-                            autoFocus
-                            onClick={() => {
-                              if (isMine) actions.removeAugment(s.augment.name);
-                              else actions.takeAugment(s.augment.name);
-                              setMenuFor(null);
-                            }}
-                          >
-                            <Icon name={isMine ? "close" : "check"} size={13} />
-                            {isMine ? tx("Remove from my augments") : tx("I picked this")}
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="btn btn-ghost btn-sm"
-                            onClick={() => {
-                              actions.toggleOffered(s.augment.name);
-                              setMenuFor(null);
-                            }}
-                          >
-                            <Icon name="spark" size={13} />
-                            {isOffered ? tx("Remove from comparison") : tx("Compare with the offer")}
-                          </button>
-                        </span>
-                      )}
-                      </span>
-                    );
-                  })}
-                  {r.items.length > TIER_COLLAPSE_AT && !q && (
-                    <button
-                      type="button"
-                      className="tier-more"
-                      aria-expanded={expanded.includes(r.g)}
-                      onClick={() => setExpanded((e) => (e.includes(r.g) ? e.filter((g) => g !== r.g) : [...e, r.g]))}
-                    >
-                      {expanded.includes(r.g) ? tx("Show less") : `${tx("Show all")} (${r.items.length})`}
-                    </button>
-                  )}
-                </div>
+        rows.map(({ g, items }) => {
+          const open = !!q || expanded.includes(g);
+          const max = TIER_PREVIEW[g];
+          const folds = !q && items.length > max * 1.25;
+          return (
+            <div key={g} className="tier-row">
+              <div className="tier-label">
+                <GradeMark grade={g} />
+                <span>{tx(GRADE_HINT[g])}</span>
+                {folds && (
+                  <button type="button" className="tier-more" aria-expanded={open} onClick={() => setExpanded((e) => (open ? e.filter((x) => x !== g) : [...e, g]))}>
+                    {open ? tx("Show less") : tf("All {n}", { n: items.length })}
+                  </button>
+                )}
               </div>
-            ))}
-        </div>
+              <div className="tier-chips">
+                {(open || !folds ? items : items.slice(0, max)).map((s) => (
+                  <AugmentCell
+                    key={s.augment.name}
+                    s={s}
+                    ctx={ctx}
+                    mine={mine.includes(s.augment.name)}
+                    offered={offered.includes(s.augment.name)}
+                    open={menuFor === s.augment.name}
+                    onToggle={(on) => setMenuFor(on ? s.augment.name : null)}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })
       )}
     </Card>
   );
 });
 
-const MODE_LABEL: Record<Derived["mode"], string> = {
-  live: "Auto-detected · in game",
-  champselect: "Auto-detected · champ select",
-  demo: "Demo game",
-  explore: "",
-};
-
-/** Which champion the augments are ranked for, where it came from, and how much per-champion data is loaded. */
-function ChampionBar({ d }: { d: Derived }) {
-  const [picking, setPicking] = useState(false);
-  const champions = useApp((s) => s.data?.champions ?? []);
-  const explore = useApp((s) => s.explore);
+function useRatingNote(d: Derived): string {
   const webOn = useApp((s) => s.settings.webStats);
-  const webEntry = useApp((s) => (d.baseChampion ? s.web.champions[webKey(d.gameMode, d.baseChampion.id, d.position)] : undefined));
   const c = d.baseChampion;
-  if (!c) return null;
+  const entry = useApp((s) => (c ? s.web.champions[webKey(d.gameMode, c.id, d.position)] : undefined));
+  if (!c) return tx("Pick a champion to see every augment rated for it.");
+  const own = d.allRanked.filter((s) => s.winRate?.source === "champion").length;
+  const games = d.championStats?.games;
+  if (own > 0)
+    return `${tf(d.gameMode === "arena" ? "The % is the top-4 rate on {name}" : "The % is the win rate on {name}", { name: c.name })}${games ? ` (${fmtN(games)} ${tx("games")})` : ""}.`;
+  if (webOn && entry === "loading") return tf("Loading {name} stats…", { name: c.name });
+  if (webOn && entry === "error") return tf("No numbers for {name} right now. Rated by champion fit and by all champions' stats.", { name: c.name });
+  return tx(d.statsProvider === "personal" ? "Rated by champion fit and your own games." : "Rated by how well each one fits the champion.");
+}
+
+function ChampionButton({ d }: { d: Derived }) {
+  const [picking, setPicking] = useState(false);
+  const champions = useApp((s) => s.data)?.champions ?? [];
+  const c = d.baseChampion;
   const locked = d.mode === "live" || d.mode === "champselect";
-  const source = tx(MODE_LABEL[d.mode] || (explore.source === "detected" ? "Last detected champion" : "Picked manually"));
-
-  const champAugs = d.allRanked.filter((s) => s.winRate?.source === "champion").length;
-  const stats = d.championStats;
-  let data: React.ReactNode;
-  if ((d.statsProvider === "hexmayhem" || d.statsProvider === "riot" || (d.statsProvider === "opgg" && d.gameMode === "arena")) && champAugs > 0) {
-    data = (
-      <Pill tone="teal" dot title={tx(d.gameMode === "arena" ? "Augment ratings use this champion's own top-4 rates (OP.GG Arena)" : "Augment ratings use this champion's own win rates")}>
-        {tf("{n} augments rated for {name}", { n: champAugs, name: c.name })}
-        {stats ? ` · ${stats.games >= 1e6 ? `${(stats.games / 1e6).toFixed(1)}M` : stats.games >= 1e3 ? `${(stats.games / 1e3).toFixed(0)}k` : stats.games} ${tx("games")}` : ""}
-      </Pill>
-    );
-  } else if (webOn && webEntry === "loading") {
-    data = (
-      <Pill tone="gold" dot>
-        {tf("Loading {name} stats…", { name: c.name })}
-      </Pill>
-    );
-  } else if (webOn && webEntry === "error") {
-    data = (
-      <Pill tone="red" dot title={tx("Using champion fit + all-champion stats instead")}>
-        {tf("No {name} data — using fit + global stats", { name: c.name })}
-      </Pill>
-    );
-  } else {
-    data = <Pill dot>{tx(d.statsProvider === "personal" ? "Champion fit + your games" : "Champion fit estimates")}</Pill>;
-  }
-
   return (
-    <div className="aug-champbar">
-      <GameIcon src={c.icon} name={c.name} size={44} round />
-      <div className="aug-champbar-text">
-        <strong>
-          {c.name}
-          {d.variants.length > 1 && d.variant ? <span className="dim"> · {d.variant.label}</span> : null}
-        </strong>
-        <span className="dim small">
-          {source} · {tx(ARCHETYPE_LABEL[d.champion?.archetype ?? c.archetype])}
-        </span>
-        {d.gameMode === "arena" && <ArenaPlacement stats={stats} className="small" />}
-      </div>
-      <div className="aug-champbar-data">{data}</div>
+    <>
       <button
         type="button"
-        className="btn btn-ghost btn-sm"
+        className="btn aug-champ"
         disabled={locked}
         title={tx(locked ? "Following your champion automatically" : "Rank augments for another champion")}
         onClick={() => setPicking(true)}
       >
-        {tx("Change")}
+        {c && <GameIcon src={c.icon} name={c.name} size={24} round />}
+        {c ? c.name : tx("Pick a champion")}
+        {!locked && <Icon name="chevronDown" size={14} />}
       </button>
       {picking && (
         <ChampionPicker
@@ -667,179 +695,111 @@ function ChampionBar({ d }: { d: Derived }) {
           onClose={() => setPicking(false)}
         />
       )}
-    </div>
+    </>
   );
 }
 
-export function AugmentsView({ d }: { d: Derived }) {
-  const mine = useApp((s) => s.myAugments);
-  const offered = d.offeredRanked;
-  const byName = useMemo(() => new Map(d.allRanked.map((s) => [s.augment.name, s])), [d.allRanked]);
-  const combos = useCombos();
-  const synCtx = useMemo<SynCtx>(() => ({ combos, owned: mine, champion: d.champion ?? d.baseChampion }), [combos, mine, d.champion, d.baseChampion]);
-  const statsLoading = useApp((s) => (d.baseChampion && s.settings.webStats ? s.web.champions[webKey(d.gameMode, d.baseChampion.id, d.position)] === "loading" : false));
-
+function AugmentsHeader({ d }: { d: Derived }) {
   const updatedAt = useApp((s) => (s.settings.webStats ? s.web.fetchedAt : undefined));
-  const forName = (d.champion ?? d.baseChampion)?.name;
+  const name = (d.champion ?? d.baseChampion)?.name;
+  const has = hasAugments(d.gameMode);
+  const style = d.variants.length > 1 && d.variant ? ` (${d.variant.label})` : "";
   return (
-    <div className="view view-augments">
-      <PageHeader
-        title="Augments"
-        sub={
-          forName
-            ? tf("Every augment rated for {name} in {mode}, and what's on offer right now.", { name: forName, mode: tx(GAME_MODE_LABEL[d.gameMode]) })
+    <PageHeader
+      title="Augments"
+      sub={
+        !has
+          ? undefined
+          : name
+            ? tf("Which ones to take on {name} in {mode}.", { name: name + style, mode: tx(GAME_MODE_LABEL[d.gameMode]) })
             : "Pick a champion to see every augment rated for it."
-        }
-        updatedAt={updatedAt}
-      />
-      {d.gameMode !== "mayhem" && d.gameMode !== "arena" && (
-        <Card>
-          <Empty
-            title={tf("No augments in {mode}", { mode: GAME_MODE_LABEL[d.gameMode] })}
-            icon="augments"
-            action={
-              <button type="button" className="btn btn-sm" onClick={() => actions.setMode("mayhem")}>
-                {tx("Switch to ARAM: Mayhem")}
-              </button>
-            }
-          >
-            {tx(
-              "Augments are an ARAM: Mayhem and Arena feature, so detection is paused. The tier list below shows Mayhem ratings — switch the mode in the top bar to plan ahead.",
-            )}
-          </Empty>
-        </Card>
-      )}
-      <ChampionBar d={d} />
-      <DataSourceBar d={d} />
-      <ScanBanner />
+      }
+      updatedAt={has ? updatedAt : undefined}
+    >
+      <ChampionButton d={d} />
+      <ModeSelect mode={d.gameMode} />
+    </PageHeader>
+  );
+}
+
+export function AugmentsView({ d, embedded = false }: { d: Derived; embedded?: boolean }) {
+  const ctx = useSynergyContext(d);
+  const note = useRatingNote(d);
+  const loading = useApp((s) => (d.baseChampion && s.settings.webStats ? s.web.champions[webKey(d.gameMode, d.baseChampion.id, d.position)] === "loading" : false));
+  const champion = d.baseChampion;
+  const has = hasAugments(d.gameMode);
+  return (
+    <div className="view">
+      {!embedded && <AugmentsHeader d={d} />}
+      {has && <ScanBar />}
       <StatOfferPanel d={d} />
-      <Card
-        title="Offered now"
-        icon="spark"
-        extra={
-          <>
-            {d.baseChampion && (
-              <Pill tone="teal" title={tx("Augments are ranked for this champion and build style (change it on the Build tab)")}>
-                {tf("Ranked for {name}", { name: d.baseChampion.name })}
-                {d.variants.length > 1 && d.variant ? ` · ${d.variant.label}` : ""}
-              </Pill>
-            )}
-            {offered.length > 0 && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={actions.clearOffered}>
-                {tx("Clear")}
-              </button>
-            )}
-          </>
-        }
-      >
-        {offered.length === 0 ? (
-          <div className="offered-empty" role="status">
-            <span className="offered-empty-icon">
-              <Icon name="augments" size={16} />
-            </span>
-            <span className="offered-empty-text">
-              <strong>{tx("Nothing offered right now")}</strong>
-              <span className="dim">
-                {tx("When the augment choice appears in game it shows up here automatically. You can also click augments in the tier list below.")}
-              </span>
-            </span>
-          </div>
-        ) : (
-          <>
-            <RerollBanner offered={offered} />
-            <div className="offers">
-              {offered.map((s, i) => (
-                <OfferCard key={s.augment.name} s={s} best={i === 0 && offered.length > 1} ctx={synCtx} />
-              ))}
-            </div>
-          </>
-        )}
-      </Card>
-      <Card title="Your augments this game" icon="check" extra={<span className="dim small">{tf("{n} taken", { n: mine.length })}</span>}>
-        {mine.length === 0 ? (
-          <p className="dim small no-margin">{tx("None yet \u2014 press \u201cTake\u201d on an offered augment. Owned augments influence the next recommendations.")}</p>
-        ) : (
-          <div className="my-augs">
-            {mine.map((name) => {
-              const s = byName.get(name);
-              return (
-                <span key={name} className={`my-aug rar-chip-${s?.augment.rarity ?? "silver"}`}>
-                  <AugmentIcon name={name} rarity={s?.augment.rarity} size={22} />
-                  <AugmentTip name={name}>
-                    <span className="gt-focus" tabIndex={0}>
-                      {name}
-                    </span>
-                  </AugmentTip>
-                  <button type="button" onClick={() => actions.removeAugment(name)} aria-label={tf("Remove {name}", { name })}>
-                    <Icon name="close" size={11} strokeWidth={2.6} />
+      <AugmentOfferPanel d={d} ctx={ctx} />
+      {!has ? (
+        !d.offeredRanked.length &&
+        !d.statOfferRanked.length && (
+          <div className="panel">
+            <Empty
+              title={tf("No augments in {mode}", { mode: tx(GAME_MODE_LABEL[d.gameMode]) })}
+              icon="augments"
+              action={
+                <>
+                  <button type="button" className="btn btn-primary" onClick={() => actions.setMode("mayhem")}>
+                    {tx("Switch to ARAM: Mayhem")}
                   </button>
-                </span>
-              );
-            })}
+                  <button type="button" className="btn" onClick={() => actions.setMode("arena")}>
+                    {tx("Switch to Arena")}
+                  </button>
+                </>
+              }
+            >
+              {tx("Only ARAM: Mayhem and Arena have augments. Switch the mode to see them rated for your champion.")}
+            </Empty>
           </div>
-        )}
-      </Card>
-      {d.baseChampion && (d.gameMode === "mayhem" || d.gameMode === "arena") && <StatPriority ranked={d.statPriority} championName={d.baseChampion.name} />}
-      {d.baseChampion && (d.gameMode === "mayhem" || d.gameMode === "arena") && <LookForNext ranked={d.allRanked} ctx={synCtx} />}
-      {combos?.length && d.baseChampion && d.gameMode === "mayhem" ? <CombosCard ctx={synCtx} championName={d.baseChampion.name} /> : null}
-      {statsLoading && (d.gameMode === "mayhem" || d.gameMode === "arena") && d.statsProvider !== "riot" ? (
-        <SkeletonCard title="Tier list" icon="augments" rows={5} label={tf("Rating augments for {name}…", { name: d.baseChampion?.name ?? tx("your champion") })} className="tier-card" />
+        )
       ) : (
-        <TierList ranked={d.allRanked} ctx={synCtx} />
+        <>
+          <MyAugments d={d} />
+          {champion && !loading && <LookForNext ranked={d.allRanked} ctx={ctx} championName={champion.name} />}
+          {loading && d.statsProvider !== "riot" ? (
+            <SkeletonCard title="Tier list" rows={5} label={tf("Rating augments for {name}…", { name: champion?.name ?? tx("your champion") })} />
+          ) : (
+            <TierList ranked={d.allRanked} ctx={ctx} note={note} />
+          )}
+          {ctx.combos?.length && champion && d.gameMode === "mayhem" ? <CombosCard ctx={ctx} championName={champion.name} /> : null}
+          {champion && <StatPriority ranked={d.statPriority} championName={champion.name} />}
+          {!embedded && (
+            <footer className="aug-foot">
+              {d.gameMode === "arena" && <ArenaPlacement stats={d.championStats} />}
+              <DataSourceBar d={d} />
+            </footer>
+          )}
+        </>
       )}
     </div>
   );
 }
 
-/**
- * Live game page: the augment or stat cards on screen right now, ranked (nothing when no offer is
- * up). Detection and the scan hotkey fill it; it never switches tabs on its own.
- */
 export function LiveOffers({ d }: { d: Derived }) {
-  const mine = useApp((s) => s.myAugments);
   const scan = useApp((s) => s.scan);
-  const combos = useCombos();
-  const synCtx = useMemo<SynCtx>(() => ({ combos, owned: mine, champion: d.champion ?? d.baseChampion }), [combos, mine, d.champion, d.baseChampion]);
-  const offered = d.offeredRanked;
-  const scanning = scan.status === "scanning";
-  const scanError = scan.status === "error" ? scan.error : undefined;
-  if (!offered.length && !d.statOfferRanked.length && !scanning && !scanError) return null;
+  const ctx = useSynergyContext(d);
+  const offered = d.offeredRanked.length;
+  const busy = scan.status === "scanning";
+  const failed = scan.status === "error" && !!scan.error;
+  if (!offered && !d.statOfferRanked.length && !busy && !failed) return null;
   return (
     <div className="live-offers" role="region" aria-label={tx("Offered now")}>
-      {(scanning || scanError) && (
-        <div className={`live-offers-scan ${scanError ? "scan-error" : ""}`} role="status">
-          {scanning ? <Spinner size={13} /> : <Icon name="warning" size={14} />}
-          <span>{scanning ? tx("Scanning screen…") : tx(scanError ?? "")}</span>
-          {scanError && !offered.length && (
+      {(busy || failed) && (
+        <div className="live-offers-scan" role="status">
+          <ScanStatus />
+          {failed && !offered && (
             <button type="button" className="icon-btn icon-btn-sm" onClick={actions.clearOffered} aria-label={tx("Hide")} title={tx("Hide")}>
-              <Icon name="close" size={13} />
+              <Icon name="close" size={14} />
             </button>
           )}
         </div>
       )}
       <StatOfferPanel d={d} />
-      {offered.length > 0 && (
-        <Card
-          title="Offered now"
-          icon="spark"
-          className="live-offer-card"
-          extra={
-            <>
-              {d.baseChampion && <Pill tone="teal">{tf("Ranked for {name}", { name: d.baseChampion.name })}</Pill>}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={actions.clearOffered}>
-                {tx("Clear")}
-              </button>
-            </>
-          }
-        >
-          <RerollBanner offered={offered} />
-          <div className="offers">
-            {offered.map((s, i) => (
-              <OfferCard key={s.augment.name} s={s} best={i === 0 && offered.length > 1} ctx={synCtx} />
-            ))}
-          </div>
-        </Card>
-      )}
+      <AugmentOfferPanel d={d} ctx={ctx} />
     </div>
   );
 }

@@ -25,23 +25,46 @@ export type IconName =
   | "shield"
   | "spark"
   | "tiers"
-  | "boot"
   | "play"
   | "user"
   | "book"
   | "external"
   | "keyboard"
   | "folder"
-  | "heart"
   | "window"
   | "lock"
   | "home"
   | "star"
   | "grid"
   | "layers"
-  | "refresh";
+  | "refresh"
+  | "minus"
+  | "maximize"
+  | "restore"
+  | "trendUp"
+  | "trendDown";
 
 const PATHS: Record<IconName, ReactNode> = {
+  minus: <path d="M5 12h14" />,
+  maximize: <rect x="5" y="5" width="14" height="14" rx="1.5" />,
+  restore: (
+    <>
+      <rect x="4.5" y="8.5" width="11" height="11" rx="1.5" />
+      <path d="M8.5 8.5V6a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 19.5 6v8a1.5 1.5 0 0 1-1.5 1.5h-2.5" />
+    </>
+  ),
+  trendUp: (
+    <>
+      <path d="M4 16.5l5.5-5.5 3.5 3.5 7-7" />
+      <path d="M14.5 7.5H20V13" />
+    </>
+  ),
+  trendDown: (
+    <>
+      <path d="M4 7.5l5.5 5.5 3.5-3.5 7 7" />
+      <path d="M14.5 16.5H20V11" />
+    </>
+  ),
   layers: (
     <>
       <path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8 12 3.5z" />
@@ -150,7 +173,6 @@ const PATHS: Record<IconName, ReactNode> = {
   tiers: <path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h7M10 18h4" />,
   grid: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
   spark: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18" />,
-  boot: <path d="M7 3h6v8l6 3.5c1 .6 1.5 1.5 1.5 2.5v2H4v-3.5L7 13V3z" />,
   play: <path d="M8 5.5v13l10-6.5-10-6.5z" />,
   book: (
     <>
@@ -179,7 +201,6 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   folder: <path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4.5l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-11z" />,
-  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
   window: (
     <>
       <rect x="3.5" y="5" width="17" height="14" rx="2" />

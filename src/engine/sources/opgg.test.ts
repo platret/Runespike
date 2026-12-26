@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { makeFixtureStaticData } from "../../dev/fixture";
 import { flattenHtml, mergeOpggChampion, opggChampionUrl, opggToChampionStats, parseOpggChampionPage } from "./opgg";
@@ -141,7 +142,7 @@ describe("OP.GG parser", () => {
       { championKey: "Ziggs", winRate: 0.4167, games: 36, kind: "weak" },
       { championKey: "Galio", winRate: 0.6159, games: 302, kind: "strong" },
     ]);
-    expect(c.games).toBe(Math.round(10294 / 0.6811));
+    expect(c.games).toBe(15706);
 
     expect(c.runes).toHaveLength(2);
     expect(c.runes[0]).toEqual({ primary: 8100, sub: 8200, perks: [8112, 8139, 8140, 8106, 8226, 8210], shards: [5005, 5008, 5001], games: 11303, winRate: 0.5155268512784217, pickRate: 0.748 });
@@ -186,7 +187,7 @@ describe("OP.GG parser", () => {
     expect(merged.boots).toHaveLength(3); // longer list wins
     const s = opggToChampionStats(merged, data);
     expect(s.source).toBe("opgg");
-    expect(s.games).toBe(Math.round(10294 / 0.6811));
+    expect(s.games).toBe(15706);
     expect(s.wins).toBe(Math.round(s.games * 0.5168));
     expect(s.bestBuild).toEqual([3118, 4645, 3157]);
     expect(s.builds?.[0]).toMatchObject({ items: [3118, 4645, 3157], games: 1258, wins: Math.round(1258 * 0.531) });
@@ -202,5 +203,21 @@ describe("OP.GG parser", () => {
     // build page alone: per-item stats are approximated from the core builds
     const solo = opggToChampionStats(parseOpggChampionPage(SR_BUILD)!, data);
     expect(solo.items["3118"].games).toBe(1258 + 650);
+  });
+});
+
+describe("OP.GG matchup page", () => {
+  const page = parseOpggChampionPage(readFileSync("e2e/fixtures/opgg-sr-missfortune-vs-draven.html", "utf8"))!;
+
+  it("has its own address", () => {
+    expect(opggChampionUrl("ranked", "MissFortune", "adc", "build", "Draven")).toBe("https://op.gg/lol/champions/missfortune/build/adc?target_champion=draven");
+  });
+
+  it("reads the builds, the patch, the games and what comes after the core", () => {
+    expect(page.patch).toBe("16.24");
+    expect(page.coreBuilds[0]).toMatchObject({ games: 320, winRate: 0.5906 });
+    expect(page.games).toBeGreaterThan(2000);
+    expect(page.later?.filter((l) => l.slot === 4)[0]).toEqual({ slot: 4, id: 3036, winRate: 0.6245, games: 498 });
+    expect(new Set(page.later?.map((l) => l.slot))).toEqual(new Set([4, 5, 6]));
   });
 });

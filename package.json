@@ -1,8 +1,8 @@
 {
   "name": "nexis-overlay",
   "private": true,
-  "version": "1.7.0",
-  "description": "Open-source, lightweight ARAM Mayhem overlay: adaptive builds, augment ranking, enemy threat analysis.",
+  "version": "2.0.0",
+  "description": "Overlay for League of Legends that suggests the next item and adapts to the enemy team.",
   "license": "MIT",
   "type": "module",
   "scripts": {

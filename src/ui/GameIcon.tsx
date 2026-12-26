@@ -13,7 +13,7 @@ interface Props {
 export function GameIcon({ src, name, size = 40, round = false, className = "" }: Props) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  const style: CSSProperties = { width: size, height: size, borderRadius: round ? "50%" : "var(--icon-radius, 4px)" };
+  const style: CSSProperties = { width: size, height: size, borderRadius: round ? "50%" : "var(--r-icon, 4px)" };
   const cls = `gicon ${className}`;
   if (!src || failed) {
     const h = hueOf(name);

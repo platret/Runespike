@@ -1,261 +1,146 @@
-/* Champ-select pick bar: the main window as a slim bar (~680×120) over the League client. */
 .shell.shell-mini {
-  /* The window has a fixed size: the UI scale setting would only crop the bar. */
-  zoom: 1;
   width: 100vw;
   height: 100vh;
-  border-radius: 10px;
-  /* Over the busy client art: more opaque than the full overlay so the numbers stay readable. */
-  background: linear-gradient(180deg, rgba(var(--bg-rgb), 0.96), rgba(var(--bg-rgb), 0.9));
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  zoom: 1;
 }
-.csm {
-  --csm-pad: 8px;
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  height: 100%;
-  padding: var(--csm-pad) 6px var(--csm-pad) 10px;
-  box-sizing: border-box;
-  cursor: grab;
-  user-select: none;
-  font-size: 12px;
-}
-.csm button {
-  font: inherit;
-  color: inherit;
-}
-
-/* ---------- your pick */
-.csm-me {
-  flex: 0 0 auto;
+.mini-fit {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 132px;
-  padding: 0 4px 0 2px;
+  overflow: hidden;
+}
+.mini-fit > .csm {
+  flex: 1;
+  max-height: 150px;
+}
+
+.csm {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 6px 6px 6px 10px;
+  cursor: grab;
+  user-select: none;
+  color: var(--text);
+  font-size: var(--fs-caption);
+  line-height: 15px;
+}
+.csm-me {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  width: 168px;
+  height: 80px;
+  padding: 0 4px;
   border: 0;
-  border-radius: 8px;
-  background: transparent;
+  border-radius: var(--r-control);
+  background: none;
   text-align: left;
-  cursor: pointer;
+  transition: background-color var(--t-press);
 }
 .csm-me:disabled {
   cursor: grab;
 }
 .csm-me:not(:disabled):hover {
-  background: var(--panel-2);
-}
-.csm-me-icon,
-.csm-chip-icon {
-  position: relative;
-  display: inline-grid;
-  flex: none;
-}
-.csm-me-icon .tl-badge,
-.csm-chip-icon .tl-badge {
-  position: absolute;
-  right: -6px;
-  bottom: -5px;
-  box-shadow: 0 0 0 2px rgb(var(--bg-rgb));
-}
-.csm-chip-icon .tl-badge {
-  width: 17px;
-  height: 17px;
-  font-size: 10px;
-}
-.csm-ph {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-  background: var(--panel-3);
+  background: var(--hover);
 }
 .csm-me-text {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  line-height: 1.2;
 }
-.csm-eyebrow {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.csm-me strong {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-title);
+  line-height: 18px;
+}
+.csm-note {
   color: var(--muted);
 }
-.csm-name {
-  font-weight: 700;
-  font-size: 13.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.csm-wr {
-  font-weight: 700;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.csm-sep {
-  flex: none;
-  width: 1px;
-  margin: 6px 0;
-  background: var(--border-2);
-}
 
-/* ---------- options: one row; chips that don't fit wrap out of sight */
 .csm-chips {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 6px;
+  display: grid;
+  flex: 1;
+  grid-template-rows: 46px auto auto auto;
+  grid-auto-columns: minmax(0, 96px);
+  grid-auto-flow: column;
+  align-content: center;
   height: 100%;
-  overflow: hidden;
+  min-width: 0;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
 }
 .csm-chip {
-  position: relative;
-  flex: 0 0 auto;
-  width: 88px;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 3px;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel-2);
-  cursor: pointer;
-  line-height: 1.15;
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  text-align: center;
+  white-space: nowrap;
+  transition: background-color var(--t-press);
 }
-.csm-chip:hover,
-.csm-chip:focus-visible {
-  border-color: var(--border-2);
-  background: var(--panel-3);
+@container (max-width: 650px) {
+  .csm-chip:nth-child(5) {
+    display: none;
+  }
+}
+@container (max-width: 560px) {
+  .csm-chip.is-yours:nth-child(3),
+  .csm-chip:nth-child(3):not(.is-yours) + .csm-chip {
+    display: none;
+  }
+}
+.csm-chip.is-best {
+  background: var(--raised);
+}
+button.csm-chip:hover {
+  background: var(--hover);
 }
 .csm-chip-icon {
-  margin-bottom: 1px;
+  position: relative;
+}
+.csm-chip-icon > .tl-badge {
+  position: absolute;
+  right: -10px;
+  bottom: -2px;
+  outline: 2px solid var(--panel);
+}
+.csm-chip-icon > .tl-t-C,
+.csm-chip-icon > .tl-t-D {
+  background: var(--raised);
 }
 .csm-chip-name {
-  max-width: 100%;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: var(--fw-strong);
+  white-space: normal;
 }
-.csm-chip-stats {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  font-variant-numeric: tabular-nums;
-}
-.csm-chip-wr {
-  font-weight: 700;
-  font-size: 12px;
-}
-.csm-delta {
-  font-size: 10.5px;
-  font-weight: 700;
-}
-.csm-verdict {
-  max-width: 100%;
-  padding: 0 4px;
-  border-radius: 4px;
-  font-size: 10px;
-  letter-spacing: -0.01em;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.csm-tone-up.csm-delta,
-.csm-verdict.csm-tone-up {
-  color: var(--green);
-}
-.csm-tone-down.csm-delta {
-  color: var(--red);
-}
-.csm-tone-even,
-.csm-tone-none,
-.csm-verdict.csm-tone-down {
-  color: var(--muted);
-}
-.csm-chip.csm-tone-down {
-  opacity: 0.78;
-}
-.csm-chip.csm-tone-down:hover {
-  opacity: 1;
-}
-/* The best upgrade. */
-.csm-best {
-  border-color: color-mix(in srgb, var(--green) 60%, transparent);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--green) 16%, transparent), color-mix(in srgb, var(--green) 4%, transparent));
-  box-shadow: 0 0 14px -5px color-mix(in srgb, var(--green) 70%, transparent);
-}
-.csm-best:hover {
-  border-color: var(--green);
-}
-.csm-best .csm-verdict {
-  color: #04140c;
-  background: var(--green);
-}
-.csm-best-tag {
-  position: absolute;
-  top: 3px;
-  left: 4px;
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--green);
+.csm-verdict.ok {
+  font-weight: var(--fw-strong);
 }
 .csm-chip-skel {
-  cursor: default;
-  background: var(--panel-2);
-  animation: nx-shimmer 1.4s ease-in-out 3;
-}
-.csm-none {
-  align-self: center;
-  max-width: 340px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-/* ---------- expand / close */
-.csm-actions {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.csm-btn {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.csm-btn:hover {
-  background: var(--panel-3);
-  color: var(--text);
-}
-
-/* App.tsx MiniFit: the bar laid out at its own scale, filling the window. */
-.mini-fit {
-  overflow: hidden;
-  display: flex;
   align-items: center;
 }
-/* A window much taller than the bar (its size wasn't applied yet): keep the bar bar-shaped. */
-.mini-fit > .csm {
-  flex: 1 1 auto;
-  max-height: 150px;
+.csm-none {
+  grid-row: 1 / -1;
+  align-self: center;
+  width: max-content;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+.csm-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: space-between;
 }

@@ -439,8 +439,3 @@ export function signedGold(n: number): string {
   return r === 0 ? "±0" : `${r > 0 ? "+" : "−"}${shortGold(r)}`;
 }
 
-/** Item gold lead as information: "Your team +2.1k item gold", "Enemy team +850 item gold", "Even item gold". */
-export function teamDiffText(diff: number, even = 300): string {
-  if (Math.abs(diff) < even) return "Even item gold";
-  return `${diff > 0 ? "Your team" : "Enemy team"} +${shortGold(diff)} item gold`;
-}

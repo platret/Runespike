@@ -1,268 +1,375 @@
-import { memo, useMemo } from "react";
-import { tf, t as tx } from "../i18n";
-import { te } from "../i18nText";
-import { gamePlan, type GamePlanPoint } from "../engine/gamePlan";
-import { RolesCard } from "../ui/RoleEditor";
+import { useMemo, useState } from "react";
 import { actions, useApp, type Derived } from "../app/store";
-import { powerSpikes, teamGold, type IntelEvent, type PlayerValue, type PowerSpike, type SpikeKind } from "../engine/intel";
-import { ScoutPanel, type ScoutPlayer } from "./Scout";
+import { analyzeComp } from "../engine/comp";
+import { readEnemies } from "../engine/enemyRead";
+import { gamePlan, type GamePlanPoint } from "../engine/gamePlan";
+import { teamGold, visibleIntel } from "../engine/intel";
+import type { EnemyLine, FedLevel } from "../engine/pickTypes";
+import { LANES, shortGold, type Lane } from "../engine/power";
+import type { ScoutTag } from "../engine/sources/opggProfile";
 import { findChampion } from "../engine/staticData";
-import { threatLevel, type ThreatMeter } from "../engine/threat";
+import type { ThreatMeter } from "../engine/threat";
+import { threatLevel } from "../engine/threatLevel";
 import type { Champion, PlayerState, StaticData } from "../engine/types";
-import { Card, Empty, LEVEL_LABEL, LEVEL_TONE, Meter } from "../ui/controls";
-import { ARCHETYPE_LABEL, gold } from "../ui/format";
-import { IntelFeed } from "../ui/IntelFeed";
+import { t, tf } from "../i18n";
+import { te } from "../i18nText";
+import { Empty, LEVEL_LABEL, LEVEL_TONE, Meter } from "../ui/controls";
+import { ARCHETYPE_LABEL } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
-import { ItemIcon } from "../ui/ItemIcon";
 import { Icon } from "../ui/icons";
+import { IntelFeed } from "../ui/IntelFeed";
+import { ItemIcon } from "../ui/ItemIcon";
+import { PageHeader } from "../ui/PageHeader";
+import { RolesCard } from "../ui/RoleEditor";
 import { Tip } from "../ui/Tip";
-import { TeamPowerCard } from "./TeamPower";
+import { DAMAGE_WORD, DamageShare, Face, Kda, Tags, queueOf, roleLabel, useScoutTags } from "./liveParts";
+import { ScoutPanel, type ScoutPlayer } from "./Scout";
 import { TeamCompVersusCard } from "./TeamComp";
+import { EnemyBuilds, TeamPowerCard } from "./TeamPower";
 import "./enemies.css";
 
-const DMG_LABEL = { ap: "Magic", ad: "Physical", mixed: "Mixed" } as const;
+const FED_WORD: Record<FedLevel, string | null> = { fed: "Fed", ahead: "Ahead", even: null, behind: "Behind" };
+const FED_CLASS: Record<FedLevel, string> = { fed: "badge badge-bad", ahead: "badge en-ahead", even: "", behind: "badge" };
+const FEED_SHORT = 5;
+const FEED_ALL = 30;
 
-function sourceChampions(data: StaticData, sources: string[]): Champion[] {
-  const out: Champion[] = [];
-  for (const s of sources) {
-    const c = findChampion(data, s.replace(/ \(.*\)$/, ""));
-    if (c && !out.includes(c)) out.push(c);
-  }
-  return out;
+const inGame = (d: Derived) => (d.mode === "live" || d.mode === "demo") && !!d.game;
+const championsOf = (players: PlayerState[]) => players.map((p) => p.champion).filter((c): c is Champion => !!c);
+const keyOf = (p: PlayerState) => p.champion?.id ?? p.championName;
+const laneOrder = (p?: PlayerState) => {
+  const i = LANES.indexOf((p?.position ?? "").toUpperCase() as Lane);
+  return i < 0 ? LANES.length : i;
+};
+
+const keepUnits = (text: string) => text.replace(/(?<!,) (?=\d)|(?<=\d) /g, "\u00a0");
+const roleAndDamage = (e: EnemyLine, player?: PlayerState) => [roleLabel(player?.position), t(DAMAGE_WORD[e.damage])].filter(Boolean).join(" · ");
+
+function EnemyRow({ e, player, data }: { e: EnemyLine; player?: PlayerState; data: StaticData }) {
+  const word = FED_WORD[e.fedLevel];
+  return (
+    <tr>
+      <th scope="row">
+        <span className="en-who">
+          <Face icon={e.icon} name={e.name} level={e.level} />
+          <span>
+            <span className="en-name">
+              {e.name}
+              {word && <span className={FED_CLASS[e.fedLevel]}>{t(word)}</span>}
+            </span>
+            <span className="row-note">{roleAndDamage(e, player)}</span>
+          </span>
+        </span>
+      </th>
+      <td>
+        <Kda p={e} />
+      </td>
+      <td>
+        <span className="en-items">
+          {e.items.slice(0, 6).map((it, i) => (
+            <ItemIcon key={`${it.id}-${i}`} item={data.items.get(it.id)} name={it.name} size={28} />
+          ))}
+          {!e.items.length && <span className="dim">{t("None yet")}</span>}
+        </span>
+      </td>
+      <td className="en-est tnum" title={tf("est. {hp} health", { hp: e.health.toLocaleString("en-US") })}>
+        {keepUnits(tf("est. {armor} armor, {mr} MR", { armor: e.armor, mr: e.magicResist }))}
+      </td>
+    </tr>
+  );
 }
 
-function DamageSplit({ d }: { d: Derived }) {
-  const ap = Math.round(d.threat.apShare * 100);
-  const ad = 100 - ap;
-  const lean = tx(ap >= 60 ? "Magic-heavy — magic resist is efficient" : ad >= 60 ? "Physical-heavy — armor is efficient" : "Mixed damage — balance your resistances");
+export function EnemyTeam({ d }: { d: Derived }) {
+  const data = useApp((s) => s.data)!;
+  const game = d.game!;
+  const tagsOf = useScoutTags(game.gameMode);
+  const read = d.picks?.team;
+  const team = useMemo(() => read ?? readEnemies(game.enemies, data, d.champion?.damage ?? "mixed").team, [read, game.enemies, data, d.champion]);
+  const before = !!game.loading || !inGame(d);
+  const rows = team.enemies.map((e) => ({ e, player: game.enemies.find((p) => keyOf(p) === e.championId) }));
+  if (before) rows.sort((a, b) => laneOrder(a.player) - laneOrder(b.player));
   return (
-    <Card title="Damage profile" icon="shield" className="dmg-card">
-      <div className="dmg-nums">
-        <div>
-          <span className="dmg-pct ap">{ap}%</span>
-          <span className="dmg-lbl">{tx("Magic (AP)")}</span>
-        </div>
-        <div className="right">
-          <span className="dmg-pct ad">{ad}%</span>
-          <span className="dmg-lbl">{tx("Physical (AD)")}</span>
-        </div>
-      </div>
-      <div className="dmg-bar" role="img" aria-label={tf("{ap}% magic, {ad}% physical", { ap, ad })}>
-        <div className="dmg-ap" style={{ width: `${ap}%` }} />
-        <div className="dmg-ad" style={{ width: `${ad}%` }} />
-      </div>
-      <p className="dim small dmg-lean">{lean}</p>
-      {d.threat.suppress.length > 0 && (
-        <div className="warn">
-          <Icon name="warning" size={16} />
-          <div>
-            <strong>{tx("Suppression:")}</strong> {d.threat.suppress.join(", ")}. {tx("Only Quicksilver effects remove it — track their cooldowns.")}
+    <section className="section" aria-labelledby="en-title">
+      <header className="section-head">
+        <h2 className="section-title" id="en-title">
+          {t(d.gameMode === "arena" ? "Enemies" : "Enemy team")}
+        </h2>
+      </header>
+      {!rows.length ? (
+        <p className="panel lg-note">
+          <strong>{t("No enemy champions yet.")}</strong> {t("They show here once the scoreboard lists them. Until then your picks follow the usual build.")}
+        </p>
+      ) : (
+        <div className="panel card-flush">
+          <div className="en-read">
+            <DamageShare ad={1 - team.apShare} ap={team.apShare} />
+            {team.notes.length > 0 && <p>{team.notes.map((n) => `${te(n)}.`).join(" ")}</p>}
           </div>
+          {before ? (
+            <ul className="en-strip">
+              {rows.map(({ e, player }, i) => (
+                <li key={`${e.championId}-${i}`}>
+                  <Face icon={e.icon} name={e.name} size={44} />
+                  <span className="en-name">{e.name}</span>
+                  <span className="row-note">{roleAndDamage(e, player)}</span>
+                  {player && <Tags tags={tagsOf(player)} max={1} />}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <table className="table en-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("Champion")}</th>
+                  <th scope="col">{t("KDA")}</th>
+                  <th scope="col">{t("Items seen")}</th>
+                  <th scope="col" className="en-est">
+                    {t("Defenses")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ e, player }, i) => (
+                  <EnemyRow key={`${e.championId}-${i}`} e={e} player={player} data={data} />
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
-const MeterTile = memo(function MeterTile({ m, data }: { m: ThreatMeter; data: StaticData }) {
-  const lvl = threatLevel(m.value);
-  const champs = sourceChampions(data, m.sources);
+export function WhatChanged() {
+  const intel = useApp((s) => s.intel);
+  const data = useApp((s) => s.data);
+  const [all, setAll] = useState(false);
+  const count = visibleIntel(intel ?? [], FEED_ALL).length;
+  if (!data || !count) return null;
   return (
-    <div className={`threat lvl-bg-${lvl}`}>
-      <div className="threat-top">
-        <span className="threat-name">{tx(m.label)}</span>
-        <span className={`lvl lvl-${lvl}`}>{tx(LEVEL_LABEL[lvl])}</span>
+    <section className="section" aria-labelledby="wc-title">
+      <header className="section-head">
+        <h2 className="section-title" id="wc-title">
+          {t("What changed")}
+        </h2>
+        {count > FEED_SHORT && (
+          <button type="button" className="btn btn-ghost btn-sm" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+            {all ? t("Show less") : tf("Show all {n}", { n: count })}
+          </button>
+        )}
+      </header>
+      <div className="panel card-flush">
+        <IntelFeed events={intel} data={data} max={all ? FEED_ALL : FEED_SHORT} />
       </div>
-      <Meter value={m.value} tone={LEVEL_TONE[lvl]} height={5} />
-      <div className="threat-src">
-        {champs.length === 0 ? (
-          <span className="dim small">—</span>
-        ) : (
-          <Tip
-            content={
-              <div className="tt">
-                <strong>{tx(m.label)}</strong>
-                <ul className="tt-list">
-                  {m.sources.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ul>
-              </div>
-            }
-          >
-            <span className="avatars">
-              {champs.slice(0, 5).map((c) => (
-                <GameIcon key={c.id} src={c.icon} name={c.name} size={22} round />
+    </section>
+  );
+}
+
+const planText = (pt: GamePlanPoint) => tf(pt.tpl, Object.fromEntries(Object.entries(pt.vars ?? {}).map(([k, v]) => [k, t(v)])));
+
+export function GamePlan({ d }: { d: Derived }) {
+  const game = d.game!;
+  const points = useMemo(() => {
+    const first = d.picks && d.plan?.order.find((r) => r.kind === "core" && !r.owned);
+    return gamePlan({
+      champion: d.champion,
+      allies: championsOf([game.me, ...game.allies]),
+      enemies: championsOf(game.enemies),
+      threat: d.threat,
+      mode: d.gameMode,
+      firstItem: first ? { name: first.item.name, cost: first.item.cost } : undefined,
+    });
+  }, [game.me, game.allies, game.enemies, d.threat, d.gameMode, d.plan, d.picks, d.champion]);
+  if (!points.length) return null;
+  return (
+    <section className="section" aria-labelledby="gp-title">
+      <header className="section-head">
+        <h2 className="section-title" id="gp-title">
+          {t("Game plan")}
+        </h2>
+      </header>
+      <dl className="panel card-flush gp">
+        {points.map((pt) => (
+          <div key={pt.kind}>
+            <dt>{t(pt.title)}</dt>
+            <dd>{planText(pt)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Member({ p, data, tags, value, loading, name }: { p: PlayerState; data: StaticData; tags: ScoutTag[]; value?: number; loading: boolean; name?: string }) {
+  const build = p.builtAs && t(p.builtAs === "ad" ? "AD build" : "AP build");
+  const note = [
+    roleLabel(p.position) ?? name,
+    build || (p.champion && t(ARCHETYPE_LABEL[p.champion.archetype])),
+    !loading && value ? tf("{gold} in items", { gold: shortGold(value) }) : undefined,
+  ];
+  return (
+    <li className="tm-row" data-me={p.isMe || undefined}>
+      <Face icon={p.champion?.icon} name={p.championName} level={p.level} />
+      <div className="tm-main">
+        <div className="tm-line">
+          <span className="tm-name">
+            {p.champion?.name ?? p.championName}
+            {p.isMe && <span className="badge">{t("You")}</span>}
+          </span>
+          {!loading && <Kda p={p} />}
+        </div>
+        <div className="tm-line">
+          <span className="row-note" title={build ? t(p.builtAs === "ad" ? "Building AD (going by their items)" : "Building AP (going by their items)") : undefined}>
+            {note.filter(Boolean).join(" · ")}
+          </span>
+          {p.items.length > 0 && (
+            <span className="tm-items">
+              {p.items.slice(0, 6).map((it, i) => (
+                <ItemIcon key={i} item={data.items.get(it.id)} name={it.name} size={24} />
               ))}
             </span>
-          </Tip>
+          )}
+        </div>
+        <Tags tags={tags} />
+      </div>
+    </li>
+  );
+}
+
+function teamDamage(players: PlayerState[], mode: Derived["gameMode"], data: StaticData) {
+  const pure = analyzeComp(championsOf(players), mode).damage.true;
+  const { apShare } = readEnemies(players, data, "mixed").team;
+  return { ad: (1 - apShare) * (1 - pure), ap: apShare * (1 - pure), true: pure };
+}
+
+function Teams({ d, data }: { d: Derived; data: StaticData }) {
+  const [fixing, setFixing] = useState(false);
+  const streamer = useApp((s) => s.settings.streamerMode);
+  const game = d.game!;
+  const tagsOf = useScoutTags(game.gameMode);
+  const values = useMemo(() => new Map(teamGold({ me: game.me, allies: game.allies, enemies: game.enemies }, data).perPlayer.map((p) => [p.riotId || p.championName, p.value])), [game.me, game.allies, game.enemies, data]);
+  const sides = useMemo(
+    () =>
+      [
+        { id: "ally", title: "Your team", players: [game.me, ...game.allies] },
+        { id: "enemy", title: "Enemy team", players: game.enemies },
+      ]
+        .filter((s) => s.players.length)
+        .map((s) => ({ ...s, players: [...s.players].sort((a, b) => laneOrder(a) - laneOrder(b)), damage: teamDamage(s.players, d.gameMode, data) })),
+    [game.me, game.allies, game.enemies, d.gameMode, data],
+  );
+  return (
+    <>
+      <div className="tm-sides">
+        {sides.map((s) => (
+          <section key={s.id} className={`section lt-${s.id}`} aria-labelledby={`tm-${s.id}`}>
+            <header className="section-head">
+              <h2 className="section-title" id={`tm-${s.id}`}>
+                {t(s.title)}
+              </h2>
+              {s.id === "enemy" && d.roleGame && (
+                <button type="button" className="btn btn-ghost btn-sm" aria-expanded={fixing} onClick={() => setFixing((v) => !v)}>
+                  {t(fixing ? "Done" : "Wrong lanes?")}
+                </button>
+              )}
+            </header>
+            <div className="panel card-flush">
+              <div className="en-read">
+                <DamageShare ad={s.damage.ad} ap={s.damage.ap} pure={s.damage.true} />
+              </div>
+              <ul className="tm-list">
+                {s.players.map((p, i) => (
+                  <Member
+                    key={`${keyOf(p)}-${i}`}
+                    p={p}
+                    data={data}
+                    tags={tagsOf(p)}
+                    value={values.get(p.riotId || p.championName)}
+                    loading={!!game.loading}
+                    name={!streamer && !p.isMe && p.riotId ? p.riotId.split("#")[0] : undefined}
+                  />
+                ))}
+              </ul>
+            </div>
+          </section>
+        ))}
+      </div>
+      {fixing && <RolesCard d={d} />}
+    </>
+  );
+}
+
+function sourceChampions(data: StaticData, sources: string[]): Champion[] {
+  const found = sources.map((s) => findChampion(data, s.replace(/ \(.*\)$/, ""))).filter((c): c is Champion => !!c);
+  return [...new Set(found)];
+}
+
+function ThreatRow({ m, data }: { m: ThreatMeter; data: StaticData }) {
+  const level = threatLevel(m.value);
+  const champions = sourceChampions(data, m.sources);
+  return (
+    <li className="th-row" data-level={level}>
+      <span className="th-name">{t(m.label)}</span>
+      {champions.length > 0 && (
+        <Tip
+          content={
+            <div className="tt">
+              <strong>{t(m.label)}</strong>
+              <ul className="tt-list">
+                {m.sources.map((s) => (
+                  <li key={s}>{s}</li>
+                ))}
+              </ul>
+            </div>
+          }
+        >
+          <span className="th-faces" tabIndex={0} aria-label={champions.map((c) => c.name).join(", ")}>
+            {champions.slice(0, 5).map((c) => (
+              <GameIcon key={c.id} src={c.icon} name={c.name} size={24} round />
+            ))}
+          </span>
+        </Tip>
+      )}
+      <span className="th-meter">
+        <Meter value={m.value} tone={LEVEL_TONE[level]} />
+      </span>
+      <span className="th-level">{t(LEVEL_LABEL[level])}</span>
+    </li>
+  );
+}
+
+function Threats({ d, data }: { d: Derived; data: StaticData }) {
+  const { apShare, suppress } = d.threat;
+  const meters = [...d.threat.meters].sort((a, b) => b.value - a.value);
+  const lean = apShare >= 0.6 ? "Mostly magic damage, so magic resist is efficient" : apShare <= 0.4 ? "Mostly physical damage, so armor is efficient" : "Mixed damage, so balance your resistances";
+  return (
+    <section className="section" aria-labelledby="th-title">
+      <header className="section-head">
+        <h2 className="section-title" id="th-title">
+          {t("Threats")}
+        </h2>
+      </header>
+      <div className="panel">
+        <p className="th-lean">{t(lean)}</p>
+        <ul className="th-list">
+          {meters.map((m) => (
+            <ThreatRow key={m.key} m={m} data={data} />
+          ))}
+        </ul>
+        {suppress.length > 0 && (
+          <div className="warn th-warn">
+            <Icon name="warning" size={16} />
+            <div>
+              <strong>{t("Suppression:")}</strong> {suppress.join(", ")}. {t("Only Quicksilver effects remove it.")}
+            </div>
+          </div>
         )}
       </div>
-    </div>
-  );
-});
-
-const EnemyCard = memo(function EnemyCard({ p, data }: { p: PlayerState; data: StaticData }) {
-  const c = p.champion;
-  return (
-    <article className="enemy">
-      <div className="enemy-head">
-        <GameIcon src={c?.icon} name={p.championName} size={52} />
-        <div className="enemy-id">
-          <div className="enemy-name">{c?.name ?? p.championName}</div>
-          <div className="dim small">{tx(c ? ARCHETYPE_LABEL[c.archetype] : "Unknown")}</div>
-          {c && <span className={`dmg-chip dmg-${c.damage}`}>{tx(DMG_LABEL[c.damage])}</span>}
-        </div>
-        {p.level > 1 && <span className="enemy-lvl">{p.level}</span>}
-      </div>
-      <div className="enemy-kda tnum">
-        <span>{p.kills}</span>/<span className="bad">{p.deaths}</span>/<span>{p.assists}</span>
-      </div>
-      <div className="enemy-items">
-        {Array.from({ length: 6 }, (_, i) => {
-          const it = p.items[i];
-          if (!it) return <span key={i} className="item-empty" />;
-          const full = data.items.get(it.id);
-          return (
-            <ItemIcon key={i} item={full} name={it.name} size={26} />
-          );
-        })}
-      </div>
-    </article>
-  );
-});
-
-// ------------------------------------------------------------------ intel (scoreboard only)
-
-const EMPTY_INTEL: IntelEvent[] = [];
-
-function shortGold(n: number): string {
-  return n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : gold(n);
-}
-
-function ValueRow({ p, max }: { p: PlayerValue; max: number }) {
-  return (
-    <li className={`tg-row tg-${p.side} ${p.isMe ? "tg-me" : ""}`}>
-      <span className="tg-avatar">
-        <GameIcon src={p.champion?.icon} name={p.championName} size={24} />
-        <span className="tg-lvl tnum">{p.level}</span>
-      </span>
-      <span className="tg-who">
-        <span className="tg-name">{p.isMe ? tx("You") : p.championName}</span>
-        <span className="tg-kda tnum">
-          {p.kills}/<span className="bad">{p.deaths}</span>/{p.assists}
-        </span>
-      </span>
-      <span className="tg-bar" aria-hidden="true">
-        <span style={{ width: `${max ? Math.max(3, (p.value / max) * 100) : 0}%` }} />
-      </span>
-      <span className="tg-val tnum">{shortGold(p.value)}</span>
-    </li>
+    </section>
   );
 }
 
-function TeamGoldCard({ d, data }: { d: Derived; data: StaticData }) {
-  // Team totals and the difference live in the Team power card above; this card is the per-player breakdown.
-  const g = useMemo(() => teamGold(d.game!, data), [d.game, data]);
-  const max = Math.max(1, ...g.perPlayer.map((p) => p.value));
-  const allies = g.perPlayer.filter((p) => p.side === "ally");
-  const enemies = g.perPlayer.filter((p) => p.side === "enemy");
-  return (
-    <Card
-      title="Item gold per player"
-      icon="coin"
-      className="tg-card"
-      extra={
-        <Tip content={<div className="tt">{tx("Value of the items each player holds (completed items and components), from the scoreboard. Unspent gold isn't visible, so this is an estimate.")}</div>}>
-          <span className="tg-verdict">{tx("How it's counted")}</span>
-        </Tip>
-      }
-    >
-      <div className="tg-cols">
-        <ul className="tg-list" aria-label={tx("Your team")}>
-          {allies.map((p) => (
-            <ValueRow key={p.riotId} p={p} max={max} />
-          ))}
-        </ul>
-        <ul className="tg-list" aria-label={tx("Enemy team")}>
-          {enemies.map((p) => (
-            <ValueRow key={p.riotId} p={p} max={max} />
-          ))}
-        </ul>
-      </div>
-    </Card>
-  );
-}
-
-const SPIKE_TONE: Record<SpikeKind, string> = { none: "muted", item: "gold", "two-item": "orange", "three-item": "red", full: "red" };
-
-function SpikeRow({ s }: { s: PowerSpike }) {
-  const tone = s.big.length && s.spike === "item" ? "orange" : SPIKE_TONE[s.spike];
-  return (
-    <li className="sp-row">
-      <span className="tg-avatar">
-        <GameIcon src={s.champion?.icon} name={s.championName} size={30} />
-        <span className="tg-lvl tnum">{s.level}</span>
-      </span>
-      <span className="sp-who">
-        <span className="tg-name">{s.championName}</span>
-        <span className="sp-pips" aria-label={tf("{n} legendary items", { n: s.legendaries })}>
-          {Array.from({ length: 5 }, (_, i) => (
-            <span key={i} className={i < s.legendaries ? "on" : ""} />
-          ))}
-          <span className="sp-count tnum">{s.legendaries}</span>
-        </span>
-      </span>
-      <span className="sp-newest">
-        {s.newest ? <ItemIcon item={s.newest} size={26} /> : <span className="item-empty sp-empty" />}
-      </span>
-      <span className={`sp-badge sp-${tone}`}>
-        {s.big.length > 0 && <Icon name="spark" size={11} />}
-        {te(s.label)}
-      </span>
-    </li>
-  );
-}
-
-function SpikesCard({ d, data, intel }: { d: Derived; data: StaticData; intel: IntelEvent[] }) {
-  const spikes = useMemo(() => powerSpikes(d.game!.enemies, data, intel), [d.game, data, intel]);
-  const spiking = spikes.filter((s) => s.legendaries >= 2 || s.big.length).length;
-  return (
-    <Card
-      title="Enemy power spikes"
-      icon="spark"
-      className="sp-card"
-      extra={<span className="dim small">{spiking ? tf("{n} spiking", { n: spiking }) : tx("Completed items")}</span>}
-    >
-      <ul className="sp-list">
-        {spikes.map((s) => (
-          <SpikeRow key={s.riotId} s={s} />
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
-function IntelRow({ d, data }: { d: Derived; data: StaticData }) {
-  // `intel` is appended by the store on each live snapshot (see engine/intel.ts).
-  const intel = useApp((s) => s.intel) ?? EMPTY_INTEL;
-  return (
-    <div className="intel-grid">
-      <div className="intel-col">
-        <TeamGoldCard d={d} data={data} />
-        <SpikesCard d={d} data={data} intel={intel} />
-      </div>
-      <Card title="Game intel" icon="history" className="intel-card" extra={<span className="dim small">{tx("Scoreboard \u00b7 newest first")}</span>}>
-        <div className="intel-scroll">
-          <IntelFeed events={intel} data={data} />
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-/** OP.GG scouting for all 10 players (fetched during the loading screen). */
-function Players({ d }: { d: Derived }) {
+function Scouting({ d }: { d: Derived }) {
   const scout = useApp((s) => s.scout);
   const webOn = useApp((s) => s.settings.webStats);
   const game = d.game!;
@@ -275,134 +382,79 @@ function Players({ d }: { d: Derived }) {
     isMe: p.isMe,
   }));
   if (!webOn) return null;
+  if (!scout.region) return <p className="en-wait">{t("Waiting for the League client to report your region…")}</p>;
   const pending = Object.values(scout.profiles).filter((v) => v === "loading").length;
-  const status = !scout.region
-    ? tx("Waiting for the League client to report your region…")
-    : pending
-      ? tf("Loading OP.GG profiles… {done}/{total}", { done: players.length - pending, total: players.length })
-      : `OP.GG · ${scout.region.toUpperCase()}${game.loading ? ` · ${tx("loading screen")}` : ""}`;
-  return <ScoutPanel players={players} profiles={scout.profiles} region={scout.region} status={status} queue={game.gameMode === "CLASSIC" ? "SOLORANKED" : game.gameMode} />;
+  const status = pending
+    ? tf("Loading OP.GG profiles… {done}/{total}", { done: players.length - pending, total: players.length })
+    : `OP.GG · ${scout.region.toUpperCase()}${game.loading ? ` · ${t("loading screen")}` : ""}`;
+  return <ScoutPanel players={players} profiles={scout.profiles} region={scout.region} status={status} queue={queueOf(game.gameMode)} />;
 }
 
-/** Composition comparison: everyone is visible once the game loads. */
-const PLAN_ICON = { win: "spark", spike: "build", watch: "shield" } as const;
+function TeamComps({ d, data }: { d: Derived; data: StaticData }) {
+  const { me, allies, enemies } = d.game!;
+  const ours = useMemo(() => championsOf([me, ...allies]), [me, allies]);
+  const theirs = useMemo(() => championsOf(enemies), [enemies]);
+  const damage = useMemo(() => ({ ally: teamDamage([me, ...allies], d.gameMode, data), enemy: teamDamage(enemies, d.gameMode, data) }), [me, allies, enemies, d.gameMode, data]);
+  return d.gameMode === "arena" ? null : <TeamCompVersusCard mode={d.gameMode} allies={ours} enemies={theirs} damage={damage} />;
+}
 
-/** A game plan point in the UI language (champion and item names stay as they are). */
-const planText = (pt: GamePlanPoint) => tf(pt.tpl, Object.fromEntries(Object.entries(pt.vars ?? {}).map(([k, v]) => [k, tx(v)])));
-
-/** Loading screen / first two minutes: win condition, first power spike, top threat. */
-export function GamePlanCard({ d }: { d: Derived }) {
+export function PlayersPanel({ d }: { d: Derived }) {
+  const data = useApp((s) => s.data)!;
   const game = d.game!;
-  const points = useMemo(() => {
-    const champs = (ps: typeof game.allies) => ps.map((p) => p.champion).filter((c): c is Champion => !!c);
-    const first = d.plan?.order.find((r) => r.kind === "core" && !r.owned);
-    return gamePlan({
-      champion: d.champion,
-      allies: champs([game.me, ...game.allies]),
-      enemies: champs(game.enemies),
-      threat: d.threat,
-      mode: d.gameMode,
-      firstItem: first ? { name: first.item.name, cost: first.item.cost } : undefined,
-    });
-  }, [game.me, game.allies, game.enemies, d.threat, d.gameMode, d.plan, d.champion]);
-  if (!points.length) return null;
+  const running = !game.loading;
+  const facing = game.enemies.length > 0;
   return (
-    <Card title="Game plan" icon="spark" className="gp-card" extra={<span className="dim small">{tx("For this game, before it starts")}</span>}>
-      <ul className="gp-list">
-        {points.map((pt) => (
-          <li key={pt.kind} className={`gp-item gp-${pt.kind}`}>
-            <span className="gp-icon">
-              <Icon name={PLAN_ICON[pt.kind]} size={15} />
-            </span>
-            <span className="gp-text">
-              <strong>{tx(pt.title)}</strong>
-              <span>{planText(pt)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <>
+      <Teams d={d} data={data} />
+      {running && facing && d.power && <TeamPowerCard power={d.power} />}
+      {running && facing && d.power && <EnemyBuilds d={d} power={d.power} data={data} />}
+      {facing && <Threats d={d} data={data} />}
+      {facing && <TeamComps d={d} data={data} />}
+      {d.mode === "live" && <Scouting d={d} />}
+    </>
   );
 }
 
-function TeamComps({ d }: { d: Derived }) {
-  const game = d.game!;
-  const allies = useMemo(() => [game.me, ...game.allies].map((p) => p.champion).filter((c): c is Champion => !!c), [game.me, game.allies]);
-  const enemies = useMemo(() => game.enemies.map((p) => p.champion).filter((c): c is Champion => !!c), [game.enemies]);
-  // Arena has many duos rather than one enemy team, so a two-team comparison doesn't apply.
-  if (d.gameMode === "arena") return null;
-  return <TeamCompVersusCard mode={d.gameMode} allies={allies} enemies={enemies} />;
-}
-
-/**
- * The Players page. `embedded`: the details part of the Live game page, which shows the teams,
- * the game plan and team power itself (so those are left out here).
- */
-export function EnemiesView({ d, embedded = false }: { d: Derived; embedded?: boolean }) {
+export function EnemiesView({ d }: { d: Derived }) {
   const data = useApp((s) => s.data)!;
-  const enemies = d.game?.enemies ?? [];
-  if (!enemies.length && embedded) return null;
-  if (!enemies.length) {
+  const playing = inGame(d);
+  if (playing || d.game?.enemies.length)
     return (
-      <div className="view">
-        <Card>
-          <Empty
-            title="No enemy team yet"
-            icon="enemies"
-            action={
-              d.mode === "explore" && (
-                <>
-                  <button type="button" className="btn btn-sm" onClick={() => actions.setTab("build")}>
-                    <Icon name="plus" size={13} />
-                    {tx("Add enemies")}
-                  </button>
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => actions.setDemo(true)}>
-                    <Icon name="play" size={13} />
-                    {tx("Try demo game")}
-                  </button>
-                </>
-              )
-            }
-          >
-            {d.mode === "champselect"
-              ? "In ARAM the enemy team is revealed when the game loads. Threat analysis appears automatically."
-              : "Add enemies on the Build tab or start a game to see threat analysis."}
-          </Empty>
-        </Card>
+      <div className="view view-live">
+        <PageHeader title="Players" sub={playing ? undefined : "The enemies you added on the build page."} />
+        {playing ? (
+          <PlayersPanel d={d} />
+        ) : (
+          <>
+            <EnemyTeam d={d} />
+            <Threats d={d} data={data} />
+          </>
+        )}
       </div>
     );
-  }
-  const meters = [...d.threat.meters].sort((a, b) => b.value - a.value);
   return (
-    <div className={`view view-enemies ${embedded ? "view-enemies-embedded" : ""}`}>
-      {/* Loading screen: scouting first. Once the game runs, scoreboard intel leads. */}
-      {!embedded && (d.mode === "live" || d.mode === "demo") && d.game && (d.game.loading || d.game.gameTime < 120) && <GamePlanCard d={d} />}
-      {(d.mode === "live" || d.mode === "demo") && d.game && <RolesCard d={d} />}
-      {!embedded && (d.mode === "live" || d.mode === "demo") && d.game && !d.game.loading && d.power && <TeamPowerCard power={d.power} />}
-      {(d.mode === "live" || d.mode === "demo") && d.game && <TeamComps d={d} />}
-      {(d.mode === "live" || d.mode === "demo") && d.game && !d.game.loading && <IntelRow d={d} data={data} />}
-      {d.mode === "live" && d.game && <Players d={d} />}
-      <div className="enemies-top">
-        <DamageSplit d={d} />
-        <Card title="Threats" icon="enemies" extra={<span className="dim small">{tx("Hover avatars for details")}</span>} className="threat-card">
-          <div className="threat-grid">
-            {meters.map((m) => (
-              <MeterTile key={m.key} m={m} data={data} />
-            ))}
-          </div>
-        </Card>
+    <div className="view view-live">
+      <PageHeader title="Players" />
+      <div className="panel">
+        <Empty
+          title="No enemy team yet"
+          icon="enemies"
+          action={
+            d.mode === "explore" && (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => actions.setTab("build")}>
+                  {t("Add enemies")}
+                </button>
+                <button type="button" className="btn btn-sm btn-ghost" onClick={() => actions.setDemo(true)}>
+                  {t("Open a sample game")}
+                </button>
+              </>
+            )
+          }
+        >
+          {d.mode === "champselect" ? "Both teams show here when the game loads." : "Start a game to see both teams here, or add enemies on a build page."}
+        </Empty>
       </div>
-      {!embedded && (
-        <Card title="Enemy team" icon="user" extra={<span className="dim small">{tf("{n} champions", { n: enemies.length })}</span>}>
-          <div className="roster-wrap">
-            <div className="roster">
-              {enemies.map((p, i) => (
-                <EnemyCard key={`${p.championName}-${i}`} p={p} data={data} />
-              ))}
-            </div>
-          </div>
-        </Card>
-      )}
     </div>
   );
 }

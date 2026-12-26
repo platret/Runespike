@@ -1,11 +1,8 @@
-// Settings building blocks: a section header, boxed groups of rows (title + one-line hint on the
-// left, the control on the right), an "Advanced" expander and a reset area at the bottom.
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { t as tr, tn } from "../i18n";
-import { Icon } from "../ui/icons";
 import { ControlLabelCtx } from "../ui/controls";
+import { Icon } from "../ui/icons";
 
-/** Local value that commits shortly after the user stops changing it (every save re-registers hotkeys). */
 export function useDebounced<T>(value: T, commit: (v: T) => void, ms = 200): [T, (v: T) => void] {
   const [local, setLocal] = useState(value);
   const timer = useRef<number | undefined>(undefined);
@@ -21,21 +18,13 @@ export function useDebounced<T>(value: T, commit: (v: T) => void, ms = 200): [T,
   return [local, change];
 }
 
-/** True while the settings search is active: every Advanced expander opens so matches show. */
 export const SearchingCtx = createContext(false);
 
-export type SettingsSection = "general" | "hotkeys" | "appearance" | "overlay" | "detection" | "data" | "diagnostics" | "about";
-
-/** Switches the open Settings view to another section (cross-links between sections). */
-export const GoToSectionCtx = createContext<(s: SettingsSection) => void>(() => {});
+export type SettingsSection = "general" | "hotkeys" | "appearance" | "client" | "detection" | "data" | "diagnostics" | "about" | "overlay";
 
 let pending: SettingsSection | null = null;
 const SECTION_EVENT = "nexis:settings-section";
 
-/**
- * Deep link into Settings: other views call this, then `actions.setTab("settings")`. Works whether
- * Settings is already open (event) or mounts next (pending section).
- */
 export function openSettingsSection(s: SettingsSection) {
   pending = s;
   window.dispatchEvent(new CustomEvent(SECTION_EVENT, { detail: s }));
@@ -54,16 +43,15 @@ export function onSettingsSection(fn: (s: SettingsSection) => void): () => void 
   return () => window.removeEventListener(SECTION_EVENT, h);
 }
 
-export function SectionHead({ title, sub }: { title: string; sub: string }) {
+export function SectionHead({ title, sub }: { title: string; sub: ReactNode }) {
   return (
     <header className="sg-head">
       <h2 className="sg-head-title">{tr(title)}</h2>
-      <p className="sg-head-sub">{tr(sub)}</p>
+      <p className="sg-head-sub">{tn(sub)}</p>
     </header>
   );
 }
 
-/** A small heading over a box of rows. `note` is a short footnote under the box. */
 export function Group({ title, extra, note, children, className = "" }: { title?: string; extra?: ReactNode; note?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`sg-group ${className}`}>
@@ -79,11 +67,14 @@ export function Group({ title, extra, note, children, className = "" }: { title?
   );
 }
 
-/**
- * One setting: bold title, a one-line grey hint, the control on the right. `tip` adds an info icon
- * with the longer explanation on hover (also matched by the settings search). `sub` marks a row
- * that only applies while the row above it is on (indented).
- */
+function Tip({ text, focusable }: { text: string; focusable?: boolean }) {
+  return (
+    <span className="sg-tip" title={tr(text)} tabIndex={focusable ? 0 : undefined} role="img" aria-label={tr(text)}>
+      <Icon name="info" size={14} />
+    </span>
+  );
+}
+
 export function Row({
   title,
   hint,
@@ -98,7 +89,6 @@ export function Row({
   tip?: string;
   children?: ReactNode;
   sub?: boolean;
-  /** Put the control under the text (wide controls). */
   stack?: boolean;
   className?: string;
 }) {
@@ -108,11 +98,7 @@ export function Row({
       <div className="sg-text">
         <span className="sg-title" id={titleId}>
           {tn(title)}
-          {tip && (
-            <span className="sg-tip" title={tr(tip)} tabIndex={0} role="img" aria-label={tr(tip)}>
-              <Icon name="info" size={12} />
-            </span>
-          )}
+          {tip && <Tip text={tip} focusable />}
         </span>
         {hint && <span className="sg-hint">{tn(hint)}</span>}
       </div>
@@ -125,7 +111,6 @@ export function Row({
   );
 }
 
-/** A full-width block inside a group box (previews, pickers); `search` is the text the settings search matches. */
 export function Block({ children, search, className = "" }: { children: ReactNode; search?: string; className?: string }) {
   return (
     <div className={`sg-row sg-block ${className}`} data-search={search ? tr(search) : undefined}>
@@ -134,15 +119,14 @@ export function Block({ children, search, className = "" }: { children: ReactNod
   );
 }
 
-/** Rarely-needed settings, folded by default. */
 export function Advanced({ children, label = "Advanced" }: { children: ReactNode; label?: string }) {
   const searching = useContext(SearchingCtx);
   const [open, setOpen] = useState(false);
   const shown = open || searching;
   return (
-    <section className={`sg-group sg-adv ${shown ? "is-open" : ""}`}>
+    <section className="sg-group">
       <button type="button" className="sg-adv-btn" aria-expanded={shown} onClick={() => setOpen(!open)} disabled={searching}>
-        <Icon name="chevronDown" size={14} className="sg-adv-chev" />
+        <Icon name="chevronDown" size={16} className="sg-adv-chev" />
         {tr(label)}
       </button>
       {shown && <div className="sg-box">{children}</div>}
@@ -150,19 +134,16 @@ export function Advanced({ children, label = "Advanced" }: { children: ReactNode
   );
 }
 
-/** Reset actions, kept apart at the bottom of a section. */
-export function ResetZone({ children }: { children: ReactNode }) {
+export function ActionRow({ title, hint, label, onClick, disabled, danger }: { title: string; hint: ReactNode; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
-    <section className="sg-group sg-reset">
-      <div className="sg-group-head">
-        <h3 className="sg-group-title">{tr("Reset")}</h3>
-      </div>
-      <div className="sg-box">{children}</div>
-    </section>
+    <Row title={title} hint={hint}>
+      <button type="button" className={`btn btn-sm ${danger ? "btn-danger" : ""}`} disabled={disabled} onClick={onClick}>
+        {tr(label)}
+      </button>
+    </Row>
   );
 }
 
-/** Compact slider for a row's control slot: track + value. */
 export function Range({
   value,
   min,
@@ -181,7 +162,7 @@ export function Range({
   label: string;
 }) {
   return (
-    <span className="slider sg-range">
+    <span className="sg-range">
       <input
         type="range"
         min={min}
@@ -189,15 +170,15 @@ export function Range({
         step={step}
         value={value}
         aria-label={tr(label)}
+        aria-valuetext={format(value)}
         onChange={(e) => onChange(Number(e.target.value))}
         style={{ "--fill": `${((value - min) / (max - min)) * 100}%` } as CSSProperties}
       />
-      <span className="slider-val sg-range-val tnum">{format(value)}</span>
+      <span className="sg-range-val tnum">{format(value)}</span>
     </span>
   );
 }
 
-/** A slider setting as a row. */
 export function RangeRow(props: { title: string; hint?: string; tip?: string; sub?: boolean } & Omit<Parameters<typeof Range>[0], "label">) {
   const { title, hint, tip, sub, ...range } = props;
   return (
@@ -207,23 +188,23 @@ export function RangeRow(props: { title: string; hint?: string; tip?: string; su
   );
 }
 
-/** An on/off setting as a row; clicking anywhere on the row flips it. */
 export function ToggleRow({ title, hint, tip, checked, onChange, sub }: { title: ReactNode; hint?: ReactNode; tip?: string; checked: boolean; onChange: (v: boolean) => void; sub?: boolean }) {
+  const id = useId();
   return (
     <label className={`sg-row sg-toggle ${sub ? "is-sub" : ""}`} data-search={tip ? tr(tip) : undefined}>
       <span className="sg-text">
         <span className="sg-title">
-          {tn(title)}
-          {tip && (
-            <span className="sg-tip" title={tr(tip)} role="img" aria-label={tr(tip)}>
-              <Icon name="info" size={12} />
-            </span>
-          )}
+          <span id={id}>{tn(title)}</span>
+          {tip && <Tip text={tip} />}
         </span>
-        {hint && <span className="sg-hint">{tn(hint)}</span>}
+        {hint && (
+          <span className="sg-hint" id={`${id}h`}>
+            {tn(hint)}
+          </span>
+        )}
       </span>
       <span className="sg-control">
-        <button type="button" role="switch" aria-checked={checked} className={`switch ${checked ? "on" : ""}`} onClick={() => onChange(!checked)}>
+        <button type="button" role="switch" aria-checked={checked} aria-labelledby={id} aria-describedby={hint ? `${id}h` : undefined} className={`switch ${checked ? "on" : ""}`} onClick={() => onChange(!checked)}>
           <span className="switch-knob" />
         </button>
       </span>

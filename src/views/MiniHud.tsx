@@ -8,12 +8,11 @@
 // The model is built once, by the main window (app/hudModel.ts), and sent to the layer as part of
 // its view (views/layerView.ts): this file only draws it, so it must not import the engine.
 //
-// Riot policy: build / shop / skill-order reference only — no timers, no hidden information, no
+// Riot policy: build / shop / skill-order / counter-tip reference only — no timers, no hidden information, no
 // real-time combat prompts. Skill advice only says which ability the build levels next.
 //
-// Edit mode (hotkey, default Ctrl+Shift+L, or Settings → "Edit layout in game"): the backend lets
-// the window take mouse input and the layer swaps to the on-screen layout editor (LayoutEditor.tsx),
-// where this panel and every other overlay piece can be dragged. Click-through always comes back:
+// Edit mode (hotkey, or "Move it in game"): the backend lets the window take mouse input and the
+// layer swaps to the on-screen layout editor (LayoutEditor.tsx). Click-through always comes back:
 // Done, the hotkey, Esc, a timeout, or a focus change all end edit mode (src-tauri/src/hud.rs), and
 // this window has its own timeout too (useHudEditing).
 
@@ -39,20 +38,27 @@ import type { FarmPace } from "../engine/farm";
 import type { BenchKey, HudStat } from "../engine/benchmark";
 import type { SkillKey } from "../engine/guide";
 import { APHELIOS_INFO } from "../data/aphelios";
+import type { AbilityKey } from "../data/counterKb";
 import type { ApheliosWeapon } from "../engine/live";
 import type { ThreatKey } from "../engine/threat";
 import { threatLevel } from "../engine/threatLevel";
 import type { AugmentRarity, Item } from "../engine/types";
-import type { DamageSplit, HudPower } from "./hudLogic";
+import type { FedLevel, PickAdvice } from "../engine/pickTypes";
+import { counterRows, type DamageSplit, type HudCounter, type HudCue, type HudPower } from "./hudLogic";
 import {
   BENCH_DEFAULTS,
   WIDGET_FLAG,
+  besideItems,
+  besideItemsCss,
   deathView,
   hudFrac,
   type HudBench,
   type HudSettings,
   type HudWidget,
 } from "./hudSettings";
+import { fullFit } from "./layoutMath";
+import { Icon, initialsOf } from "./layerParts";
+import { BigPicks, PicksPanel, picksShown } from "./PicksPanel";
 import "./layer.css";
 import "./minihud.css";
 
@@ -74,7 +80,19 @@ export interface HudShopRow {
 }
 
 /** Everything the HUD card draws, decoupled from the store so Settings can preview it. */
+export interface HudBuild {
+  items: Array<HudItem & { owned: boolean }>;
+  vs?: string;
+  tag?: "popular" | "best";
+  winRate: number;
+  n: number;
+  of: number;
+}
+
 export interface HudModel {
+  picks?: PickAdvice;
+  build?: HudBuild;
+  counter?: HudCounter;
   champion?: { name: string; icon: string };
   /** Game phase label from the shop engine ("Laning", "Mid game"…). */
   phaseLabel?: string;
@@ -141,91 +159,134 @@ export interface HudModel {
   aphelios?: ApheliosWeapon;
 }
 
+const label = (s: string) => {
+  const text = t(s);
+  return text.charAt(0) + text.slice(1).toLowerCase();
+};
+
 /** Just the parts of an item the HUD draws (the full Data Dragon item is much bigger). */
 export const hudItem = (i: HudItem): HudItem => ({ id: i.id, name: i.name, icon: i.icon });
 
 /** Where the sample content gets real item / champion pictures from (none: initials). */
 export interface SampleSource {
   item(name: string): (HudItem & { cost: number }) | undefined;
-  champion?: { name: string; icon: string };
+  champion(name: string): { id: string; name: string; icon: string } | undefined;
 }
 
 /** Representative content for the Settings preview / layout editor when no game is running. */
 export function sampleModel(src?: SampleSource, bench: HudBench = BENCH_DEFAULTS): HudModel {
-  const get = (name: string, cost = 3000) => src?.item(name) ?? { id: -cost, name, cost, icon: "" };
+  let made = 0;
+  const get = (name: string, cost = 3000) => src?.item(name) ?? { id: --made, name, cost, icon: "" };
   const names = [
-    "Luden's Echo",
-    "Sorcerer's Shoes",
-    "Shadowflame",
-    "Rabadon's Deathcap",
-    "Void Staff",
-    "Zhonya's Hourglass",
+    "Blade of The Ruined King",
+    "Berserker's Greaves",
+    "Guinsoo's Rageblade",
+    "Terminus",
+    "Wit's End",
+    "Bloodthirster",
   ];
   const path = names.map((n, i) => ({
     item: hudItem(get(n, 3000 + i)),
     owned: i < 2,
     next: i === 2,
   }));
-  const rod = get("Needlessly Large Rod", 1250);
-  const lux = src?.champion;
+  const me = src?.champion("Vayne");
   return {
-    champion: lux ? { name: lux.name, icon: lux.icon } : undefined,
+    picks: samplePicks(get, (name) => src?.champion(name)),
+    build: { items: [path[0]!, path[2]!, path[3]!].map((p) => ({ ...p.item, owned: p.owned })), tag: "popular", winRate: 0.555, n: 1, of: 5 },
+    champion: me ? { name: me.name, icon: me.icon } : undefined,
     phaseLabel: "Mid game",
     gold: 1650,
-    shop: {
-      buyNow: [
-        {
-          name: rod.name,
-          icon: rod.icon,
-          cost: rod.cost,
-          reason: "Biggest step towards Shadowflame",
-          affordable: true,
-        },
-      ],
-      saveFor: {
-        name: path[2]!.item.name,
-        icon: path[2]!.item.icon,
-        need: 650,
-      },
-      tip: "Enemy team heals a lot — pick up anti-heal next back",
-    },
-    next: {
-      item: path[2]!.item,
-      affordable: false,
-      costLeft: 1450,
-      missingGold: 650,
-      component: hudItem(rod),
-    },
+    next: { item: path[2]!.item, affordable: true, costLeft: 1425, missingGold: 0 },
     path,
     skill: {
-      max: ["Q", "E", "W"],
-      start: ["Q", "E", "W"],
+      max: ["W", "Q", "E"],
+      start: ["Q", "W", "E"],
       pending: 1,
-      levelUp: "Q",
-      upcoming: { level: 10, key: "Q" },
+      levelUp: "W",
+      upcoming: { level: 13, key: "Q" },
     },
-    damage: { ad: 0.58, ap: 0.34, tru: 0.08 },
+    damage: { ad: 0.25, ap: 0.75, tru: 0 },
     threats: [
-      { key: "heal", label: "Healing", value: 0.82 },
-      { key: "burst", label: "Burst", value: 0.6 },
-      { key: "cc", label: "Crowd control", value: 0.42 },
+      { key: "cc", label: "Crowd control", value: 0.8 },
+      { key: "tankiness", label: "Tankiness", value: 0.69 },
+      { key: "shield", label: "Shielding", value: 0.67 },
     ],
     augments: [
       { name: "Eureka", rarity: "gold" },
       { name: "Jeweled Gauntlet", rarity: "prismatic" },
     ],
-    power: { team: -2100, lane: { label: "Mid", diff: 450, vs: "Zed" } },
-    farm: { cs: 142, perMin: 7.1, target: 7, tone: "good" },
-    ...sampleStats(bench, lux?.name ?? "Lux"),
+    power: { team: -400, lane: { label: "Bot", diff: 1650, vs: "Ezreal" } },
+    farm: { cs: 142, perMin: 7.7, target: 7, tone: "good" },
+    ...sampleStats(bench, me?.name ?? "Vayne"),
+  };
+}
+
+type SampleItem = HudItem & { cost: number };
+
+function samplePicks(get: (name: string, cost?: number) => SampleItem, champ: (name: string) => { id: string; name: string; icon: string } | undefined): PickAdvice {
+  const item = (name: string, cost: number) => {
+    const i = get(name, cost);
+    return { ...hudItem(i), cost: i.cost };
+  };
+  const pick = (name: string, cost: number, score: number, kind: "core" | "counter" | "fit", reasons: string[], buy: { remaining?: number; affordable: boolean; now?: [string, number] }) => {
+    const i = item(name, cost);
+    return { ...i, score, kind, reason: reasons[0]!, reasons, remaining: buy.remaining ?? i.cost, affordable: buy.affordable, ...(buy.now ? { buyNow: item(...buy.now) } : {}) };
+  };
+  const foe = (name: string, level: number, kda: [number, number, number], fed: number, fedLevel: FedLevel, damage: "ad" | "ap", items: Array<[string, number]>, armor: number, magicResist: number, health: number) => {
+    const c = champ(name);
+    return {
+      championId: c?.id ?? name,
+      name,
+      icon: c?.icon ?? "",
+      level,
+      kills: kda[0],
+      deaths: kda[1],
+      assists: kda[2],
+      fed,
+      fedLevel,
+      damage,
+      items: items.map((x) => item(...x)),
+      armor,
+      magicResist,
+      health,
+    };
+  };
+  const apReason = "77% AP, Syndra is 7/1";
+  const fedReason = "Helps against Syndra, 7/1";
+  return {
+    status: "ok",
+    baseline: "bundled",
+    top: [
+      pick("Guinsoo's Rageblade", 3000, 78, "core", ["Core item 2 on Vayne"], { remaining: 1425, affordable: true }),
+      pick("Terminus", 3000, 69, "core", ["Core item 3 on Vayne"], { remaining: 2300, affordable: false, now: ["Hearthbound Axe", 1200] }),
+      pick("Wit's End", 2800, 57, "counter", [apReason, fedReason, "Common pick on Vayne"], { remaining: 2100, affordable: false, now: ["Negatron Cloak", 850] }),
+    ],
+    more: [
+      pick("Mercurial Scimitar", 3200, 50, "counter", [apReason, fedReason], { remaining: 2325, affordable: false, now: ["Quicksilver Sash", 1300] }),
+      pick("Maw of Malmortius", 3100, 49, "counter", [fedReason, apReason], { affordable: false, now: ["Hexdrinker", 1300] }),
+      pick("Jak'Sho, The Protean", 3200, 48, "counter", [apReason, fedReason], { affordable: false, now: ["Giant's Belt", 900] }),
+    ],
+    team: {
+      apShare: 0.77,
+      notes: ["Syndra is fed, 7/1"],
+      enemies: [
+        foe("Syndra", 13, [7, 1, 3], 1.92, "fed", "ap", [["Luden's Echo", 2750], ["Sorcerer's Shoes", 1100], ["Shadowflame", 3200]], 69, 44, 1678),
+        foe("Sylas", 12, [4, 3, 5], 1.35, "ahead", "ap", [["Lich Bane", 2900], ["Sorcerer's Shoes", 1100]], 80, 57, 1801),
+        foe("Ezreal", 11, [3, 2, 4], 1.26, "ahead", "ad", [["Trinity Force", 3333], ["Ionian Boots of Lucidity", 900]], 61, 43, 1828),
+        foe("Malphite", 12, [1, 3, 8], 1.11, "even", "ap", [["Sunfire Aegis", 2800], ["Plated Steelcaps", 1200], ["Chain Vest", 800]], 204, 48, 2039),
+        foe("Lulu", 9, [0, 3, 9], 0.88, "even", "ap", [["Ionian Boots of Lucidity", 900]], 57, 39, 1185),
+      ],
+    },
   };
 }
 
 /** Sample stats-box rows: game average, or your champion average (6 games, vision included). */
 const SAMPLE_STATS: Array<{ key: BenchKey; label: string; mine: string; game?: [string, string, HudStat["tone"]]; champ: [string, string, HudStat["tone"]] }> = [
-  { key: "csm", label: "CSM", mine: "7.2", game: ["6.2", "+1.0", "up"], champ: ["6.8", "+0.4", "up"] },
-  { key: "gpm", label: "GPM", mine: "239", game: ["278", "−39", "down"], champ: ["251", "−12", "even"] },
-  { key: "kp", label: "KP", mine: "42%", game: ["48%", "−6%", "down"], champ: ["51%", "−9%", "down"] },
-  { key: "kda", label: "KDA", mine: "3.5", game: ["2.1", "+1.4", "up"], champ: ["2.9", "+0.6", "up"] },
+  { key: "csm", label: "CSM", mine: "7.7", game: ["5.1", "+2.6", "up"], champ: ["7.2", "+0.5", "up"] },
+  { key: "gpm", label: "GPM", mine: "319", game: ["215", "+104", "up"], champ: ["305", "+14", "even"] },
+  { key: "kp", label: "KP", mine: "58%", game: ["55%", "+3%", "even"], champ: ["67%", "−9%", "down"] },
+  { key: "kda", label: "KDA", mine: "3.5", game: ["3.3", "+0.2", "even"], champ: ["2.9", "+0.6", "up"] },
   { key: "vis", label: "VIS", mine: "0.9", champ: ["0.7", "+0.2", "up"] },
 ];
 
@@ -266,7 +327,7 @@ function widgetHasContent(w: HudWidget, m: HudModel, slim = false): boolean {
   if (slim && w === "skill" && !m.skill?.levelUp && !m.stack && !m.aphelios) return false;
   switch (w) {
     case "shop":
-      return !!(m.shop || m.next);
+      return m.picks ? picksShown(m.picks) : !!(m.shop || m.next);
     case "path":
       return m.path.length > 0;
     case "skill":
@@ -287,34 +348,55 @@ function widgetHasContent(w: HudWidget, m: HudModel, slim = false): boolean {
 // ------------------------------------------------------------------ in-game host (hud window)
 
 /** Mounted by Layer: the persistent HUD while in game (the layout editor draws its own copy). */
-export function MiniHud() {
+export function MiniHud({ big = false }: { big?: boolean }) {
   const enabled = useLayer((s) => s.settings.hudEnabled);
+  const bigOn = useLayer((s) => s.settings.hudBig);
   const hotkey = useLayer((s) => s.settings.hotkeyToggle);
   const hud = useLayer((s) => s.settings.hud);
   // The real game, else the demo's sample game (e.g. its Dead / shopping stage).
-  const live = useLayer((s) => s.view?.game ?? null);
-  const demo = useLayer((s) => !!s.view?.demo);
+  const game = useLayer((s) => s.view?.game ?? null);
   const model = useLayer((s) => s.view?.model);
   // Fade during normal play; fully visible when the game reports a reason to look.
   const wake = useLayer((s) => !!s.view?.wake);
   const shopOpen = useLayer((s) => !!s.view?.shopOpen);
+  const closeKey = useLayer((s) => s.settings.hotkeyHud);
+  const moveKey = useLayer((s) => s.settings.hotkeyHudEdit);
 
-  if (!enabled || !model || !(live || demo)) return null;
+  const picks = model?.picks;
+  if (!enabled || !model || !game || picks?.status === "unknown-me") return null;
+  if (big && bigOn && picks) {
+    const counter = hud.showCounter ? model.counter : undefined;
+    const rows = counter ? counterRows(counter) : 0;
+    const full = fullFit({ width: window.innerWidth, height: window.innerHeight }, { ...hudFrac(hud), scale: hud.scale }, picks.team.enemies.length, rows);
+    const fit = full?.fit;
+    if (fit && counter && full.tips) {
+      const style = { [fit.side]: fit.sideGap, [fit.edge]: fit.edgeGap, width: fit.width, fontSize: fit.font, "--hud-a": String(hud.opacity) } as CSSProperties;
+      return (
+        <div className="nl-big-stack" style={style}>
+          <BigPicks picks={picks} build={model.build} fit={{ ...fit, sideGap: 0, edgeGap: 0 }} opacity={hud.opacity} />
+          <CounterBlock counter={counter} />
+        </div>
+      );
+    }
+    if (fit) return <BigPicks picks={picks} build={model.build} fit={fit} opacity={hud.opacity} />;
+  }
   // Dead: full HUD with the shop first, so the back / death timer is used for shopping.
-  if (live?.dead && hud.deathShop) {
-    const banner = (
+  if (game.dead && hud.deathShop) {
+    const banner = !picks && (
       <div className="nl-dead" role="status">
         <span className="nl-dead-dot" />
-        {t("Dead")}
-        {live.respawnIn ? (
-          <>
-            {" · "}
-            <RespawnCountdown seconds={live.respawnIn} />
-          </>
-        ) : (
-          ""
-        )}{" "}
-        · {t("shop now")}
+        <span>
+          {t("Dead")}
+          {game.respawnIn ? (
+            <>
+              {" · "}
+              <RespawnCountdown seconds={game.respawnIn} />
+            </>
+          ) : (
+            ""
+          )}{" "}
+          · {t("shop now")}
+        </span>
       </div>
     );
     return (
@@ -334,7 +416,39 @@ export function MiniHud() {
       model={model}
       hotkey={hotkey}
       dim={hud.idleDim && !wake && !shopping}
+      keys={game.fresh ? [[closeKey, "close"], [moveKey, "move"]] : undefined}
     />
+  );
+}
+
+const abilityName = (key: AbilityKey) => (key === "P" ? t("Passive||ability") : key);
+
+export function CounterBlock({ counter }: { counter: HudCounter }) {
+  return (
+    <div className="nl-big-part nl-counter">
+      <div className="nl-counter-head">
+        <Icon src={counter.icon} name={counter.name} className="nl-champ" />
+        {tf("Against {name}", { name: counter.name })}
+      </div>
+      {counter.dodge.map((d) => (
+        <CounterLine key={d.key + d.text} does={t("Avoid")} cue={d} answer={d.answer} />
+      ))}
+      <CounterLine does={t("Wait for")} cue={counter.wait} />
+    </div>
+  );
+}
+
+function CounterLine({ does, cue, answer }: { does: string; cue: HudCue; answer?: HudCue }) {
+  return (
+    <>
+      <span className="nl-cue">
+        {does} <b>{abilityName(cue.key)}</b>
+      </span>
+      <span>
+        {cue.text}
+        {answer && <span className="nl-cue-answer">{tf("Your {key}: {how}", { key: abilityName(answer.key), how: answer.text })}</span>}
+      </span>
+    </>
   );
 }
 
@@ -349,12 +463,14 @@ function HoverFade({
   hotkey,
   banner,
   dim = false,
+  keys,
 }: {
   hud: HudSettings;
   model: HudModel;
   hotkey: string;
   banner?: ReactNode;
   dim?: boolean;
+  keys?: KeyHint[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState(false);
@@ -400,7 +516,7 @@ function HoverFade({
   return (
     <div
       className={`nl-hover ${dim && !(over && wake) ? "nl-idle" : ""}`}
-      style={{ opacity, transition: "opacity 300ms ease" }}
+      style={{ opacity }}
     >
       <HudCard
         hud={hud}
@@ -408,6 +524,7 @@ function HoverFade({
         hotkey={hotkey}
         panelRef={ref}
         banner={banner}
+        keys={keys}
       />
     </div>
   );
@@ -495,7 +612,10 @@ const WIDGET_LABEL: Record<HudWidget, string> = {
   stats: "Stats",
 };
 
+type KeyHint = [combo: string, does: string];
+
 interface CardProps {
+  keys?: KeyHint[];
   hud: HudSettings;
   model: HudModel;
   hotkey?: string;
@@ -524,6 +644,7 @@ export function HudCard({
   toolbar,
   banner,
   resizeHandle,
+  keys,
   ...handlers
 }: CardProps) {
   if (!editing && !hudHasContent(hud, model)) return null;
@@ -534,12 +655,14 @@ export function HudCard({
     "--hud-a": String(hud.opacity),
     "--fx": String(x),
     "--fy": String(y),
+    "--dock": besideItemsCss(hud),
   } as CSSProperties;
   const cls = [
     "nl-hud",
     c && "nl-compact",
     hud.slim && !c && "nl-slim",
     hud.collapsed && "nl-collapsed",
+    hud.x === null && !inline && (besideItems(hud) ? "nl-dock" : "nl-preset"),
     inline && "nl-hud-inline",
     editing && "nl-hud-editing",
   ]
@@ -558,7 +681,7 @@ export function HudCard({
   const slim = hud.slim && !c;
   const sections = hud.order
     .filter((w) => hud[WIDGET_FLAG[w]] && widgetHasContent(w, model, slim))
-    .map((w) => [w, renderWidget(w, model, c, hud.bench)] as const)
+    .map((w) => [w, renderWidget(w, model, c, hud)] as const)
     .filter(([, el]) => el);
 
   return (
@@ -572,15 +695,24 @@ export function HudCard({
           <section
             key={key}
             className={`nl-sec nl-sec-${key}`}
-            aria-label={WIDGET_LABEL[key]}
+            aria-label={t(WIDGET_LABEL[key])}
           >
             {el}
           </section>
         ))}
+        {keys && !c && (
+          <div className="nl-keys">
+            {keys.map(([combo, does]) => combo && (
+              <span key={does}>
+                <b>{keyLabel(combo)}</b> {t(does)}
+              </span>
+            ))}
+          </div>
+        )}
         {hud.showHint && hotkey && !c && !slim && (
           <div className="nl-hint">
             <span className="nl-kbd">{keyLabel(hotkey)}</span>
-            <span>{t("full view")}</span>
+            <span>{t("opens the app")}</span>
           </div>
         )}
         {resizeHandle}
@@ -590,7 +722,7 @@ export function HudCard({
   );
 }
 
-function renderWidget(w: HudWidget, m: HudModel, c: boolean, bench: HudBench): ReactNode {
+function renderWidget(w: HudWidget, m: HudModel, c: boolean, hud: HudSettings): ReactNode {
   switch (w) {
     case "shop":
       return <ShopWidget m={m} c={c} />;
@@ -613,7 +745,7 @@ function renderWidget(w: HudWidget, m: HudModel, c: boolean, bench: HudBench): R
     case "farm":
       return m.farm ? <FarmWidget f={m.farm} c={c} /> : null;
     case "stats":
-      return m.stats.length ? <StatsWidget m={m} bench={bench} /> : null;
+      return m.stats.length ? <StatsWidget m={m} bench={hud.bench} levelUp={!hud.showSkillOrder} /> : null;
   }
 }
 
@@ -626,16 +758,13 @@ function Head({ model }: { model: HudModel }) {
   const showTips = useContext(TipsContext);
   return (
     <div className="nl-hud-head">
-      {model.champion ? (
+      {model.champion && (
         <Icon
           src={model.champion.icon}
           name={model.champion.name}
           className="nl-champ"
         />
-      ) : (
-        <Diamond />
       )}
-      <span className="nl-brand">NEXIS</span>
       {model.phaseLabel && showTips && (
         <span className="nl-phase">{te(model.phaseLabel)}</span>
       )}
@@ -650,6 +779,14 @@ function Head({ model }: { model: HudModel }) {
 }
 
 function Pill({ model }: { model: HudModel }) {
+  const pick = model.picks?.top[0];
+  if (pick)
+    return (
+      <div className="nl-pill">
+        <Icon src={pick.icon} name={pick.name} className="nl-pill-icon" />
+        <span className={`nl-pill-text ${pick.affordable ? "nl-ok" : ""}`}>{fmtGold(pick.remaining)}</span>
+      </div>
+    );
   const next = model.next;
   // The finished item first (not its components); the shop's buy / save only without one.
   const buy = next ? undefined : model.shop?.buyNow[0];
@@ -671,17 +808,16 @@ function Pill({ model }: { model: HudModel }) {
       ? t("Buy")
       : save
         ? `−${fmtGold(save.need)}`
-        : "Nexis";
+        : "";
   const ok = next ? next.affordable : buy ? buy.affordable !== false : false;
   const lvl = model.skill?.levelUp;
   return (
     <div className="nl-pill">
-      <Diamond />
       {icon && (
         <Icon src={icon.src} name={icon.name} className="nl-pill-icon" />
       )}
       <span className={`nl-pill-text ${ok ? "nl-ok" : ""}`}>{text}</span>
-      {lvl && <span className={`nl-key nl-key-sm nl-key-up`}>{lvl}</span>}
+      {lvl && <span className={`nl-key`}>{lvl}</span>}
     </div>
   );
 }
@@ -690,6 +826,7 @@ function ShopWidget({ m, c }: { m: HudModel; c: boolean }) {
   const showTips = useContext(TipsContext);
   const slim = useContext(SlimContext);
   const shop = m.shop;
+  if (m.picks) return <PicksPanel picks={m.picks} build={m.build} compact={c} />;
   // The finished item you're building toward, alone — not the components that build into it.
   // The shop's buy / save list only shows when there's no next item (e.g. a full build).
   if (shop && !m.next) {
@@ -705,7 +842,7 @@ function ShopWidget({ m, c }: { m: HudModel; c: boolean }) {
           {shop.buyNow.map((b, i) => (
             <div key={i} className="nl-icon-wrap" title={b.name}>
               <Icon src={b.icon} name={b.name} />
-              <span className="nl-gold-pill nl-ok">{t("BUY")}</span>
+              <span className="nl-gold-pill nl-ok">{label("BUY")}</span>
             </div>
           ))}
           {save && (
@@ -721,7 +858,7 @@ function ShopWidget({ m, c }: { m: HudModel; c: boolean }) {
         {shop.buyNow.length > 0 && (
           <>
             <div className="nl-row-head">
-              <span className="nl-label nl-label-ok">{t("BUY NOW")}</span>
+              <span className="nl-label">{label("BUY NOW")}</span>
             </div>
             {shop.buyNow.map((b, i) => (
               <div key={i} className="nl-buy">
@@ -749,11 +886,11 @@ function ShopWidget({ m, c }: { m: HudModel; c: boolean }) {
             <div className="nl-buy-body">
               <div className="nl-buy-top">
                 <span className="nl-save-label">
-                  {!slim && <><span className="nl-label">{t("SAVE FOR")}</span>{" "}</>}
+                  {!slim && <><span className="nl-label">{label("SAVE FOR")}</span>{" "}</>}
                   <span className="nl-buy-name">{save.name}</span>
                 </span>
                 <span className="nl-cost" title={slim ? `${save.need.toLocaleString("en-US")} gold to go` : undefined}>
-                  {slim ? `−${save.need.toLocaleString("en-US")}` : `${save.need.toLocaleString("en-US")} ${t("more")}`}
+                  {slim ? `−${save.need.toLocaleString("en-US")}` : tf("{gold} more", { gold: save.need.toLocaleString("en-US") })}
                 </span>
               </div>
               {progress !== undefined && (
@@ -778,22 +915,21 @@ function ShopWidget({ m, c }: { m: HudModel; c: boolean }) {
         </div>
         <span className={`nl-gold-pill ${next.affordable ? "nl-ok" : ""}`}>
           {next.affordable
-            ? t("BUY")
+            ? label("BUY")
             : next.goldUnknown
-              ? t("NEXT")
+              ? label("NEXT")
               : `−${fmtGold(next.missingGold)}`}
         </span>
       </div>
     );
   return (
-    <div className="nl-next">
+    <div className={`nl-next ${next.affordable ? "is-ready" : ""}`}>
       <Icon src={next.item.icon} name={next.item.name} />
       <div className="nl-next-body">
-        <div className={`nl-label ${next.affordable ? "nl-label-ok" : ""}`}>
-          {next.affordable ? t("BUY NOW") : t("NEXT ITEM")}
-        </div>
+        <div className="nl-label">{next.affordable ? label("BUY NOW") : label("NEXT ITEM")}</div>
         <div className="nl-next-name">{next.item.name}</div>
-        <div className={`nl-gold ${next.affordable ? "nl-ok" : ""}`}>
+        <div className={`nl-price ${next.affordable ? "is-ready" : ""}`}>
+          <i />
           {next.affordable
             ? tf("{gold}g · you can afford it", { gold: next.costLeft.toLocaleString("en-US") })
             : next.goldUnknown
@@ -821,10 +957,10 @@ function AugmentLine({ augment, quest }: { augment: string; quest?: HudModel["qu
 function PathWidget({ m, c }: { m: HudModel; c: boolean }) {
   const owned = m.path.filter((p) => p.owned).length;
   return (
-    <div className="nl-path-wrap">
+    <div>
       {!c && (
         <div className="nl-row-head">
-          <span className="nl-label">{t("CORE BUILD")}</span>
+          <span className="nl-label">{label("CORE BUILD")}</span>
           <span className="nl-count">
             {owned}/{m.path.length}
           </span>
@@ -851,15 +987,15 @@ function ApheliosRow({ w, c }: { w: ApheliosWeapon; c: boolean }) {
   return (
     <div
       className="nl-aph"
-      title={`${w}: ${info.role}. Pairs well with ${info.pairs.join(" or ")} (reference). League only shares your main-hand weapon with apps.`}
+      title={`${w}: ${info.role}. ${t("pairs:")} ${info.pairs.join(", ")}. ${t("League only shares your main-hand weapon with apps.")}`}
     >
-      {!c && <span className="nl-label">{t("MAIN")}</span>}
+      {!c && <span className="nl-label">{label("MAIN")}</span>}
       <span className="nl-aph-gun" style={{ color: info.color }}>
         ● {w}
       </span>
       {!c && (
         <span className="nl-aph-pairs">
-          pairs:{" "}
+          {t("pairs:")}{" "}
           {info.pairs.map((p) => (
             <span key={p} style={{ color: APHELIOS_INFO[p].color }}>
               {p}{" "}
@@ -881,14 +1017,14 @@ function StackGoalRow({
   return (
     <div
       className="nl-stack"
-      title={`${s.name}: ${s.stacks} stacks — ${s.unlock}. A rough pace; Nexis can't see your actual stacks.`}
+      title={`${s.name}: ${s.stacks} · ${s.unlock}. ${t("A rough pace: your real stacks aren't visible to the app.")}`}
     >
-      {!c && <span className="nl-label">{t("STACKS")}</span>}
+      {!c && <span className="nl-label">{label("STACKS")}</span>}
       <span className="nl-stack-goal">
         <b>{s.stacks}</b>
         {!c && (
-          <span className="nl-stack-by">
-            {s.late ? `(was due ~${s.by}:00)` : `by ~${s.by}:00`}
+          <span>
+            {tf(s.late ? "(was due ~{n}:00)" : "by ~{n}:00", { n: s.by })}
           </span>
         )}
       </span>
@@ -918,8 +1054,8 @@ function SkillWidget({
   if (slim && !c) {
     if (!hot) return null;
     return (
-      <div className="nl-skill nl-skill-row nl-skill-slim nl-skill-hot">
-        <span className="nl-label nl-label-ok">{t("LEVEL UP")}</span>
+      <div className="nl-skill">
+        <span className="nl-label nl-label-ok">{label("LEVEL UP")}</span>
         <span className="nl-ab nl-ab-hot">
           <span className="nl-ab-key">{hot}</span>
         </span>
@@ -928,10 +1064,10 @@ function SkillWidget({
     );
   }
   return (
-    <div className={`nl-skill nl-skill-row ${hot ? "nl-skill-hot" : ""}`}>
+    <div className="nl-skill">
       {!c && (
         <span className={`nl-label ${hot ? "nl-label-ok" : ""}`}>
-          {hot ? t("LEVEL UP") : t("NEXT")}
+          {hot ? label("LEVEL UP") : label("NEXT")}
         </span>
       )}
       <span className="nl-abilities">
@@ -943,7 +1079,7 @@ function SkillWidget({
               <span className={`nl-ab ${cls}`}>
                 <span className="nl-ab-key">{k}</span>
                 {rank !== undefined && (
-                  <span className="nl-ab-pips" aria-label={`${k} rank ${rank}`}>
+                  <span className="nl-ab-pips" aria-label={`${k} ${rank}/${MAX_RANK[k]}`}>
                     {Array.from({ length: MAX_RANK[k] }, (_, i) => (
                       <i key={i} className={i < rank ? "on" : ""} />
                     ))}
@@ -958,7 +1094,7 @@ function SkillWidget({
         <span className="nl-pending">+{s.pending - 1}</span>
       )}
       {!hot && !c && s.upcoming && (
-        <span className="nl-label nl-label-dim">LV {s.upcoming.level}</span>
+        <span className="nl-label">{tf("at level {n}", { n: s.upcoming.level })}</span>
       )}
     </div>
   );
@@ -969,22 +1105,22 @@ function ThreatWidget({ m, c }: { m: HudModel; c: boolean }) {
   return (
     <div className="nl-threats">
       {d && (
-        <div className="nl-split">
+        <div>
           {!c && (
             <div className="nl-row-head">
-              <span className="nl-label">{t("ENEMY DAMAGE")}</span>
+              <span className="nl-label">{label("ENEMY DAMAGE")}</span>
               <span className="nl-split-legend">
                 <span className="nl-ad">AD {pct(d.ad)}</span>
                 <span className="nl-ap">AP {pct(d.ap)}</span>
                 {d.tru >= 0.04 && (
-                  <span className="nl-tru">TRUE {pct(d.tru)}</span>
+                  <span className="nl-tru">{t("True||short")} {pct(d.tru)}</span>
                 )}
               </span>
             </div>
           )}
           <div
             className="nl-split-bar"
-            title={`Physical ${pct(d.ad)} · Magic ${pct(d.ap)} · True ${pct(d.tru)}`}
+            title={`${t("Physical")} ${pct(d.ad)} · ${t("Magic")} ${pct(d.ap)} · ${t("True")} ${pct(d.tru)}`}
           >
             <i className="nl-ad" style={{ flexGrow: d.ad }} />
             <i className="nl-ap" style={{ flexGrow: d.ap }} />
@@ -998,10 +1134,10 @@ function ThreatWidget({ m, c }: { m: HudModel; c: boolean }) {
             <span
               key={t.key}
               className={`nl-flag nl-t-${threatLevel(t.value)}`}
-              title={`${t.label} — consider ${THREAT_ANSWER[t.key]}`}
+              title={`${tx(t.label)}: ${tx(THREAT_ANSWER[t.key])}`}
             >
               <i />
-              {tx(SHORT_THREAT[t.key])}
+              <b>{tx(SHORT_THREAT[t.key])}</b>
               {!c && <small>{tx(THREAT_ANSWER[t.key])}</small>}
             </span>
           ))}
@@ -1016,90 +1152,96 @@ function ThreatWidget({ m, c }: { m: HudModel; c: boolean }) {
  * average (green ahead, red behind), plus your next buy and the skill to level when there is one.
  * Simple: your number and an arrow. Standard: you / avg. Detailed: you / avg / difference.
  */
-function StatsWidget({ m, bench = BENCH_DEFAULTS }: { m: HudModel; bench?: HudBench }) {
+function StatsWidget({ m, bench, levelUp }: { m: HudModel; bench: HudBench; levelUp: boolean }) {
   // The finished item you're building toward, not the component that leads to it: its price when
   // you can buy it, else the gold still missing. A shop buy only when there's no item to aim for.
   const n = m.next;
-  const buy = m.canShop === false ? undefined : n
-    ? { name: n.item.name, icon: n.item.icon, cost: n.affordable || n.goldUnknown ? fmtGold(n.costLeft) : `−${fmtGold(n.missingGold)}`, affordable: n.affordable, augment: n.augment }
+  const buy = m.canShop === false || m.picks ? undefined : n
+    ? { name: n.item.name, icon: n.item.icon, cost: n.affordable || n.goldUnknown ? n.costLeft.toLocaleString("en-US") : tf("{gold} more", { gold: n.missingGold.toLocaleString("en-US") }), affordable: n.affordable, augment: n.augment }
     : m.shop?.buyNow[0];
   const augment = buy && "augment" in buy ? buy.augment : undefined;
   const quest = augment && m.quest?.augment === augment ? m.quest : undefined;
-  const lvl = m.skill?.pending && m.skill.levelUp ? m.skill.levelUp : undefined;
+  const lvl = levelUp && m.skill?.pending ? m.skill.levelUp : undefined;
   const rows = m.stats.filter((r) => bench[r.key] !== false);
   const mode = bench.mode;
   const champ = rows.some((r) => r.champ);
   // Comparing with your champion average, but some rows had too few games: those use the game's.
   const starred = (r: HudStat) => champ && !!r.avg && !r.champ;
   const vs = champ ? t("your avg") : t("avg");
-  const head = mode === "simple" ? t(champ ? "vs your avg" : "vs avg") : mode === "detailed" ? `${t("you")} / ${vs} / ±` : `${t("you")} / ${vs}`;
+  const heads = mode === "simple" ? [t(champ ? "vs your avg" : "vs avg")] : mode === "detailed" ? [t("you"), vs, "±"] : [t("you"), vs];
   const note = bench.compare === "champion" && m.statsVs
     ? champ
-      ? tf("vs your {n} {champ} games", { n: m.statsVs.games, champ: m.statsVs.champion }) + (rows.some(starred) ? ` · * ${t("game avg")}` : "")
-      : tf("game avg · {n}+ games on {champ} needed", { n: 3, champ: m.statsVs.champion })
+      ? [tf("vs your {n} {champ} games", { n: m.statsVs.games, champ: m.statsVs.champion }), ...(rows.some(starred) ? [`* ${t("game avg")}`] : [])]
+      : [tf("game avg · {n}+ games on {champ} needed", { n: 3, champ: m.statsVs.champion })]
     : undefined;
   return (
     <div className={`nl-stats nl-stats-${mode}`}>
-      <div className="nl-stats-head">
-        <span className="nl-stats-brand">NEXIS</span>
-        <span className="nl-stats-vs">{head}</span>
+      <div className="nl-stats-row nl-stats-head">
+        {heads.map((h) => (
+          <span key={h}>{h}</span>
+        ))}
       </div>
       {rows.map((r) => (
         <div key={r.key} className="nl-stats-row" data-stat={r.key}>
           <span className="nl-stats-label">
-            {r.label}
+            {t(STAT_LABEL[r.key])}
             {starred(r) && <span className="nl-stats-star">*</span>}
           </span>
+          <b className={`nl-st-${r.avg ? r.tone : "even"}`}>{r.mine}</b>
           {mode === "simple" ? (
-            <span className="nl-stats-val">
-              <b className={`nl-st-${r.avg ? r.tone : "even"}`}>{r.mine}</b>
-              <span className={`nl-stats-arrow nl-st-${r.tone}`} aria-hidden="true">
-                {!r.avg ? "" : r.tone === "up" ? "▲" : r.tone === "down" ? "▼" : "•"}
-              </span>
+            <span className={`nl-stats-arrow nl-st-${r.tone}`} aria-hidden="true">
+              {!r.avg ? "" : r.tone === "up" ? "▲" : r.tone === "down" ? "▼" : "•"}
             </span>
           ) : (
-            <span className="nl-stats-val">
-              <b className={`nl-st-${r.avg ? r.tone : "even"}`}>{r.mine}</b>
-              <span className="nl-stats-sep">/</span>
-              <span className="nl-stats-avg">{r.avg ?? "–"}</span>
-              {mode === "detailed" && <span className={`nl-stats-diff nl-st-${r.tone}`}>{r.diff ?? ""}</span>}
-            </span>
+            <span className="nl-stats-avg">{r.avg ?? "–"}</span>
           )}
+          {mode === "detailed" && <span className={`nl-stats-diff nl-st-${r.tone}`}>{r.diff ?? ""}</span>}
         </div>
       ))}
-      {note && <div className="nl-stats-note">{note}</div>}
-      {buy && (
-        <div className="nl-stats-row nl-stats-extra">
-          <span className="nl-stats-label">{t("BUY")}</span>
-          <span className="nl-stats-buy">
-            <span className={`nl-stats-buy-wrap ${augment ? "nl-aug-mark" : ""}`} title={augment}>
-              <Icon src={buy.icon} name={buy.name} className="nl-stats-buy-icon" />
-            </span>
-            <span className="nl-stats-buy-name">{buy.name}</span>
-            <b className={buy.affordable ? "nl-st-up" : "nl-stats-avg"}>{buy.cost}</b>
-          </span>
+      {note && (
+        <div className="nl-stats-note">
+          {note.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
         </div>
       )}
-      {quest && (
-        <div className="nl-stats-row nl-stats-extra nl-stats-quest" title={`${quest.augment} → ${te(quest.reward)}`}>
-          <span className="nl-stats-label">{t("QUEST")}</span>
-          <span className="nl-iaug">
-            <span className="nl-iaug-name">{quest.augment}</span>
-            <span className="nl-iaug-count">
-              {quest.have}/{quest.total}
-            </span>
-          </span>
-        </div>
-      )}
-      {lvl && (
-        <div className="nl-stats-row nl-stats-extra">
-          <span className="nl-stats-label">{t("LEVEL")}</span>
-          <b className="nl-st-up nl-stats-key">{lvl}</b>
+      {(buy || lvl) && (
+        <div className="nl-stats-extra">
+          {buy && (
+            <div className="nl-stats-buy">
+              <span className={`nl-stats-buy-wrap ${augment ? "nl-aug-mark" : ""}`} title={augment}>
+                <Icon src={buy.icon} name={buy.name} className="nl-stats-buy-icon" />
+              </span>
+              <span className="nl-stats-buy-body">
+                <span className="nl-stats-buy-name">{buy.name}</span>
+                <span className={`nl-price ${buy.affordable ? "is-ready" : ""}`}>
+                  <i />
+                  {label("BUY")} · {buy.cost}
+                </span>
+              </span>
+            </div>
+          )}
+          {quest && (
+            <div className="nl-stats-line nl-stats-quest" title={`${quest.augment} → ${te(quest.reward)}`}>
+              <span className="nl-iaug-name">{quest.augment}</span>
+              <b>
+                {quest.have}/{quest.total}
+              </b>
+            </div>
+          )}
+          {lvl && (
+            <div className="nl-stats-line">
+              <span>{label("LEVEL UP")}</span>
+              <span className="nl-key">{lvl}</span>
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
+
+const STAT_LABEL: Record<BenchKey, string> = { csm: "CS/min", gpm: "Gold/min", kp: "KP", kda: "KDA", vis: "Vision" };
 
 /** Your CS per minute (scoreboard), colored against the role target on the Rift. */
 function FarmWidget({ f, c }: { f: FarmPace; c: boolean }) {
@@ -1107,8 +1249,8 @@ function FarmWidget({ f, c }: { f: FarmPace; c: boolean }) {
     ? `${f.cs} CS · ${f.perMin} per minute (target ${f.target}+)`
     : `${f.cs} CS · ${f.perMin} per minute`;
   return (
-    <div className="nl-farm" title={title}>
-      {!c && <span className="nl-label">{t("CS / MIN")}</span>}
+    <div className="nl-farm nl-line" title={title}>
+      {!c && <span className="nl-label">{t("CS/min")}</span>}
       <b className={`nl-farm-rate${f.tone ? ` nl-farm-${f.tone}` : ""}`}>
         {f.perMin.toFixed(1)}
       </b>
@@ -1128,52 +1270,39 @@ function PowerWidget({ p, c }: { p: HudPower; c: boolean }) {
     Math.abs(d) < 300 ? "nl-pw-even" : d > 0 ? "nl-pw-up" : "nl-pw-down";
   const fmt = (d: number) =>
     Math.abs(d) < 300
-      ? "even"
+      ? t("even")
       : `${d > 0 ? "+" : "−"}${fmtGold(Math.abs(Math.round(d)))}`;
+  const next = p.spike?.next;
+  const close = p.spike?.enemyClose.length ?? 0;
   return (
-    <div
-      className="nl-power"
-      title="Item gold difference from the scoreboard (your side − enemy side)"
-    >
-      {!c && <span className="nl-label">{t("ITEM GOLD")}</span>}
-      {p.team !== undefined && (
-        <span className="nl-pw">
-          <small>{tx("Team")}</small>
-          <b className={tone(p.team)}>{fmt(p.team)}</b>
-        </span>
+    <div className="nl-power" title="Item gold difference from the scoreboard (your side − enemy side)">
+      <div className="nl-line">
+        {!c && <span className="nl-label">{label("ITEM GOLD")}</span>}
+        {p.team !== undefined && (
+          <span className="nl-pw">
+            <small>{tx("Team")}</small>
+            <b className={tone(p.team)}>{fmt(p.team)}</b>
+          </span>
+        )}
+        {p.lane && (
+          <span className="nl-pw" title={`${p.lane.label} vs ${p.lane.vs}`}>
+            <small>{p.lane.label}</small>
+            <b className={tone(p.lane.diff)}>{fmt(p.lane.diff)}</b>
+          </span>
+        )}
+      </div>
+      {next && (
+        <div className="nl-line">
+          <span className="nl-label">{t("Next spike")}</span>
+          {!c && <span className="nl-line-name">{next.name}</span>}
+          <b>{fmtGold(next.need)}</b>
+        </div>
       )}
-      {p.lane && (
-        <span className="nl-pw" title={`${p.lane.label} vs ${p.lane.vs}`}>
-          <small>{p.lane.label}</small>
-          <b className={tone(p.lane.diff)}>{fmt(p.lane.diff)}</b>
-        </span>
-      )}
-      {p.spike && (
-        <span
-          className="nl-spike"
-          title="Your next item and enemies close to finishing one (scoreboard items only)"
-        >
-          {p.spike.next && (
-            <span>
-              <small>{t("Next spike")}</small>{" "}
-              <b>
-                {c
-                  ? fmtGold(p.spike.next.need)
-                  : `${p.spike.next.name} · ${fmtGold(p.spike.next.need)}`}
-              </b>
-            </span>
-          )}
-          {p.spike.enemyClose.length > 0 && (
-            <span className="nl-spike-enemy">
-              <small>{t("Enemy")}</small>{" "}
-              <b>
-                {c
-                  ? p.spike.enemyClose.length
-                  : `${p.spike.enemyClose.length} ${t(p.spike.enemyClose.length > 1 ? "items almost done" : "item almost done")}`}
-              </b>
-            </span>
-          )}
-        </span>
+      {close > 0 && (
+        <div className="nl-line">
+          <span className="nl-label">{t("Enemy")}</span>
+          <span>{c ? close : `${close} ${t(close > 1 ? "items almost done" : "item almost done")}`}</span>
+        </div>
       )}
     </div>
   );
@@ -1183,11 +1312,12 @@ function AugmentWidget({ m, c }: { m: HudModel; c: boolean }) {
   const AugmentTip = hudTips.augment;
   return (
     <div className="nl-augs">
-      {!c && <span className="nl-label">{t("AUGMENTS")}</span>}
+      {!c && <span className="nl-label">{label("AUGMENTS")}</span>}
       <div className="nl-aug-list">
         {m.augments.map((a) => (
           <AugmentTip key={a.name} name={a.name}>
             <span className={`nl-aug nl-r-${a.rarity ?? "silver"}`}>
+              <i />
               {c ? initialsOf(a.name) : a.name}
             </span>
           </AugmentTip>
@@ -1207,31 +1337,11 @@ function fmtGold(n: number): string {
     : String(n);
 }
 
-function initialsOf(name: string): string {
-  return (
-    name
-      .split(/[\s'-]+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
-      .join("") || "?"
-  );
-}
-
 function Check() {
   return (
     <svg className="nl-check" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="8" cy="8" r="7.5" />
       <path d="M4.6 8.3l2.2 2.2 4.6-4.8" />
-    </svg>
-  );
-}
-
-function Diamond() {
-  return (
-    <svg className="nl-diamond" viewBox="0 0 12 12" aria-hidden="true">
-      <path d="M6 0.8L11.2 6 6 11.2 0.8 6z" />
-      <path d="M6 3.4L8.6 6 6 8.6 3.4 6z" />
     </svg>
   );
 }
@@ -1242,46 +1352,6 @@ function Coin() {
       <circle cx="6" cy="6" r="5" />
       <path d="M6 3.2v5.6M4.4 4.6h3.2" />
     </svg>
-  );
-}
-
-export function GripIcon() {
-  return (
-    <svg className="nl-grip-ico" viewBox="0 0 10 16" aria-hidden="true">
-      {[3, 8, 13].map((y) => (
-        <g key={y}>
-          <circle cx="2.5" cy={y} r="1.3" />
-          <circle cx="7.5" cy={y} r="1.3" />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-function Icon({
-  src,
-  name,
-  className = "",
-}: {
-  src: string;
-  name: string;
-  className?: string;
-}) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (!src || failed === src)
-    return (
-      <div className={`nl-icon nl-icon-fallback ${className}`}>
-        {initialsOf(name)}
-      </div>
-    );
-  return (
-    <img
-      className={`nl-icon ${className}`}
-      src={src}
-      alt=""
-      draggable={false}
-      onError={() => setFailed(src)}
-    />
   );
 }
 

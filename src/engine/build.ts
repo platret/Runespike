@@ -11,7 +11,7 @@ import { DD, findItem, getItemMap, isArenaPrismaticId, itemMapFor, onMap, setIte
 import { clamp, norm, smoothedWinRate } from "./text";
 import type { ThreatReport } from "./threat";
 import type { BuildVariant } from "./variants";
-import { itemsKey, resolveChoice, starterKey, topOptions, type BuildChoice } from "./options";
+import { itemsKey, laterSlots, resolveChoice, shareOf, starterKey, topOptions, type BuildChoice } from "./options";
 import type { Champion, ChampionStats, Item, MatchRecord, PlayerState, Playstyle, StaticData, WinStat } from "./types";
 
 export interface WinInfo {
@@ -297,14 +297,14 @@ function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason:
   if (squishy) {
     if (threat.cc >= 0.7 && threat.apShare >= 0.55) {
       pick = "Mercury's Treads";
-      reason = "Heavy CC + magic damage — tenacity & MR";
+      reason = "Heavy crowd control and magic damage, so get tenacity and MR";
     } else if (threat.assassinsAd >= 2 || (threat.adShare >= 0.75 && threat.crit + threat.attackSpeed > 0.8)) {
       pick = "Plated Steelcaps";
       reason = "Auto-attackers & AD divers on their team";
     }
   } else if (threat.cc >= 0.75) {
     pick = "Mercury's Treads";
-    reason = "Lots of crowd control — tenacity";
+    reason = "Lots of crowd control, so get tenacity";
   }
 
   // Data override unless the enemy team gives a clear reason (heavy AD or AP, lots of CC, AD
@@ -318,9 +318,8 @@ function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason:
     const overall = ctx.stats.wins / Math.max(1, ctx.stats.games);
     // Only boots a real share of players buy (≥10% of games): a 2%-pick niche pair with a lucky
     // win rate shouldn't replace the boots almost everyone builds.
-    const minGames = Math.max(30, ctx.stats.games * 0.1);
     for (const [id, s] of Object.entries(ctx.stats.boots)) {
-      if (s.games < minGames) continue;
+      if (s.games < 30 || shareOf(s, ctx.stats.games) < 0.1) continue;
       const wr = smoothedWinRate(s.wins, s.games, overall, 200);
       if (!best || wr > best.wr) best = { id: Number(id), wr };
     }
@@ -333,7 +332,7 @@ function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason:
       const mine = ctx.stats.boots[String(best!.id)]!;
       const beaten = Object.entries(ctx.stats.boots).some(([id, s]) => Number(id) !== best!.id && s.games >= 30 && rate(s) > rate(mine) + 0.02);
       const what = isArena(ctx) ? "top-4 rate" : "win rate";
-      reason = beaten ? `Most built boots for this champion (${Math.round(rate(mine) * 100)}% ${isArena(ctx) ? "top 4" : "WR"})` : `Highest ${what} boots for this champion`;
+      reason = beaten ? `Most built boots for this champion (${Math.round(rate(mine) * 100)}% ${isArena(ctx) ? "top 4" : "win rate"})` : `Highest ${what} boots for this champion`;
     }
   }
 
@@ -343,8 +342,8 @@ function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason:
     const it = findItem(data, n);
     if (it && it.id !== boots?.id) alternatives.push({ item: it, reason: r });
   };
-  alt("Plated Steelcaps", `vs. ${Math.round(threat.adShare * 100)}% physical damage`);
-  alt("Mercury's Treads", `vs. ${Math.round(threat.apShare * 100)}% magic damage / CC`);
+  alt("Plated Steelcaps", "Against physical damage");
+  alt("Mercury's Treads", "Against magic damage and crowd control");
   if (family === "ap") alt("Sorcerer's Shoes", "Max damage");
   if (family === "adc") alt("Berserker's Greaves", "Max DPS");
   alt("Ionian Boots of Lucidity", "Ability haste");
@@ -356,6 +355,8 @@ function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason:
  * tagged "popular"), then the highest smoothed win rate among builds with ≥3% of games (tagged
  * "best") when that's a different build, then the next most played.
  */
+const MAX_CORES = 5;
+
 export function coreBuildOptions(ctx: BuildContext): CoreOption[] {
   const { data, stats } = ctx;
   if (!(ctx.variantIsDefault ?? true) || !stats?.builds?.length) return [];
@@ -366,13 +367,13 @@ export function coreBuildOptions(ctx: BuildContext): CoreOption[] {
   const resolveItems = (ids: number[]) =>
     uniqueByGroup(
       data,
-      ids.map((id) => data.items.get(id)).filter((x): x is Item => onMap(x) && !x.tags.includes("Boots") && !isPrismatic(x)),
+      ids.map((id) => data.items.get(id)).filter((x): x is Item => onMap(x) && x.completed && !x.tags.includes("Boots") && !isPrismatic(x)),
       allows,
     ).slice(0, 3);
   // Builds people actually play (≥1% of the champion's games, min 15), deduplicated by their items.
   const seen = new Set<string>();
   const played = stats.builds
-    .filter((b) => b.games >= Math.max(15, stats.games * 0.01))
+    .filter((b) => b.games >= 15 && shareOf(b, stats.games) >= 0.01)
     .map((b) => ({ b, items: resolveItems(b.items) }))
     .filter((x) => x.items.length >= 2)
     .sort((a, b) => b.b.games - a.b.games)
@@ -385,7 +386,7 @@ export function coreBuildOptions(ctx: BuildContext): CoreOption[] {
   // Only builds with ≥3% of games (min 15) can be the auto pick — a 118-game outlier with a high
   // win rate shouldn't beat the builds thousands of players use.
   const best = played
-    .filter((x) => x.b.games >= Math.max(15, stats.games * 0.03))
+    .filter((x) => shareOf(x.b, stats.games) >= 0.03)
     .map((x) => ({ x, wr: smoothedWinRate(x.b.wins, x.b.games, overall, 200) }))
     .sort((a, b) => b.wr - a.wr)[0]?.x;
   const mostPlayed = played[0];
@@ -398,11 +399,11 @@ export function coreBuildOptions(ctx: BuildContext): CoreOption[] {
   if (!mostPlayed) return [];
   const rest = played.filter((x) => x !== mostPlayed && x !== best);
   return [mostPlayed, ...(best && best !== mostPlayed ? [best] : []), ...rest]
-    .slice(0, 3)
+    .slice(0, MAX_CORES)
     .map((x) => toOpt(x, x === mostPlayed ? "popular" : x === best ? "best" : undefined));
 }
 
-function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: BuildPlan["source"]; label: string; coreOptions: CoreOption[]; coreIndex: number } {
+function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: BuildPlan["source"]; label: string; coreOptions: CoreOption[]; coreIndex: number; played?: Set<number> } {
   const { data, champion, stats } = ctx;
   const tpl = ARCHETYPE_BUILDS[champion.archetype];
   const isDefault = ctx.variantIsDefault ?? true;
@@ -426,9 +427,10 @@ function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: Bui
   if (top) {
     core = top.items;
     source = "stats";
+    const versus = ctx.choice?.vs && data.championsById.get(ctx.choice.vs)?.name;
     const rate = `${((top.stat.wins / Math.max(1, top.stat.games)) * 100).toFixed(1)}%${arena ? " top 4" : ""} over ${top.stat.games} games`;
     const src = stats?.source === "hexmayhem" ? "HexMayhem" : stats?.source === "opgg" ? "OP.GG" : stats?.source === "riot" ? "Your dataset" : "Stats";
-    label = picked ? `Your core build pick · ${rate}` : `${src} most played build · ${rate}`;
+    label = versus ? `${src} build vs ${versus} · ${rate}` : picked && coreIndex ? `Your core build pick · ${rate}` : `${src} most played build · ${rate}`;
   } else if (isDefault && stats?.bestBuild && stats.bestBuild.length >= 2) {
     const items = uniqueByGroup(
       data,
@@ -439,16 +441,16 @@ function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: Bui
       core = [...items, ...core.filter((c) => !items.some((i) => i.id === c.id))].slice(0, 3);
       source = "stats";
       const src = stats.source === "hexmayhem" ? "HexMayhem" : (stats.source as string) === "opgg" ? "OP.GG" : "Data";
-      label = `${src} top build · ${champion.name} ${(overall * 100).toFixed(1)}% ${arena ? "top 4" : "WR"} over ${fmtCount(stats.games)} games`;
+      label = `${src} top build · ${champion.name} ${(overall * 100).toFixed(1)}% ${arena ? "top 4" : "win rate"} over ${fmtCount(stats.games)} games`;
     }
   }
 
   // Re-rank flex options by item win rate (global or personal) when available.
   if (stats?.items && isDefault) {
     // Only items people actually build on this champion (>=1% of games) can join the flex pool.
-    const minGames = Math.max(25, stats.games * 0.01);
+    const common = (s: WinStat) => s.games >= 25 && shareOf(s, stats.games) >= 0.01;
     const extra = Object.entries(stats.items)
-      .filter(([, s]) => s.games >= minGames)
+      .filter(([, s]) => common(s))
       .map(([id]) => data.items.get(Number(id)))
       .filter((x): x is Item => onMap(x) && x.completed && !x.tags.includes("Boots") && !isPrismatic(x));
     for (const it of extra) if (!flex.some((f) => f.id === it.id)) flex.push(it);
@@ -457,8 +459,8 @@ function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: Bui
     // template guess must never outrank what players actually build.
     const score = (it: Item) => {
       const s = stats.items[String(it.id)];
-      if (!s || s.games < minGames) return -1;
-      const share = s.games / Math.max(1, stats.games);
+      if (!s || !common(s)) return -1;
+      const share = shareOf(s, stats.games);
       return smoothedWinRate(s.wins, s.games, overall, 200) + 0.12 * Math.min(1, share);
     };
     flex = flex.sort((a, b) => score(b) - score(a));
@@ -480,12 +482,23 @@ function baseBuild(ctx: BuildContext): { core: Item[]; flex: Item[]; source: Bui
   // skip conflicting items when the order is assembled.
   core = uniqueByGroup(data, core, resolveAugmentItems(data, champion, ctx.augments).allows);
   flex = flex.filter((f) => !core.some((c) => c.id === f.id) && !isPrismatic(f));
+  const late = stats && isDefault ? lateItems(data, stats, core) : [];
+  if (late.length) flex = [...late, ...flex.filter((f) => !late.includes(f))];
   // Auto core that isn't an option's "best" pick: mark the option it matches, if any.
   if (coreIndex < 0) {
     const key = core.map((c) => c.id).join(",");
     coreIndex = coreOptions.findIndex((o) => o.items.map((i) => i.id).join(",") === key);
   }
-  return { core, flex, source, label, coreOptions, coreIndex };
+  return { core, flex, source, label, coreOptions, coreIndex, ...(late.length ? { played: new Set([...core, ...late].map((it) => it.id)) } : {}) };
+}
+
+const LATE_SLOTS = [4, 5, 6];
+
+function lateItems(data: StaticData, stats: ChampionStats, core: Item[]): Item[] {
+  const bySlot = LATE_SLOTS.map((slot) => laterSlots(stats, [slot]).flatMap((id) => data.items.get(id) ?? []).filter((it) => onMap(it) && it.completed && !it.tags.includes("Boots") && !core.includes(it)));
+  const first: Item[] = [];
+  for (const items of bySlot) first.push(...items.filter((it) => !first.includes(it)).slice(0, 1));
+  return [...new Set([...first, ...bySlot.flat()])];
 }
 
 export function recommendBuild(ctx: BuildContext): BuildPlan {
@@ -617,7 +630,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
     .map((counter) => ({ counter, why: need[counter].why, urgency: clamp(need[counter].v * (DEFENSIVE.includes(counter) ? defMult : offMult)) }))
     .filter((c) => c.urgency >= 0.3)
     .sort((a, b) => b.urgency - a.urgency);
-  const counterItems = (counter: Counter) => resolve(data, COUNTER_ITEMS[counter][family] ?? []).filter((it) => !isPrismatic(it));
+  const counterItems = (counter: Counter) => resolve(data, COUNTER_ITEMS[counter][family] ?? []).filter((it) => !isPrismatic(it) && (!base.played || base.played.has(it.id) || ownedIds.has(it.id)));
 
   // ---- item augments: upgraded items and quest items join the core
   const pushedBy = new Map<number, { augment: string; reason: string }>();
@@ -690,7 +703,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
       if (coreItem && coreItem.id !== item.id) {
         // Only an urgent counter (one that would take a build slot) may replace a core item, and
         // never an item an augment put there.
-        if (urgency < 0.55 || pushedBy.has(coreItem.id) || replaces.size > 0) continue;
+        if (base.played || urgency < 0.55 || pushedBy.has(coreItem.id) || replaces.size > 0) continue;
         replaces.set(item.id, coreItem);
       }
       const rec = mk(item, "situational", [why]);
@@ -719,7 +732,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
   // item, and at most two counters take build slots (the rest stay as listed options).
   const chosen: ItemRec[] = core.map((it, i) => {
     const pushed = pushedBy.get(it.id);
-    const rec = mk(it, "core", pushed ? [pushed.reason] : [i === 0 ? "First item — core power spike" : "Core item"]);
+    const rec = mk(it, "core", pushed ? [pushed.reason] : [i === 0 ? "First item, a core power spike" : "Core item"]);
     if (pushed) rec.augment = pushed.augment;
     return rec;
   });
@@ -739,7 +752,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
       if (at < 0) continue;
       chosen[at] = { ...s, reasons: [`Replaces ${old.name}: same ${GROUP_LABEL[limitOf(old)!]} passive`, ...s.reasons] };
       replaced.add(s.item.id);
-    } else if (inserted === 0 && s.urgency! >= 0.8 && chosen.length >= 2) chosen.splice(2, 0, { ...s });
+    } else if (!base.played && inserted === 0 && s.urgency! >= 0.8 && chosen.length >= 2) chosen.splice(2, 0, { ...s });
     else chosen.push({ ...s });
     inserted++;
   }
@@ -798,7 +811,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
   const bootsPick = chosenBoots
     ? {
         boots: chosenBoots.item,
-        reason: `Your pick · ${pctText(chosenBoots.stat)} ${arena ? "top 4" : "WR"} over ${fmtCount(chosenBoots.stat.games)} games`,
+        reason: `Your pick · ${pctText(chosenBoots.stat)} ${arena ? "top 4" : "win rate"} over ${fmtCount(chosenBoots.stat.games)} games`,
         alternatives: [
           ...(auto.boots && auto.boots.id !== chosenBoots.item.id ? [{ item: auto.boots, reason: `Auto: ${auto.reason}` }] : []),
           ...auto.alternatives.filter((a) => a.item.id !== chosenBoots.item.id),
@@ -910,7 +923,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
     starter = order[0] ? componentsWithin(data, order[0].item, startGold - 0, held.slice(inventory.length)) : [];
     if (starter.length) starterSource = "gold";
   }
-  const prismatic = prismaticPicks(ctx, (it) => mk(it, "flex", ["Prismatic item — from Prismatic anvils / augments, not the gold shop"]));
+  const prismatic = prismaticPicks(ctx, (it) => mk(it, "flex", ["Prismatic item from Prismatic anvils or augments, not the gold shop"]));
 
   return {
     family,

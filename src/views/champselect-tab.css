@@ -1,7 +1,0 @@
-/* Champions (build) page during champ select: the button back to the pick helper on the Live game page. */
-.cs-to-helper {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: 6px;
-}

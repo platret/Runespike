@@ -1,0 +1,131 @@
+.vs,
+.vs-team {
+  display: flex;
+  align-items: center;
+}
+.vs {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+.vs-team {
+  gap: 4px;
+}
+.vs-me {
+  outline: 2px solid var(--text-2);
+  outline-offset: -2px;
+}
+.vs-enemy {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  line-height: 0;
+}
+.vs-enemy > svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: #ffffff;
+  opacity: 0;
+}
+.vs-enemy:is(:hover, :focus-visible) .gicon {
+  filter: brightness(0.35);
+}
+.vs-enemy:is(:hover, :focus-visible) > svg {
+  opacity: 1;
+}
+.vs-search {
+  flex: none;
+  width: 184px;
+}
+.vs-search .csearch-field {
+  height: 36px;
+}
+.vs-search .csearch-list {
+  right: 0;
+  left: auto;
+  width: 260px;
+}
+
+.sit {
+  container-type: inline-size;
+}
+.sit > .section-head {
+  flex-wrap: wrap;
+}
+.sit-hint {
+  margin: 0;
+  color: var(--muted);
+}
+.sit-none {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.sit-none > svg {
+  color: var(--good);
+}
+.sit-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sit-list > .row {
+  min-height: 56px;
+}
+.sit-list > .row:nth-child(2) {
+  border-top: 0;
+}
+.sit-list > .sit-wide {
+  grid-column: 1 / -1;
+}
+.sit-list > .sit-wide + .row {
+  border-top: 1px solid var(--line);
+}
+.sit-tag {
+  flex: none;
+  font-size: var(--fs-small);
+}
+.swap-sell {
+  opacity: 0.5;
+}
+
+.build-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+  gap: var(--section-gap) 20px;
+}
+.build-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--section-gap);
+  min-width: 0;
+}
+.build-col:empty {
+  display: none;
+}
+.build-loading,
+.build-loading > span {
+  display: flex;
+  gap: 12px;
+}
+.build-loading {
+  min-height: 132px;
+  align-items: center;
+}
+.build-loading > span {
+  flex: 1;
+  flex-direction: column;
+}
+
+@container (max-width: 640px) {
+  .sit-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sit-list > .row:nth-child(2) {
+    border-top: 1px solid var(--line);
+  }
+}

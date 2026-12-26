@@ -1,4 +1,4 @@
-//! Nexis Overlay — lightweight, open-source ARAM Mayhem companion.
+//! Runespike: a League of Legends item overlay, based on the open-source NexisOverlay.
 //!
 //! Backend responsibilities (all read-only towards the game):
 //!   * poll Riot's Live Client Data API + LCU champ select  (live.rs, lcu.rs)
@@ -8,9 +8,11 @@
 //!   * window management: interactive overlay + click-through HUD
 //!   * opt-in "Import to League": rune page / item set via the League *client* API (league_import.rs)
 //!   * read-only scouting from the client's match history (lcu_scout.rs)
+//!   * new versions from this project's GitHub releases (updater.rs)
 
 mod autostart;
 mod backoff;
+mod board;
 mod capture;
 mod capture_privacy;
 mod diag;
@@ -26,8 +28,10 @@ mod lcu_scout;
 mod lcu_ws;
 mod league_import;
 mod live;
+mod recorder;
 mod store;
 mod tray_menu;
+mod updater;
 mod window;
 
 use serde_json::{json, Value};
@@ -44,19 +48,33 @@ struct Hotkeys {
     scan: Option<Shortcut>,
     hud: Option<Shortcut>,
     hud_edit: Option<Shortcut>,
+    board: Option<Shortcut>,
+    build_prev: Option<Shortcut>,
+    build_next: Option<Shortcut>,
+    big: Option<Shortcut>,
+}
+
+const PRESS_KEYS: usize = 7;
+const POLLED_ONLY: [&str; 4] = ["hotkeyHud", "hotkeyHudEdit", "hotkeyBuildPrev", "hotkeyBuildNext"];
+
+impl Hotkeys {
+    fn presses(&self) -> [Option<Shortcut>; PRESS_KEYS] {
+        [self.toggle, self.scan, self.hud, self.hud_edit, self.board, self.build_prev, self.build_next]
+    }
 }
 
 pub struct AppState {
     hotkeys: Mutex<Hotkeys>,
     settings: Mutex<Value>,
     pub in_game: AtomicBool,
+    pub loading: AtomicBool,
     /// A champ select is running (set from the client's champ-select session, live.rs).
     pub in_champ_select: AtomicBool,
     hud_enabled: AtomicBool,
     pub http: reqwest::Client,
     portable: bool,
     /// Last time each hotkey action fired (toggle, scan, hud, hud edit) — dedupes the two detection paths.
-    last_fired: Mutex<[Option<std::time::Instant>; 4]>,
+    last_fired: Mutex<[Option<std::time::Instant>; PRESS_KEYS]>,
     /// HUD layout editor open (the HUD window takes mouse input while true). See hud.rs.
     hud_edit: AtomicBool,
     /// Bumped on every edit-mode change (the timeout only ends the session it was started for).
@@ -243,34 +261,28 @@ fn toggle_main(app: &AppHandle) {
     }
 }
 
-/// The "hud" window is a transparent, click-through layer over the game's client area (else the
-/// primary monitor) that draws the mini HUD and the augment tier badges under the in-game augment
-/// cards.
-/// It's shown only while in game (or while its layout editor is open), never takes focus, and
-/// ignores the mouse except in the layout editor (see hud.rs).
 pub fn sync_hud_visibility(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || apply_hud_visibility(&handle));
+}
+
+fn apply_hud_visibility(app: &AppHandle) {
+    let Some(hud) = hud::window(app) else { return };
     let state = app.state::<AppState>();
-    let in_game = state.in_game.load(Ordering::Relaxed);
-    let editing = state.hud_edit.load(Ordering::Relaxed);
+    let editing = state.hud_edit.load(Ordering::SeqCst);
     let preview = HUD_PREVIEW.load(Ordering::Relaxed);
-    let want = editing || preview || (in_game && (state.hud_enabled.load(Ordering::Relaxed) || state.auto_detect()));
-    if let Some(hud) = hud::window(app) {
-        if want {
-            place_layer(app, &hud);
-            // Show first: the native window must exist before it can be made click-through.
-            hud::show_passive(&hud);
-            hud::apply_cursor_mode(app, &hud);
-        } else {
-            let _ = hud.set_ignore_cursor_events(true);
-            let _ = hud.hide();
-        }
-        // After tao has applied the style changes above (queued on the main thread before this).
-        let handle = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            hud::keep_tool_window(&handle);
-            sync_hud_suspended(&handle);
-        });
+    let wanted_in_game = state.in_game.load(Ordering::Relaxed) && (state.hud_enabled.load(Ordering::Relaxed) || state.auto_detect());
+    let wanted_loading = state.loading.load(Ordering::Relaxed) && state.flag("loadingTags", true);
+    if hud::layer_visible(editing, preview, wanted_in_game || wanted_loading, gamewin::current(app), hud::has_focus(&hud)) {
+        place_layer(app, &hud);
+        hud::show_passive(&hud);
+        hud::apply_cursor_mode(app, &hud);
+    } else {
+        let _ = hud.set_ignore_cursor_events(true);
+        let _ = hud.hide();
     }
+    hud::keep_tool_window(app);
+    sync_hud_suspended(app);
 }
 
 /// The HUD layer's webview is suspended (see `suspend_webview`) while its window is hidden.
@@ -328,20 +340,20 @@ fn place_layer(app: &AppHandle, hud: &WebviewWindow) {
     let _ = hud.set_position(pos);
 }
 
-/// Game-window tracker (gamewin.rs): the game moved / resized / changed monitor, was minimized or
-/// restored, or came to the front. Re-place the HUD over it and keep it above the game.
 pub fn on_game_window_changed(app: &AppHandle, prev: Option<gamewin::GameWindow>, now: Option<gamewin::GameWindow>) {
     let Some(hud) = hud::window(app) else { return };
+    let (was_in_front, is_in_front) = (prev.is_some_and(|g| g.in_front()), now.is_some_and(|g| g.in_front()));
+    if was_in_front != is_in_front {
+        sync_hud_visibility(app);
+    }
     if !hud.is_visible().unwrap_or(false) {
         return;
     }
     let (area_before, area_now) = (prev.and_then(|g| g.area()), now.and_then(|g| g.area()));
-    // Minimizing keeps the layer where it was (no jump to the primary monitor and back).
     if area_now != area_before && (area_now.is_some() || now.is_none()) {
         place_layer(app, &hud);
     }
-    let came_to_front = now.map(|g| g.foreground).unwrap_or(false) && !prev.map(|g| g.foreground).unwrap_or(false);
-    if came_to_front || (area_now.is_some() && area_now != area_before) {
+    if (is_in_front && !was_in_front) || (area_now.is_some() && area_now != area_before) {
         hud::reassert_topmost(&hud);
     }
 }
@@ -449,10 +461,7 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<String> {
             // While a keybind is being recorded, don't register (it would swallow the keystroke);
             // the shortcuts are still parsed so the poller knows them after recording ends.
             Ok(s) if suspended => Some(s),
-            // A key with no modifier (the default ` toggle) is never registered system-wide: that
-            // would swallow it in every app (chat, editors). The poller below reads it instead and
-            // only acts while League or Nexis is in front.
-            Ok(s) if s.mods.is_empty() && cfg!(windows) && hotkey_poll::vk_for(&s.key).is_some() => Some(s),
+            Ok(s) if (s.mods.is_empty() || POLLED_ONLY.contains(&key)) && cfg!(windows) && hotkey_poll::vk_for(&s.key).is_some() => Some(s),
             Ok(s) => match gs.register(s) {
                 Ok(()) => {
                     row.registered = true;
@@ -474,11 +483,29 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<String> {
         status.push(row);
         parsed
     };
-    let toggle = parse("Show / hide overlay", "hotkeyToggle", "`");
-    let scan = parse("Scan augments", "hotkeyScan", "Ctrl+Shift+X");
-    let hud = parse("Toggle HUD", "hotkeyHud", "Ctrl+Shift+H");
-    let hud_edit = parse("Edit HUD layout", "hotkeyHudEdit", "Ctrl+Shift+L");
-    *state.hotkeys.lock().unwrap() = Hotkeys { toggle, scan, hud, hud_edit };
+    let toggle = parse("Show / hide overlay", "hotkeyToggle", "Ctrl+Alt+N");
+    let scan = parse("Scan augments", "hotkeyScan", "Ctrl+Alt+S");
+    let hud = parse("Toggle HUD", "hotkeyHud", "Alt+Shift+X");
+    let hud_edit = parse("Edit HUD layout", "hotkeyHudEdit", "Alt+Shift+M");
+    let board = parse("Show / hide match window", "hotkeyBoard", "Alt+X");
+    let build_prev = parse("Previous build", "hotkeyBuildPrev", "Alt+Shift+Left");
+    let build_next = parse("Next build", "hotkeyBuildNext", "Alt+Shift+Right");
+    let big_combo = state.setting_str("hotkeyBig", "Tab");
+    let (big, big_error) = match hotkey_poll::parse_hold_key(&big_combo) {
+        Ok(key) => (key, None),
+        Err(e) => (None, Some(e)),
+    };
+    if big.is_some() || big_error.is_some() {
+        errors.extend(big_error.clone());
+        status.push(diag::HotkeyStatus {
+            action: "Hold for the big view",
+            combo: big_combo,
+            registered: false,
+            polled: cfg!(windows) && big.is_some(),
+            error: big_error,
+        });
+    }
+    *state.hotkeys.lock().unwrap() = Hotkeys { toggle, scan, hud, hud_edit, board, build_prev, build_next, big };
     if !suspended {
         diag::set_hotkeys(status);
     }
@@ -496,28 +523,10 @@ fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
         return;
     }
     let state = app.state::<AppState>();
-    let (is_toggle, is_scan, is_hud, is_hud_edit) = {
-        let hk = state.hotkeys.lock().unwrap();
-        (
-            hk.toggle.as_ref() == Some(shortcut),
-            hk.scan.as_ref() == Some(shortcut),
-            hk.hud.as_ref() == Some(shortcut),
-            hk.hud_edit.as_ref() == Some(shortcut),
-        )
-    };
-    let action = if is_toggle {
-        0
-    } else if is_scan {
-        1
-    } else if is_hud {
-        2
-    } else if is_hud_edit {
-        3
-    } else {
-        return;
-    };
+    let keys = state.hotkeys.lock().unwrap().presses();
+    let Some(action) = keys.iter().position(|k| k.as_ref() == Some(shortcut)) else { return };
     // A combo with modifiers reaches us twice per press (the registered shortcut and the key
-    // poller, at most ~40 ms apart): drop the second. A bare key (the ` toggle) only comes from the
+    // poller, at most ~40 ms apart): drop the second. A bare key only comes from the
     // poller, which already fires once per press, so it can be spammed with no lockout.
     if !shortcut.mods.is_empty() {
         let mut last = state.last_fired.lock().unwrap();
@@ -526,14 +535,15 @@ fn on_hotkey(app: &AppHandle, shortcut: &Shortcut) {
         }
         last[action] = Some(std::time::Instant::now());
     }
-    if is_hud_edit {
-        hud::toggle_edit(app);
-    } else if is_toggle {
-        toggle_main(app);
-    } else if is_scan {
-        run_scan(app.clone());
-    } else if is_hud {
-        toggle_hud(app);
+    match action {
+        0 => toggle_main(app),
+        1 => run_scan(app.clone()),
+        2 => toggle_hud(app),
+        3 => hud::toggle_edit(app),
+        4 => board::toggle(app),
+        _ => {
+            let _ = app.emit_to("main", "cycle-build", if action == 5 { -1 } else { 1 });
+        }
     }
 }
 
@@ -551,6 +561,9 @@ fn toggle_hud(app: &AppHandle) {
         }
         s["hudEnabled"] = Value::Bool(now);
         let _ = store::write_json(app, "settings.json", &s);
+    }
+    if state.hud_edit.load(Ordering::SeqCst) {
+        hud::set_edit(app, false, false);
     }
     sync_hud_visibility(app);
     let _ = app.emit("settings-changed", ());
@@ -609,9 +622,12 @@ fn scan_outcome(backoff: &mut backoff::Backoff, name: &'static str, ok: bool) {
     }
 }
 
-/// While in game, check about twice a second whether League's shop window is open (OCR of its tab
-/// row only: a small cropped capture, ~10–20 ms). The HUD shows what to buy only while you shop.
-/// Emits `shop-open` (true / false) when it changes.
+fn shop_state_matters(settings: &Value) -> bool {
+    let detect = settings.get("shopDetect").and_then(Value::as_bool).unwrap_or(true);
+    let dims = settings.pointer("/hud/idleDim").and_then(Value::as_bool).unwrap_or(false);
+    detect && dims
+}
+
 async fn shop_detect_loop(app: AppHandle) {
     let set = |app: &AppHandle, open: bool| {
         let state = app.state::<AppState>();
@@ -621,9 +637,10 @@ async fn shop_detect_loop(app: AppHandle) {
     };
     let mut backoff = backoff::Backoff::default();
     loop {
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(1000)).await;
         let state = app.state::<AppState>();
-        if !state.in_game.load(Ordering::Relaxed) || !state.flag("shopDetect", true) || state.hud_edit.load(Ordering::Relaxed) {
+        let needed = state.settings.lock().map(|s| shop_state_matters(&s)).unwrap_or(false);
+        if !needed || !state.in_game.load(Ordering::Relaxed) || state.hud_edit.load(Ordering::Relaxed) {
             set(&app, false);
             continue;
         }
@@ -642,6 +659,14 @@ async fn shop_detect_loop(app: AppHandle) {
     }
 }
 
+fn big_view_held(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let key = state.hotkeys.lock().unwrap().big.filter(|_| !state.hotkeys_suspended.load(Ordering::Relaxed));
+    let foreground = state.in_game.load(Ordering::Relaxed) && gamewin::in_front(app);
+    let (held, alt) = key.as_ref().filter(|_| foreground).map(hotkey_poll::hold_state).unwrap_or_default();
+    hotkey_poll::big_view_open(held, alt, foreground, key.is_some())
+}
+
 /// Fallback hotkey detection that also works while League is focused (see hotkey_poll.rs).
 /// Full rate (~60 polls/s: a few GetAsyncKeyState calls each, far below even a fast tap's length)
 /// only while League (game or client) or a Nexis window is in front, or the layout editor is open.
@@ -654,11 +679,12 @@ fn spawn_hotkey_poller(app: AppHandle) {
     const FAST: std::time::Duration = std::time::Duration::from_millis(16);
     const SLOW: std::time::Duration = std::time::Duration::from_millis(250);
     std::thread::spawn(move || {
-        let mut was = [false; 4];
+        let mut was = [false; PRESS_KEYS];
         let mut esc_was = false;
         let mut edit_since: Option<std::time::Instant> = None;
         let mut edit_keys = hud::EditKeys::default();
         let mut fast = true;
+        let mut big = false;
         loop {
             std::thread::sleep(if fast { FAST } else { SLOW });
             let state = app.state::<AppState>();
@@ -679,19 +705,21 @@ fn spawn_hotkey_poller(app: AppHandle) {
             }
             let was_fast = fast;
             fast = state.hud_edit.load(Ordering::Relaxed) || window::league_or_nexis_in_front();
+            let big_now = fast && big_view_held(&app);
+            if big_now != big {
+                big = big_now;
+                let _ = app.emit_to("hud", "hud-big", big);
+            }
             if !fast {
                 continue;
             }
             if state.hotkeys_suspended.load(Ordering::Relaxed) {
                 // Treat keys as already held: after recording a new combo it must be
                 // released and pressed again before it fires.
-                was = [true; 4];
+                was = [true; PRESS_KEYS];
                 continue;
             }
-            let keys = {
-                let hk = state.hotkeys.lock().unwrap();
-                [hk.toggle, hk.scan, hk.hud, hk.hud_edit]
-            };
+            let keys = state.hotkeys.lock().unwrap().presses();
             for (i, sc) in keys.iter().enumerate() {
                 let held = sc.as_ref().map(hotkey_poll::is_held).unwrap_or(false);
                 // Back from slow mode: a key already down was pressed in another app (a combo there
@@ -846,7 +874,7 @@ fn set_offer_active(app: AppHandle, active: bool) {
 
 /// Sites the UI links to (credits, repo, update page). Anything else is refused, so the webview
 /// can never make the OS open a local file, a `ms-settings:`-style URI or an arbitrary site.
-const LINK_HOSTS: &[&str] = &["github.com", "hexmayhem.com", "www.hexmayhem.com", "op.gg", "www.op.gg", "developer.riotgames.com", "ko-fi.com"];
+const LINK_HOSTS: &[&str] = &["github.com", "hexmayhem.com", "www.hexmayhem.com", "op.gg", "www.op.gg", "developer.riotgames.com", "communitydragon.org"];
 
 fn link_allowed(url: &str) -> bool {
     store::https_host(url).is_some_and(|h| LINK_HOSTS.contains(&h.as_str()))
@@ -925,10 +953,13 @@ fn diagnostics(app: AppHandle) -> Value {
     let probe = dir.join(".write-test");
     let writable = std::fs::write(&probe, b"ok").is_ok();
     let _ = std::fs::remove_file(probe);
+    let editing = state.hud_edit.load(Ordering::Relaxed);
+    let ex_style = hud.as_ref().and_then(hud::ex_style);
     v["hud"] = json!({
         "visible": hud.as_ref().and_then(|w| w.is_visible().ok()).unwrap_or(false),
-        "editing": state.hud_edit.load(Ordering::Relaxed),
-        "clickThrough": !state.hud_edit.load(Ordering::Relaxed),
+        "editing": editing,
+        "clickThrough": ex_style.map(hud::clicks_pass_through).unwrap_or(!editing),
+        "exStyle": ex_style.map(|s| format!("{s:#010x}")),
         "enabled": state.hud_enabled.load(Ordering::Relaxed),
         "preview": HUD_PREVIEW.load(Ordering::Relaxed),
         "suspended": HUD_SUSPENDED.load(Ordering::Relaxed),
@@ -965,7 +996,7 @@ fn export_name(name: &str) -> Option<String> {
         return None;
     }
     let stem: String = stem.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(80).collect();
-    Some(format!("{}.{ext}", if stem.is_empty() { "nexis" } else { &stem }))
+    Some(format!("{}.{ext}", if stem.is_empty() { "runespike" } else { &stem }))
 }
 
 /// Save an exported file (base64) into data\\exports; returns the full path. PNG, CSV or JSON only.
@@ -990,7 +1021,7 @@ fn reveal_export(app: AppHandle, path: String) -> Result<(), String> {
     let p = std::path::PathBuf::from(&path);
     let ok_name = p.file_name().and_then(|n| n.to_str()).and_then(export_name).is_some();
     if p.parent() != Some(exports_dir(&app).as_path()) || !ok_name {
-        return Err("not a Nexis export".into());
+        return Err("not a Runespike export".into());
     }
     // Explorer wants /select,"path" as one raw argument (normal quoting breaks paths with spaces).
     #[cfg(windows)]
@@ -1101,7 +1132,7 @@ fn tray_menu<R: tauri::Runtime>(app: &AppHandle<R>, labels: &std::collections::H
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = tray_menu(app, &Default::default())?;
     let mut tray = TrayIconBuilder::with_id("tray")
-        .tooltip("Nexis Overlay")
+        .tooltip("Runespike")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| on_tray_menu(app, event.id.as_ref()))
@@ -1133,16 +1164,12 @@ fn on_tray_menu(app: &AppHandle, id: &str) {
         "show" => toggle_main(app),
         "hud" => toggle_hud(app),
         "hud-edit" => hud::toggle_edit(app),
+        "match" => board::toggle(app),
         "scan" => run_scan(app.clone()),
         // Pages open in the main window (shown first if hidden in the tray).
         "overlays" | "settings" => {
             show_main_full(app);
             let _ = app.emit("navigate", id);
-        }
-        // The update check lives in the UI (GitHub releases); it shows the result.
-        "updates" => {
-            show_main_full(app);
-            let _ = app.emit("check-updates", ());
         }
         "data" => {
             let _ = open_data_dir(app.clone());
@@ -1174,6 +1201,7 @@ pub fn run() {
     let is_portable = portable.is_some();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main_full(app)))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -1191,14 +1219,16 @@ pub fn run() {
                 hotkeys: Mutex::new(Hotkeys::default()),
                 settings: Mutex::new(settings),
                 in_game: AtomicBool::new(false),
+                loading: AtomicBool::new(false),
                 in_champ_select: AtomicBool::new(false),
                 hud_enabled: AtomicBool::new(hud_enabled),
                 http: reqwest::Client::builder()
-                    .user_agent("NexisOverlay/0.1 (+open-source)")
+                    .user_agent("Runespike")
+                    .redirect(store::redirect_policy())
                     .timeout(std::time::Duration::from_secs(20))
                     .build()?,
                 portable: is_portable,
-                last_fired: Mutex::new([None; 4]),
+                last_fired: Mutex::new([None; PRESS_KEYS]),
                 hud_edit: AtomicBool::new(false),
                 hud_edit_gen: AtomicU64::new(0),
                 hud_edit_reopen_main: AtomicBool::new(false),
@@ -1232,7 +1262,7 @@ pub fn run() {
             diag::info(
                 "app",
                 format!(
-                    "Nexis {} started ({}, {} storage)",
+                    "Runespike {} started ({}, {} storage)",
                     app.package_info().version,
                     std::env::consts::OS,
                     if is_portable { "portable" } else { "fallback" }
@@ -1260,7 +1290,7 @@ pub fn run() {
                 // "Start hidden in the tray": stay in the tray until the hotkey / tray / champ select.
                 if !handle.state::<AppState>().flag("startHidden", false) {
                     let _ = w.show();
-                    let _ = w.set_focus();
+                    window::focus(&w);
                 } else {
                     // Hidden in the tray: throttled like after a hide, until it's first shown.
                     suspend_webview(&w);
@@ -1276,7 +1306,8 @@ pub fn run() {
             spawn_hotkey_poller(handle.clone());
             tauri::async_runtime::spawn(lcu_ws::run(handle.clone()));
             gamewin::spawn(handle.clone());
-            tauri::async_runtime::spawn(live::run(handle));
+            tauri::async_runtime::spawn(live::run(handle.clone()));
+            updater::spawn(handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1301,6 +1332,7 @@ pub fn run() {
             quit_app,
             set_window_preset,
             set_mini_mode,
+            board::set_match_window,
             get_mini_mode,
             reset_window,
             league_window_mode,
@@ -1319,14 +1351,18 @@ pub fn run() {
             league_import::lcu_apply_item_set,
             league_import::lcu_match_history,
             league_import::lcu_eog_stats,
+            lcu_scout::lcu_me,
             lcu_scout::lcu_puuid,
             lcu_scout::lcu_player_history,
             discord::discord_set_activity,
             discord::discord_disconnect,
-            diag::diag_note
+            diag::diag_note,
+            updater::update_status,
+            updater::check_update,
+            updater::restart_app
         ])
         .build(context)
-        .expect("error while running Nexis Overlay")
+        .expect("error while running Runespike")
         .run(|_, _| {});
 }
 
@@ -1351,10 +1387,29 @@ mod tests {
     }
 
     #[test]
+    fn shop_is_read_only_when_the_overlay_fades() {
+        use serde_json::json;
+        assert!(super::shop_state_matters(&json!({ "shopDetect": true, "hud": { "idleDim": true } })));
+        assert!(super::shop_state_matters(&json!({ "hud": { "idleDim": true } })));
+        assert!(!super::shop_state_matters(&json!({ "shopDetect": false, "hud": { "idleDim": true } })));
+        assert!(!super::shop_state_matters(&json!({ "shopDetect": true, "hud": { "idleDim": false } })));
+        assert!(!super::shop_state_matters(&json!({ "shopDetect": true })));
+        assert!(!super::shop_state_matters(&json!(null)));
+    }
+
+    #[test]
+    fn default_hotkeys_can_be_polled_in_game() {
+        for combo in ["Ctrl+Alt+N", "Alt+Shift+X", "Alt+Shift+M", "Ctrl+Alt+S", "Alt+X", "Alt+Shift+Left", "Alt+Shift+Right"] {
+            let key = combo.parse::<super::Shortcut>().unwrap();
+            assert!(super::hotkey_poll::vk_for(&key.key).is_some() && !key.mods.is_empty(), "{combo}");
+        }
+    }
+
+    #[test]
     fn only_known_https_links_open() {
-        assert!(super::link_allowed("https://github.com/exodux-dev/NexisOverlay"));
-        assert!(super::link_allowed("https://op.gg"));
-        assert!(super::link_allowed("https://ko-fi.com/exoduxdev"));
+        for good in ["https://github.com/platret/Runespike", "https://op.gg", "https://hexmayhem.com", "https://developer.riotgames.com/docs/lol#data-dragon", "https://communitydragon.org"] {
+            assert!(super::link_allowed(good), "{good}");
+        }
         for bad in ["file:///C:/Windows/System32/calc.exe", "ms-settings:", "http://github.com", "https://evil.com", "https://github.com.evil.com/", "https://op.gg@evil.com/", "https://github.com/\" x"] {
             assert!(!super::link_allowed(bad), "{bad}");
         }

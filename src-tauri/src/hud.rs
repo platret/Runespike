@@ -13,6 +13,7 @@
 //! hotkey, Esc (polled, works without focus), a 3-minute timeout, or the foreground window changing
 //! (Alt+Tab, opening the overlay…).
 
+use crate::gamewin::GameWindow;
 use crate::AppState;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -29,7 +30,17 @@ pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
 pub fn init_window(app: &AppHandle) {
     if let Some(w) = window(app) {
         let _ = w.set_focusable(false);
+        let _ = w.set_ignore_cursor_events(true);
     }
+}
+
+pub fn layer_visible(editing: bool, preview: bool, wanted_in_game: bool, game: Option<GameWindow>, layer_focused: bool) -> bool {
+    let game_in_front = game.is_some_and(|g| !g.minimized && (g.foreground || layer_focused));
+    editing || preview || (wanted_in_game && game_in_front)
+}
+
+pub fn has_focus(hud: &WebviewWindow) -> bool {
+    foreground().is_some_and(|fg| hwnd_of(hud) == Some(fg))
 }
 
 /// Show without activating; no-op when already visible (every `show()` is a chance to steal focus).
@@ -195,26 +206,50 @@ pub fn reassert_topmost(hud: &WebviewWindow) {
     let _ = hud;
 }
 
-/// Keep the layer out of Alt+Tab (WS_EX_TOOLWINDOW). tao rewrites the extended style whenever the
-/// window's state flags change (show / hide, click-through), so this is re-applied after those and
-/// by the game-window tracker's periodic check. Leaves the other bits (click-through, no-activate)
-/// as they are.
 pub fn keep_tool_window(app: &AppHandle) {
     #[cfg(windows)]
     {
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TOOLWINDOW};
-        let Some(h) = window(app).as_ref().and_then(hwnd_of) else { return };
-        unsafe {
-            let hwnd = HWND(h as _);
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            if ex != 0 && ex & WS_EX_TOOLWINDOW.0 as isize == 0 {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW.0 as isize);
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowLongPtrW, GWL_EXSTYLE};
+        let Some(hud) = window(app) else { return };
+        let (Some(h), Some(ex)) = (hwnd_of(&hud), ex_style(&hud)) else { return };
+        let wanted = repaired_ex_style(ex, app.state::<AppState>().hud_edit.load(Ordering::SeqCst));
+        if wanted != ex {
+            unsafe {
+                SetWindowLongPtrW(HWND(h as _), GWL_EXSTYLE, wanted as isize);
             }
         }
     }
     #[cfg(not(windows))]
     let _ = app;
+}
+
+const EX_TRANSPARENT: u32 = 0x0000_0020;
+const EX_TOOLWINDOW: u32 = 0x0000_0080;
+const EX_LAYERED: u32 = 0x0008_0000;
+const EX_NOACTIVATE: u32 = 0x0800_0000;
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn repaired_ex_style(current: u32, editing: bool) -> u32 {
+    let passive = if editing { 0 } else { EX_TRANSPARENT | EX_LAYERED | EX_NOACTIVATE };
+    current | EX_TOOLWINDOW | passive
+}
+
+pub fn clicks_pass_through(ex_style: u32) -> bool {
+    let both = EX_TRANSPARENT | EX_LAYERED;
+    ex_style & both == both
+}
+
+#[cfg(windows)]
+pub fn ex_style(hud: &WebviewWindow) -> Option<u32> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, GWL_EXSTYLE};
+    let ex = unsafe { GetWindowLongPtrW(HWND(hwnd_of(hud)? as _), GWL_EXSTYLE) };
+    (ex != 0).then_some(ex as u32)
+}
+#[cfg(not(windows))]
+pub fn ex_style(_hud: &WebviewWindow) -> Option<u32> {
+    None
 }
 
 #[cfg(windows)]
@@ -227,13 +262,13 @@ fn hwnd_of(_w: &WebviewWindow) -> Option<isize> {
 }
 
 #[cfg(windows)]
-fn foreground() -> Option<isize> {
+pub fn foreground() -> Option<isize> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let h = unsafe { GetForegroundWindow() };
     (!h.0.is_null()).then_some(h.0 as isize)
 }
 #[cfg(not(windows))]
-fn foreground() -> Option<isize> {
+pub fn foreground() -> Option<isize> {
     None
 }
 
@@ -268,5 +303,64 @@ pub fn hud_cursor(app: AppHandle) -> Option<(f64, f64)> {
     {
         let _ = app;
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IN_FRONT: GameWindow = GameWindow {
+        hwnd: 1,
+        pid: 1,
+        client: crate::geom::PxRect::new(0, 0, 1920, 1080),
+        monitor: crate::geom::PxRect::new(0, 0, 1920, 1080),
+        dpi: 96,
+        minimized: false,
+        foreground: true,
+    };
+
+    #[test]
+    fn layer_shows_only_over_a_game_in_front() {
+        assert!(layer_visible(false, false, true, Some(IN_FRONT), false));
+        assert!(!layer_visible(false, false, false, Some(IN_FRONT), false));
+        assert!(!layer_visible(false, false, true, None, false));
+        assert!(!layer_visible(false, false, true, Some(GameWindow { foreground: false, ..IN_FRONT }), false));
+        assert!(!layer_visible(false, false, true, Some(GameWindow { minimized: true, ..IN_FRONT }), false));
+        assert!(!layer_visible(false, false, true, Some(GameWindow { minimized: true, foreground: false, ..IN_FRONT }), false));
+    }
+
+    #[test]
+    fn editor_and_preview_show_the_layer_without_a_game() {
+        assert!(layer_visible(true, false, false, None, false));
+        assert!(layer_visible(false, true, false, None, false));
+        assert!(layer_visible(true, false, true, Some(GameWindow { foreground: false, ..IN_FRONT }), false));
+    }
+
+    #[test]
+    fn layer_holding_the_focus_counts_as_the_game_in_front() {
+        let behind = GameWindow { foreground: false, ..IN_FRONT };
+        assert!(layer_visible(false, false, true, Some(behind), true));
+        assert!(!layer_visible(false, false, true, Some(GameWindow { minimized: true, ..behind }), true));
+        assert!(!layer_visible(false, false, true, None, true));
+    }
+
+    #[test]
+    fn lost_click_through_is_restored_unless_editing() {
+        let topmost = 0x0000_0008;
+        let repaired = repaired_ex_style(topmost, false);
+        assert!(clicks_pass_through(repaired));
+        assert_eq!(repaired, topmost | EX_TOOLWINDOW | EX_TRANSPARENT | EX_LAYERED | EX_NOACTIVATE);
+        assert_eq!(repaired_ex_style(repaired, false), repaired);
+        assert_eq!(repaired_ex_style(topmost, true), topmost | EX_TOOLWINDOW);
+        assert!(!clicks_pass_through(EX_LAYERED));
+        assert!(!clicks_pass_through(EX_TRANSPARENT));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn style_bits_match_windows() {
+        use windows::Win32::UI::WindowsAndMessaging::{WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT};
+        assert_eq!([EX_TRANSPARENT, EX_TOOLWINDOW, EX_LAYERED, EX_NOACTIVATE], [WS_EX_TRANSPARENT.0, WS_EX_TOOLWINDOW.0, WS_EX_LAYERED.0, WS_EX_NOACTIVATE.0]);
     }
 }

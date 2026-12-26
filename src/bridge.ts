@@ -65,10 +65,10 @@ export async function saveSettingsRaw(settings: Record<string, unknown>, backgro
 }
 
 export async function loadHistory(): Promise<MatchRecord[]> {
-  const raw = (await loadStore<MatchRecord[]>("history.json")) ?? [];
+  const raw = await loadStore<unknown>("history.json");
   // Loaded on demand: the HUD layer uses this module too and never reads history.
-  const { withValidTimeline } = await import("./engine/history");
-  return Array.isArray(raw) ? raw.map(withValidTimeline) : [];
+  const { parseHistoryImport } = await import("./engine/history");
+  return Array.isArray(raw) ? parseHistoryImport(raw).records : [];
 }
 
 export async function saveHistory(history: MatchRecord[]): Promise<void> {
@@ -96,6 +96,25 @@ export interface AppInfo {
 export async function getAppInfo(): Promise<AppInfo | null> {
   if (!isTauri) return null;
   return tauriInvoke<AppInfo>("app_info");
+}
+
+export interface UpdateStatus {
+  stage: "idle" | "checking" | "current" | "downloading" | "ready" | "manual" | "failed";
+  version: string | null;
+  justUpdated: boolean;
+}
+const NO_UPDATE: UpdateStatus = { stage: "idle", version: null, justUpdated: false };
+
+export async function getUpdateStatus(): Promise<UpdateStatus> {
+  return isTauri ? tauriInvoke<UpdateStatus>("update_status") : NO_UPDATE;
+}
+
+export async function checkUpdate(): Promise<UpdateStatus> {
+  return isTauri ? tauriInvoke<UpdateStatus>("check_update") : { ...NO_UPDATE, stage: "current" };
+}
+
+export async function restartApp(): Promise<void> {
+  if (isTauri) await tauriInvoke("restart_app");
 }
 
 export async function setAugmentMode(enabled: boolean): Promise<void> {
@@ -140,22 +159,28 @@ interface LcuMock {
   applyItemSet?: (args: { championKey: number; title: string; blocksJson: string }) => void | Promise<void>;
   matchHistory?: (args: { beg: number; end: number }) => unknown;
   eogStats?: () => unknown;
+  me?: () => unknown;
   puuid?: (args: { riotId: string }) => string | Promise<string>;
   playerHistory?: (args: { puuid: string; count: number }) => unknown;
 }
 const lcuMock = (): LcuMock | undefined => (typeof window !== "undefined" ? (window as { __NEXIS_LCU__?: LcuMock }).__NEXIS_LCU__ : undefined);
-const NEEDS_DESKTOP = "Importing to League needs the Nexis desktop app.";
+const NEEDS_DESKTOP = "Importing to League needs the desktop app.";
 
 export async function lcuStatus(): Promise<LcuStatus> {
   if (isTauri) return tauriInvoke<LcuStatus>("lcu_status");
   return (await lcuMock()?.status?.()) ?? { connected: false };
 }
 
+export async function lcuMe(): Promise<unknown> {
+  if (isTauri) return tauriInvoke<unknown>("lcu_me");
+  return (await lcuMock()?.me?.()) ?? null;
+}
+
 /** Your recent games from the League client's match history (raw JSON), indexes beg..end (≤ 20). */
 export async function lcuMatchHistory(beg: number, end: number): Promise<unknown> {
   if (isTauri) return tauriInvoke<unknown>("lcu_match_history", { beg, end });
   const mock = lcuMock()?.matchHistory;
-  if (!mock) throw new Error("Importing past games needs the Nexis desktop app.");
+  if (!mock) throw new Error("Importing past games needs the desktop app.");
   return mock({ beg, end });
 }
 
@@ -289,6 +314,29 @@ export async function setAlwaysOnTop(on: boolean): Promise<void> {
   if (!isTauri) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().setAlwaysOnTop(on);
+}
+
+export async function setMatchWindow(on: boolean): Promise<void> {
+  if (isTauri) return tauriInvoke("set_match_window", { on });
+  emitLocal("match-window", on);
+}
+
+export async function minimizeWindow(): Promise<void> {
+  if (!isTauri) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().minimize();
+}
+
+export async function toggleMaximize(): Promise<void> {
+  if (!isTauri) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  await getCurrentWindow().toggleMaximize();
+}
+
+export async function isMaximized(): Promise<boolean> {
+  if (!isTauri) return false;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return getCurrentWindow().isMaximized();
 }
 
 export async function startDrag(): Promise<void> {
@@ -467,7 +515,7 @@ export interface ScanDebugPayload {
 export async function testAugmentScan(): Promise<ScanDebugPayload> {
   if (isTauri) return (await tauriInvoke<ScanDebugPayload | null>("scan_augments", { debug: true })) ?? { ok: false, error: "No result" };
   const mock = diagMock().__NEXIS_SCAN__;
-  if (!mock) return { ok: false, error: "Augment detection needs the Nexis desktop app on Windows." };
+  if (!mock) return { ok: false, error: "This test needs the desktop app on Windows." };
   return mock();
 }
 
@@ -481,7 +529,7 @@ export async function getAutostart(): Promise<boolean | null> {
   return isTauri ? tauriInvoke<boolean>("get_autostart") : null;
 }
 export async function setAutostart(on: boolean): Promise<boolean> {
-  if (!isTauri) throw new Error("Launch with Windows needs the Nexis desktop app.");
+  if (!isTauri) throw new Error("Launch with Windows needs the desktop app.");
   return tauriInvoke<boolean>("set_autostart", { on });
 }
 

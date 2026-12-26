@@ -102,7 +102,7 @@ describe("loadingTagSpot", () => {
     const top = loadingTagSpot("top", 0, 2000, 1125);
     expect(top.x).toBeCloseTo(378, 0);
     expect(top.y).toBeCloseTo(550, 0);
-    expect(loadingTagSpot("bottom", 4, 2000, 1125).y).toBeCloseTo(607.5, 0);
+    expect(loadingTagSpot("bottom", 4, 2000, 1125).y).toBeCloseTo(615.4, 0);
     // A wider window: the 16:9 layout is centered.
     const wide = loadingTagSpot("top", 2, 2520, 1080);
     expect(wide.x).toBeCloseTo(1254, 0);

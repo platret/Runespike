@@ -42,13 +42,13 @@ export function skillPlanFor(champion: Champion, variant?: BuildVariant, stats?:
     return {
       max,
       start: curated?.start ?? max,
-      note: `Most common order · ${(top.wins / top.games * 100).toFixed(1)}% ${stats?.mode === "arena" ? "top 4" : "WR"} over ${top.games} games`,
+      note: `Most common order · ${(top.wins / top.games * 100).toFixed(1)}% ${stats?.mode === "arena" ? "top 4" : "win rate"} over ${top.games} games`,
       source: "stats",
     };
   }
   const curated = (variant && SKILL_ORDERS[`${champion.id}:${variant.id}`]) || SKILL_ORDERS[champion.id];
   if (curated) return { ...curated, source: "curated" };
-  return { max: ["Q", "E", "W"], start: ["Q", "E", "W"], note: "Generic order — no curated data for this champion yet", source: "generic" };
+  return { max: ["Q", "E", "W"], start: ["Q", "E", "W"], note: "Generic order, no curated data for this champion yet", source: "generic" };
 }
 
 export interface CoachAdvice {
@@ -76,8 +76,8 @@ export function matchupAdvice(champion: Champion, enemies: PlayerState[]): Coach
       out.push({
         title: red ? "Go Rhaast (red)" : "Go Shadow Assassin (blue)",
         text: red
-          ? `${melee} melee / ${tanks} durable enemies — Rhaast's %-health damage and healing win extended fights, and melee hits charge red quickly.`
-          : `${ranged} ranged and ${squishy} squishy enemies — Shadow Assassin dives the backline and ranged hits charge blue quickly.`,
+          ? `${melee} melee / ${tanks} durable enemies. Rhaast's %-health damage and healing win extended fights, and melee hits charge red quickly.`
+          : `${ranged} ranged and ${squishy} squishy enemies. Shadow Assassin dives the backline and ranged hits charge blue quickly.`,
         variantId: red ? "red" : "blue",
         tone: "good",
       });
@@ -87,8 +87,8 @@ export function matchupAdvice(champion: Champion, enemies: PlayerState[]): Coach
       const dive = champs.filter((c) => ["ad_assassin", "ap_assassin", "bruiser", "tank"].includes(c.archetype)).length;
       out.push(
         dive >= 3
-          ? { title: "Peel weapons ready", text: `${dive} divers — keep Gravitum (root) or Crescendum (turret) in your off-hand when fights start.`, tone: "warn" }
-          : { title: "Poke & siege", text: "Few divers — Calibrum/Infernum lead into long-range poke; save Crescendum for the all-in.", tone: "info" },
+          ? { title: "Peel weapons ready", text: `${dive} divers. Keep Gravitum (root) or Crescendum (turret) in your off-hand when fights start.`, tone: "warn" }
+          : { title: "Poke & siege", text: "Few divers. Calibrum/Infernum lead into long-range poke; save Crescendum for the all-in.", tone: "info" },
       );
       if (tanks >= 2) out.push({ title: "Vs tanks", text: "Infernum + Crescendum or Severum sustain trades out-damage tanky frontlines.", tone: "info" });
       break;
@@ -98,8 +98,8 @@ export function matchupAdvice(champion: Champion, enemies: PlayerState[]): Coach
   }
 
   // Generic matchup notes for everyone.
-  if (melee >= 4 && champion.ranged) out.push({ title: "Kite them", text: `${melee} melee enemies — stay at max range and punish their engage cooldowns.`, tone: "info" });
-  if (ranged >= 4 && !champion.ranged) out.push({ title: "Poke-heavy enemies", text: `${ranged} ranged enemies — don't waste HP in the poke phase; use brush and wait for engage windows.`, tone: "warn" });
+  if (melee >= 4 && champion.ranged) out.push({ title: "Kite them", text: `${melee} melee enemies. Stay at max range and punish their engage cooldowns.`, tone: "info" });
+  if (ranged >= 4 && !champion.ranged) out.push({ title: "Poke-heavy enemies", text: `${ranged} ranged enemies. Don't waste HP in the poke phase; use brush and wait for engage windows.`, tone: "warn" });
   return out;
 }
 

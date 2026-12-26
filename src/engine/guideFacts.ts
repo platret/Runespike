@@ -68,13 +68,13 @@ export type GridSort = "tier" | "name" | "winrate";
 export const CLASS_TAGS = ["Assassin", "Fighter", "Mage", "Marksman", "Support", "Tank"] as const;
 export type ClassTag = (typeof CLASS_TAGS)[number];
 
-export interface GridEntry {
+interface GridEntry {
   champion: Champion;
   /** Tier-list row for the mode (and role), when the tier list has the champion. */
   row?: ChampionTierRow;
 }
 
-export interface GridOptions {
+interface GridOptions {
   query?: string;
   /** Riot class tag; undefined = all. */
   tag?: ClassTag;
@@ -105,7 +105,7 @@ export function guideGrid(champions: Champion[], rows: ChampionTierRow[] | undef
 
 // ------------------------------------------------------------------ your record
 
-export interface ChampionRecord {
+interface ChampionRecord {
   games: number;
   wins: number;
   kills: number;

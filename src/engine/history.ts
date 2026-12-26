@@ -3,29 +3,6 @@ import { normalizePlayers } from "./eogStats";
 import { normalizeTimeline } from "./timeline";
 import type { ChampionStats, MatchRecord, WinStat } from "./types";
 
-export interface ChampionSummary extends WinStat {
-  champion: string;
-  kills: number;
-  deaths: number;
-  assists: number;
-  lastPlayed: string;
-}
-
-export function summarizeHistory(history: MatchRecord[]): ChampionSummary[] {
-  const by = new Map<string, ChampionSummary>();
-  for (const m of history) {
-    const s = by.get(m.champion) ?? { champion: m.champion, games: 0, wins: 0, kills: 0, deaths: 0, assists: 0, lastPlayed: m.date };
-    s.games++;
-    if (m.result === "Win") s.wins++;
-    s.kills += m.kills;
-    s.deaths += m.deaths;
-    s.assists += m.assists;
-    if (m.date > s.lastPlayed) s.lastPlayed = m.date;
-    by.set(m.champion, s);
-  }
-  return [...by.values()].sort((a, b) => b.games - a.games || b.wins - a.wins);
-}
-
 /** Win stats per augment across your history (optionally for a single champion). */
 export function augmentStats(history: MatchRecord[], champion?: string): Record<string, WinStat> {
   const out: Record<string, WinStat> = {};
@@ -57,27 +34,6 @@ export function personalChampionStats(history: MatchRecord[], champion: string):
     items,
     augments: augmentStats(history, champion),
   };
-}
-
-/** Current win/loss streak, counted back from the most recent game (history is oldest → newest). */
-export function currentStreak(history: MatchRecord[]): { result: MatchRecord["result"]; count: number } | undefined {
-  const last = history[history.length - 1];
-  if (!last) return undefined;
-  let count = 0;
-  for (let i = history.length - 1; i >= 0 && history[i].result === last.result; i--) count++;
-  return { result: last.result, count };
-}
-
-/** Rolling win rate over a trailing window (0..1), one value per game (oldest → newest). */
-export function rollingWinRate(history: MatchRecord[], window = 10): number[] {
-  const out: number[] = [];
-  let wins = 0;
-  for (let i = 0; i < history.length; i++) {
-    if (history[i].result === "Win") wins++;
-    if (i >= window && history[i - window].result === "Win") wins--;
-    out.push(wins / Math.min(i + 1, window));
-  }
-  return out;
 }
 
 /** Win stats per item id across your history (optionally for a single champion). */
@@ -122,29 +78,6 @@ export function trimHistory(history: MatchRecord[]): MatchRecord[] {
   });
 }
 
-/** A stored record with its timeline and players validated (dropped when malformed), so views can trust it. */
-export function withValidTimeline(m: MatchRecord): MatchRecord {
-  if (!m || typeof m !== "object") return m;
-  let out = m;
-  if (m.timeline !== undefined) {
-    const timeline = normalizeTimeline(m.timeline);
-    if (timeline) out = { ...out, timeline };
-    else {
-      const { timeline: _drop, ...rest } = out;
-      out = rest;
-    }
-  }
-  if (m.players !== undefined) {
-    const players = normalizePlayers(m.players);
-    if (players) out = { ...out, players };
-    else {
-      const { players: _drop, ...rest } = out;
-      out = rest;
-    }
-  }
-  return out;
-}
-
 /** Known end-of-game stats in an imported record (others are dropped). */
 function statsOf(raw: unknown): { stats?: Record<string, number> } {
   if (!raw || typeof raw !== "object") return {};
@@ -164,7 +97,7 @@ export function parseHistoryImport(raw: unknown): HistoryImport {
       : raw && typeof raw === "object" && Array.isArray((raw as { records?: unknown }).records)
         ? (raw as { records: unknown[] }).records
         : undefined;
-  if (!list) throw new Error("This file isn't a Nexis match history export.");
+  if (!list) throw new Error("This file isn't a Runespike match history export.");
   const records: MatchRecord[] = [];
   let invalid = 0;
   for (const r of list) {
@@ -202,6 +135,8 @@ export function parseHistoryImport(raw: unknown): HistoryImport {
       ...(o.source === "client" ? { source: "client" as const } : {}),
       ...(num(o.cs) !== undefined ? { cs: Math.round(num(o.cs)!) } : {}),
       ...(typeof o.patch === "string" && patchOf(o.patch) ? { patch: patchOf(o.patch) } : {}),
+      ...(num(o.queue) ? { queue: Math.round(num(o.queue)!) } : {}),
+      ...(typeof o.account === "string" ? { account: o.account } : {}),
       ...(num(o.teamKills) !== undefined && num(o.teamKills)! > 0 ? { teamKills: Math.round(num(o.teamKills)!) } : {}),
       ...statsOf(o.stats),
       ...(normalizePlayers(o.players) ? { players: normalizePlayers(o.players) } : {}),

@@ -128,8 +128,3 @@ export function parseCombos(html: string): AugmentCombo[] {
   return out;
 }
 
-/** Patch the combos were computed on (e.g. "16.22"), if shown. */
-export function parseCombosPatch(html: string): string | undefined {
-  const rsc = decodeRsc(html) || html;
-  return /"Patch"\s*,\s*"\s*"\s*,\s*"(\d+\.\d+)"/.exec(rsc)?.[1] ?? /God-Tier Combos (\d+\.\d+)/.exec(rsc)?.[1];
-}

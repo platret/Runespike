@@ -16,10 +16,11 @@ export interface BuildChoice {
   core?: ChoiceValue;
   starter?: ChoiceValue;
   boots?: ChoiceValue;
+  vs?: string;
 }
 /** An option key (string); a number is a legacy list index awaiting migration. */
 export type ChoiceValue = string | number;
-export type ChoicePart = keyof BuildChoice;
+export type ChoicePart = Exclude<keyof BuildChoice, "vs">;
 
 export const MAX_OPTIONS = 3;
 export const CHOICE_PARTS: ReadonlyArray<ChoicePart> = ["rune", "spells", "core", "starter", "boots"];
@@ -28,6 +29,11 @@ export type RuneOption = NonNullable<ChampionStats["runes"]>[number];
 export type SpellOption = NonNullable<ChampionStats["spells"]>[number];
 
 export const winRateOf = (s: WinStat) => (s.games ? s.wins / s.games : 0);
+export function laterSlots(stats: ChampionStats, slots: number[]): number[] {
+  const rows = (slot: number) => (stats.later ?? []).filter((l) => l.slot === slot).sort((a, b) => b.games - a.games);
+  return [...new Set(slots.flatMap(rows).map((l) => l.id))];
+}
+export const shareOf = (s: WinStat & { pickRate?: number }, total: number) => s.pickRate ?? s.games / Math.max(1, total);
 
 /**
  * Keep rows people actually play: at least `minShare` of the most-played row's games (and 5 games),
@@ -125,6 +131,10 @@ export function mergeChoice(prev: BuildChoice | undefined, patch: Partial<BuildC
     const v = patch[k];
     if (validValue(v)) next[k] = v;
     else delete next[k];
+  }
+  if ("vs" in patch) {
+    if (patch.vs) next.vs = patch.vs;
+    else delete next.vs;
   }
   return Object.keys(next).length ? next : undefined;
 }

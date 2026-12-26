@@ -3,13 +3,10 @@ import {
   MAX_PATCHES,
   comparePatch,
   compactRows,
-  computeMovers,
   emptyHistory,
   normalizeHistory,
   previousSnapshot,
   recordSnapshot,
-  tierChange,
-  type TierSnapshot,
 } from "./movers";
 import type { ChampionTierRow, Tier, TierPosition } from "./sources/tierlists";
 
@@ -20,7 +17,6 @@ const row = (championKey: string, tier: Tier, winRate: number, position?: TierPo
   pickRate,
   ...(position ? { position } : {}),
 });
-const snap = (patch: string, rows: ChampionTierRow[]): TierSnapshot => ({ patch, at: 0, rows: compactRows(rows) });
 
 describe("patches", () => {
   it("compares numerically", () => {
@@ -80,59 +76,3 @@ describe("previousSnapshot / normalizeHistory", () => {
   });
 });
 
-describe("computeMovers", () => {
-  const prev = snap("16.22", [
-    row("Ahri", "A", 0.51),
-    row("Zed", "S", 0.53),
-    row("Lux", "B", 0.5),
-    row("Jinx", "B", 0.5),
-    row("Garen", "C", 0.48),
-    row("Teemo", "B", 0.5),
-  ]);
-  const cur = [
-    row("Ahri", "S", 0.525), // tier up
-    row("Zed", "B", 0.5), // two tiers down
-    row("Lux", "B", 0.51), // +1.0 pt, same tier → riser
-    row("Jinx", "B", 0.505), // +0.5 pt → not a mover
-    row("Garen", "C", 0.465), // −1.5 pt → faller
-    row("Teemo", "A", 0.49), // tier up although WR fell → riser (tier wins)
-    row("Smolder", "S", 0.55), // new: no previous row
-  ];
-
-  it("splits risers and fallers, biggest moves first", () => {
-    const m = computeMovers(prev, cur);
-    expect(m.risers.map((r) => r.id)).toEqual(["Ahri", "Teemo", "Lux"]);
-    expect(m.fallers.map((r) => r.id)).toEqual(["Zed", "Garen"]);
-    expect(m.risers[0]).toMatchObject({ oldTier: "A", newTier: "S", tierDelta: 1, wrDelta: 0.015 });
-    expect(m.fallers[0]).toMatchObject({ oldTier: "S", newTier: "B", tierDelta: -2 });
-    expect(m.fallers[1].wrDelta).toBeCloseTo(-0.015);
-  });
-
-  it("limits and honours the threshold", () => {
-    expect(computeMovers(prev, cur, { limit: 1 }).risers.map((r) => r.id)).toEqual(["Ahri"]);
-    expect(computeMovers(prev, cur, { minWrDelta: 0.005 }).risers.map((r) => r.id)).toContain("Jinx");
-    expect(computeMovers(undefined, cur)).toEqual({ risers: [], fallers: [] });
-  });
-
-  it("matches Summoner's Rift rows per role and narrows to a position", () => {
-    const p = snap("16.22", [row("Ahri", "B", 0.5, "mid"), row("Ahri", "C", 0.48, "support"), row("Vi", "A", 0.51, "jungle")]);
-    const c = [row("Ahri", "A", 0.51, "mid"), row("Ahri", "C", 0.46, "support"), row("Vi", "C", 0.49, "jungle")];
-    const all = computeMovers(p, c);
-    expect(all.risers.map((r) => `${r.id}/${r.position}`)).toEqual(["Ahri/mid"]);
-    expect(all.fallers.map((r) => `${r.id}/${r.position}`)).toEqual(["Vi/jungle", "Ahri/support"]);
-    const mid = computeMovers(p, c, { position: "mid" });
-    expect(mid.fallers).toEqual([]);
-    expect(mid.risers).toHaveLength(1);
-  });
-});
-
-describe("tierChange", () => {
-  it("only reports changed tiers for the same role", () => {
-    const p = snap("16.22", [row("Ahri", "A", 0.51), row("Lux", "B", 0.5), row("Vi", "A", 0.5, "jungle")]);
-    expect(tierChange(p, row("Ahri", "S", 0.52))).toMatchObject({ oldTier: "A", newTier: "S", tierDelta: 1 });
-    expect(tierChange(p, row("Lux", "B", 0.53))).toBeUndefined();
-    expect(tierChange(p, row("Vi", "C", 0.5, "top"))).toBeUndefined();
-    expect(tierChange(p, row("Vi", "C", 0.5, "jungle"))?.tierDelta).toBe(-2);
-    expect(tierChange(undefined, row("Ahri", "S", 0.52))).toBeUndefined();
-  });
-});

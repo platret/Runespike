@@ -110,7 +110,7 @@ function RankCell({ profile }: { profile: BoardProfile }) {
   const name = profile.tier ? rank.replace(profile.tier, t(profile.tier)) : t(rank || "Unranked");
   return (
     <div className="pc-rank">
-      <RankCrest tier={profile.tier} size={42} />
+      <RankCrest tier={profile.tier} size={56} />
       <b>{name}</b>
       <span className="bd-dim tnum">{[lp, profile.ladder !== undefined && `#${count(profile.ladder)}`].filter(Boolean).join(" · ")}</span>
       {profile.winRate !== undefined && (

@@ -231,9 +231,9 @@ test("roles and ranks carry League's icons, and drawn ones when those can't load
   await expect(mine.locator("header img.role-icon")).toHaveCount(5);
   await expect(mine.locator('header img.role-icon[src$="/position-utility.svg"]')).toHaveCount(1);
   await expect(mine.locator("img.rank-crest")).toHaveCount(5);
-  await expect(mine.locator('img.rank-crest[src*="/gold.svg"]').first()).toBeVisible();
+  await expect(mine.locator('img.rank-crest[src*="/gold.png"]').first()).toBeVisible();
 
-  await context.route(/position-|ranked-mini-crests/, (route) => route.abort());
+  await context.route(/position-|shared-components/, (route) => route.abort());
   await board.reload();
   await expect(mine.locator("header svg.role-icon")).toHaveCount(5);
   await expect(mine.locator("svg.rank-crest")).toHaveCount(5);

@@ -224,7 +224,7 @@
 .side-me-face .rank-crest {
   position: absolute;
   bottom: -9px;
-  left: 6px;
+  left: 4px;
   filter: drop-shadow(0 0 2px var(--bg)) drop-shadow(0 0 1px var(--bg));
 }
 .me-icon {

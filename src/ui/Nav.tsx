@@ -53,7 +53,7 @@ function MyAccount() {
     <button type="button" className="side-me" onClick={() => openTab("home")} title={me ? `${me.name}${me.tag}` : t("Not signed in")}>
       <span className="side-me-face">
         <ProfileIcon me={me} size={36} />
-        {rank && <RankCrest tier={rank.tier} size={24} />}
+        {rank && <RankCrest tier={rank.tier} size={28} />}
       </span>
       <span className="side-me-text side-label">
         <strong>{me?.name ?? t("Not signed in")}</strong>

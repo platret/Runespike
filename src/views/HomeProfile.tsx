@@ -20,7 +20,7 @@ const RECENT = 20;
 function Queue({ label, rank }: { label: string; rank?: RankEntry }) {
   return (
     <div className="hp-tile" role="group" aria-label={t(label)}>
-      <RankCrest tier={rank?.tier} size={40} />
+      <RankCrest tier={rank?.tier} size={60} />
       <div className="hp-tile-text">
         <span className="hp-label">{t(label)}</span>
         <strong>{rank ? rankLabel(rank).replace(rank.tier, t(rank.tier)) : t("Unranked")}</strong>

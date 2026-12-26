@@ -397,6 +397,12 @@
   .dd-opt > .role-icon {
     flex: none;
   }
+  .rank-crest {
+    object-fit: contain;
+  }
+  .rank-crest.is-unranked {
+    filter: brightness(2.4);
+  }
   .seg-btn::after {
     position: absolute;
     inset: -4px 0;

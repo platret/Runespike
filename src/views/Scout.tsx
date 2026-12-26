@@ -93,7 +93,7 @@ function Rank({ profile, s }: { profile: PlayerProfile; s: ProfileSummary }) {
   const known = profile.source !== "lcu";
   const cell = (
     <span className="sc-rank">
-      {known && <RankCrest tier={profile.rank?.tier} size={26} />}
+      {known && <RankCrest tier={profile.rank?.tier} size={36} />}
       <span className="sc-cell">
         <span>{known ? rankText(profile.rank) : tx("Rank not known")}</span>
         <span className="sc-sub tnum">

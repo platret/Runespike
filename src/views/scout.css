@@ -14,7 +14,7 @@
 }
 .sc-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1.4fr) 172px 104px 148px minmax(0, 1.25fr);
+  grid-template-columns: 36px minmax(0, 1.4fr) 180px 104px 148px minmax(0, 1.25fr);
   padding-block: 10px;
 }
 .sc-cell {

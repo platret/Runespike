@@ -32,7 +32,7 @@ function DrawnRole({ role, size, label }: { role?: TierPosition; size: number; l
 }
 
 export function RoleIcon({ role, size = 24, label }: { role?: TierPosition; size?: number; label?: string }) {
-  return <ClientArt className="role-icon" path={role && `svg/position-${CLIENT_NAME[role]}.svg`} size={size} label={label} fallback={<DrawnRole role={role} size={size} label={label} />} />;
+  return <ClientArt className="role-icon" path={role && `rcp-fe-lol-static-assets/global/default/svg/position-${CLIENT_NAME[role]}.svg`} size={size} label={label} fallback={<DrawnRole role={role} size={size} label={label} />} />;
 }
 
 export function RoleTag({ position, size = 16, label, children }: { position?: string; size?: number; label?: string; children: ReactNode }) {

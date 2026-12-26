@@ -1,3 +1,4 @@
+import { mainsOf, partiesOf } from "../app/playerFacts";
 import { useApp } from "../app/store";
 import { isTauri } from "../bridge";
 import { opggPosition } from "../engine/sources/opgg";
@@ -8,6 +9,7 @@ import { te } from "../i18nText";
 import { Skeleton } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
 import { PickingIcon } from "../ui/PickingIcon";
+import { Mains, MasteryLevel, PartyChip } from "../ui/PlayerFacts";
 import { Tip } from "../ui/Tip";
 import { lockedChampion } from "./draftModel";
 import "./scout.css";
@@ -169,34 +171,54 @@ function Form({ profile, s }: { profile: PlayerProfile; s: ProfileSummary }) {
   );
 }
 
+function mateName(p: ScoutPlayer, streamer: boolean): string {
+  if (p.isMe) return tx("You");
+  return p.championName || (streamer ? roleOf(p) : splitId(p.riotId).name) || "?";
+}
+
 function championNote(player: ScoutPlayer, s?: ProfileSummary): string {
   const c = player.championName ? s?.champion : undefined;
   const games = !c ? undefined : c.games ? tf("{n} games, {wr}% won", { n: c.games, wr: c.winRate }) : tx("no recent games");
   return [player.championName || tx("Picking…"), games ?? roleOf(player)].filter(Boolean).join(" · ");
 }
 
-function PlayerRow({ player, state, queue, waiting }: { player: ScoutPlayer; state: ProfileState | undefined; queue?: string; waiting: boolean }) {
+interface RowProps {
+  player: ScoutPlayer;
+  state: ProfileState | undefined;
+  queue?: string;
+  waiting: boolean;
+  party?: { group: number; games: number; mates: ScoutPlayer[] };
+}
+
+function PlayerRow({ player, state, queue, waiting, party }: RowProps) {
+  const data = useApp((s) => s.data);
   const streamer = useApp((s) => s.settings.streamerMode);
   const id = streamer ? { name: maskedName(player) } : splitId(player.riotId);
   const profile = typeof state === "object" ? state : undefined;
   const s = profile && summarizeProfile(profile, lockedChampion(player));
   const tags = profile ? scoutTags(profile, lockedChampion(player), queue, { position: player.position }) : [];
+  const mastery = profile?.mastery?.find((m) => m.key === player.championId);
   const missing = state === "private" ? tx("Profile is private") : tx(isTauri ? "No player data" : "No OP.GG data");
   return (
-    <li className="row sc-row">
+    <li className="row sc-row" data-group={party?.group}>
       {player.championIcon ? <GameIcon src={player.championIcon} name={player.championName || tx("Picking…")} size={36} round /> : <PickingIcon size={36} round />}
       <span className="sc-cell">
         <span className="sc-name" title={streamer ? undefined : player.riotId}>
           <strong>{id.name}</strong>
           {player.isMe && id.name !== tx("You") && <span className="sc-sub"> ({tx("you")})</span>}
+          {profile?.level !== undefined && <span className="sc-sub tnum"> {tf("Level {n}", { n: profile.level })}</span>}
         </span>
-        <span className="sc-sub">{championNote(player, s)}</span>
+        <span className="sc-sub">
+          {championNote(player, s)} {mastery && <MasteryLevel level={mastery.level} points={mastery.points} champion={player.championName} />}
+        </span>
       </span>
       {profile && s ? (
         <>
           <Rank profile={profile} s={s} />
+          <span className="sc-mains">{data && <Mains list={mainsOf(profile, data)} current={player.championId} size={26} />}</span>
           <Form profile={profile} s={s} />
           <span className="sc-tags">
+            {party && <PartyChip games={party.games} mates={party.mates.map((m) => mateName(m, streamer))} />}
             {tags.slice(0, SHOWN_TAGS).map((t) => (
               <TagChip key={t.label} tag={t} />
             ))}
@@ -242,6 +264,10 @@ export function ScoutPanel({ players, profiles, region, status, queue, title = "
       <div className={`sc-teams ${teams.length > 1 ? "sc-both" : ""}`}>
         {teams.map((team) => {
           const wr = teamAvgWr(team.list, profiles);
+          const parties = partiesOf(
+            team.list.map((p) => p.riotId),
+            profiles,
+          );
           return (
             <div key={team.title} className="panel card-flush">
               {teams.length > 1 && (
@@ -251,9 +277,10 @@ export function ScoutPanel({ players, profiles, region, status, queue, title = "
                 </h3>
               )}
               <ul className="rows">
-                {team.list.map((p) => (
-                  <PlayerRow key={p.riotId} player={p} state={profiles[p.riotId]} queue={queue} waiting={waiting} />
-                ))}
+                {team.list.map((p, i) => {
+                  const party = parties[i];
+                  return <PlayerRow key={p.riotId} player={p} state={profiles[p.riotId]} queue={queue} waiting={waiting} party={party && { ...party, mates: party.mates.map((m) => team.list[m]!) }} />;
+                })}
               </ul>
             </div>
           );

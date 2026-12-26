@@ -120,46 +120,9 @@
 .bd-player:has(.bt-history) {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
-.bd-player[data-group]::before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 3px;
-  background: var(--group);
-  content: "";
-}
-.bd-player[data-group="0"] {
-  --group: var(--teal);
-}
-.bd-player[data-group="1"] {
-  --group: var(--ad);
-}
-.bt-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: color-mix(in srgb, var(--group) 16%, transparent);
-  color: var(--group);
-}
 .bt-rank {
   color: var(--text);
   font-weight: var(--fw-strong);
-}
-.bt-mastery {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--gold-text);
-}
-.bt-mastery i {
-  min-width: 18px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--gold-soft);
-  font-size: var(--fs-caption);
-  font-style: normal;
-  font-weight: var(--fw-strong);
-  line-height: 18px;
-  text-align: center;
 }
 .bt-history {
   display: grid;
@@ -169,21 +132,6 @@
 .bd-player > .bd-chips {
   grid-column: 2 / -1;
   margin: 0;
-}
-.bt-main.is-current img {
-  outline: 2px solid var(--gold-line);
-}
-.bt-mains {
-  display: flex;
-  gap: 6px;
-}
-.bt-main {
-  display: grid;
-  gap: 2px;
-  justify-items: center;
-  color: var(--text-2);
-  font-size: var(--fs-caption);
-  line-height: 1.1;
 }
 @container (max-width: 480px) {
   .bd-player:has(.bt-history) {

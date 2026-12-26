@@ -1,15 +1,12 @@
-import { shortGold } from "../engine/goldText";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
 import { gold } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
-import { Icon } from "../ui/icons";
+import { Mains, MasteryLevel, PartyChip } from "../ui/PlayerFacts";
 import { Tip } from "../ui/Tip";
 import { Face, roleName, tone } from "./boardParts";
-import type { BoardChampion, BoardDamage, BoardMain, BoardPlayer, BoardProfile } from "./boardView";
+import type { BoardChampion, BoardDamage, BoardPlayer, BoardProfile } from "./boardView";
 import "./board-team.css";
-
-const GROUP_NAME = ["", "", "Duo", "Trio", "Group of 4", "Group of 5"];
 
 function DamageBar({ d }: { d?: BoardDamage }) {
   if (!d) return null;
@@ -61,14 +58,7 @@ function OnChampion({ p, champion }: { p: BoardProfile; champion?: BoardChampion
   return (
     <span className="bd-sub tnum">
       {p.level !== undefined && <span>{tf("Level {n}", { n: p.level })}</span>}
-      {champion && p.mastery && (
-        <Tip content={tf("{points} mastery points on {champion}", { points: gold(p.mastery.points), champion: champion.name })}>
-          <span className="bt-mastery" tabIndex={0}>
-            <i>{p.mastery.level}</i>
-            {tf("Mastery {points}", { points: shortGold(p.mastery.points) })}
-          </span>
-        </Tip>
-      )}
+      {champion && p.mastery && <MasteryLevel {...p.mastery} champion={champion.name} label />}
       {champion && p.champion && !inMains && (
         <span>
           {tf("{n} games on {champion}", { n: p.champion.games, champion: champion.name })} <span className={tone(p.champion.winRate / 100)}>{p.champion.winRate}%</span>
@@ -88,18 +78,11 @@ function Tags({ p }: { p: BoardProfile }) {
   ));
 }
 
+const nameOf = (m: BoardPlayer) => (m.isMe ? t("You") : (m.champion?.name ?? m.name ?? (m.role ? roleName(m.role) : "?")));
+
 function Together({ p, team }: { p: BoardPlayer; team: BoardPlayer[] }) {
   if (!p.premade) return null;
-  const mates = team.filter((m) => p.premade!.with.includes(m.key));
-  const names = mates.map((m) => (m.isMe ? t("You") : (m.champion?.name ?? m.name ?? (m.role ? roleName(m.role) : "?")))).join(", ");
-  return (
-    <Tip content={tf("Played {n} of their last games together", { n: p.premade.games })}>
-      <span className="badge bd-chip bt-group" tabIndex={0}>
-        <Icon name="link" size={13} />
-        {t(GROUP_NAME[mates.length + 1] ?? "Group of 5")} · {names}
-      </span>
-    </Tip>
-  );
+  return <PartyChip games={p.premade.games} mates={team.filter((m) => p.premade!.with.includes(m.key)).map(nameOf)} />;
 }
 
 function Form({ form }: { form: boolean[] }) {
@@ -109,24 +92,6 @@ function Form({ form }: { form: boolean[] }) {
     <span className="bd-form" role="img" aria-label={tf("{w} wins in the last {n} games", { w: wins, n: form.length })}>
       {form.map((w, i) => (
         <i key={i} className={w ? "is-win" : ""} />
-      ))}
-    </span>
-  );
-}
-
-const mainText = (m: BoardMain) => (m.winRate !== undefined ? `${m.winRate}%` : m.points !== undefined ? shortGold(m.points) : "");
-
-function Mains({ list, current }: { list: BoardMain[]; current?: string }) {
-  if (!list.length) return null;
-  return (
-    <span className="bt-mains" aria-label={t("Plays most")} role="group">
-      {list.map((m) => (
-        <Tip key={m.champion.id} content={m.games !== undefined ? tf("{champion}: {n} games, {wr}% won", { champion: m.champion.name, n: m.games, wr: m.winRate ?? 0 }) : tf("{points} mastery points on {champion}", { points: gold(m.points ?? 0), champion: m.champion.name })}>
-          <span className={`bt-main tnum ${m.champion.id === current ? "is-current" : ""}`} tabIndex={0}>
-            <Face c={m.champion} size={30} />
-            <span className={m.winRate !== undefined ? tone(m.winRate / 100) : ""}>{mainText(m)}</span>
-          </span>
-        </Tip>
       ))}
     </span>
   );

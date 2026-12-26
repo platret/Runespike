@@ -1329,7 +1329,6 @@ const words: Words = {
   "AD assassin": "Assassino AD",
   "Waiting for the League client to report your region…": "Aguardando o cliente do League informar sua região…",
   "Loading OP.GG profiles… {done}/{total}": "Carregando perfis do OP.GG… {done}/{total}",
-  "loading screen": "tela de carregamento",
   "Add enemies": "Adicionar inimigos",
   "{n} champions": "{n} campeões",
   "{item} ({cost}g): fights get much easier once it's done.": "{item} ({cost} de ouro): as lutas ficam bem mais fáceis quando ele ficar pronto.",

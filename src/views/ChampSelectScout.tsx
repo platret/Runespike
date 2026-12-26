@@ -12,6 +12,6 @@ export function ChampSelectScout() {
   );
   if (!players.length) return <p className="draft-aside">{tx("League hides teammate names in this champ select. Scouting starts at the loading screen.")}</p>;
   const pending = players.filter((p) => scout.profiles[p.riotId] === "loading").length;
-  const status = !scout.region ? tx("Waiting for the League client to report your region…") : pending ? `${tx("Loading OP.GG profiles…")} ${players.length - pending}/${players.length}` : `OP.GG · ${scout.region.toUpperCase()}`;
+  const status = !scout.region ? tx("Waiting for the League client to report your region…") : pending ? `${tx("Loading OP.GG profiles…")} ${players.length - pending}/${players.length}` : undefined;
   return <ScoutPanel title="Your teammates" players={players} profiles={scout.profiles} region={scout.region} status={status} />;
 }

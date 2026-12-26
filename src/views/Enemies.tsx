@@ -381,13 +381,14 @@ function Scouting({ d }: { d: Derived }) {
     championIcon: p.champion?.icon,
     team: p.team,
     isMe: p.isMe,
+    position: p.position,
   }));
   if (!webOn) return null;
   if (!scout.region) return <p className="en-wait">{t("Waiting for the League client to report your region…")}</p>;
   const pending = Object.values(scout.profiles).filter((v) => v === "loading").length;
   const status = pending
     ? tf("Loading OP.GG profiles… {done}/{total}", { done: players.length - pending, total: players.length })
-    : `OP.GG · ${scout.region.toUpperCase()}${game.loading ? ` · ${t("loading screen")}` : ""}`;
+    : undefined;
   return <ScoutPanel players={players} profiles={scout.profiles} region={scout.region} status={status} queue={queueOf(game.gameMode)} />;
 }
 

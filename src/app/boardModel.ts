@@ -6,15 +6,15 @@ import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
 import type { GameModeKind } from "../engine/mode";
 import { objectives } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
-import { premades } from "../engine/premades";
 import { opggPosition } from "../engine/sources/opgg";
-import { rankLabel, sameChamp, scoutTags, summarizeProfile, type PlayerProfile } from "../engine/sources/opggProfile";
+import { rankLabel, scoutTags, summarizeProfile, type PlayerProfile } from "../engine/sources/opggProfile";
 import { findTierRow, TIER_POSITIONS, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
 import { inventoryValue } from "../engine/intel";
 import type { TimelineSample } from "../engine/timeline";
 import type { PickAdvice } from "../engine/pickTypes";
 import type { Champion, GameSnapshot, PlayerState, StaticData } from "../engine/types";
-import type { BoardBuilds, BoardChampion, BoardMain, BoardPick, BoardPlayer, BoardProfile, BoardView } from "../views/boardView";
+import { mainsOf, partiesOf } from "./playerFacts";
+import type { BoardBuilds, BoardChampion, BoardPick, BoardPlayer, BoardProfile, BoardView } from "../views/boardView";
 import { matchupKey, themeVars, type ChampSelectState, type MatchupTable, type Settings, type TierListState } from "./store";
 
 export interface BoardInput {
@@ -43,25 +43,11 @@ const BEST = 8;
 const YOURS = 4;
 const TEAM = 5;
 const TAGS = 3;
-const MAINS = 3;
 const FORM = 10;
 
 const face = (c: Champion): BoardChampion => ({ id: c.id, name: c.name, icon: c.icon });
 const order = (r?: TierPosition) => (r ? TIER_POSITIONS.indexOf(r) : TIER_POSITIONS.length);
 const byRole = (list: BoardPlayer[]) => (list.some((p) => p.role) ? [...list].sort((a, b) => order(a.role) - order(b.role)) : list);
-
-function mainsOf(p: PlayerProfile, data: StaticData): BoardMain[] {
-  if (!p.topChampions.length) {
-    return (p.mastery ?? []).slice(0, MAINS).flatMap((m) => {
-      const c = data.championsById.get(m.key);
-      return c ? [{ champion: face(c), points: m.points }] : [];
-    });
-  }
-  return p.topChampions.slice(0, MAINS).flatMap((top) => {
-    const c = data.champions.find((x) => sameChamp(top, x));
-    return c ? [{ champion: face(c), games: top.wins + top.losses, winRate: top.winRate }] : [];
-  });
-}
 
 function profileOf(o: BoardInput, id: string | undefined, champion?: Champion, queue?: string, position?: string): BoardPlayer["profile"] {
   const p = id ? o.profiles[id] : undefined;
@@ -79,7 +65,7 @@ function profileOf(o: BoardInput, id: string | undefined, champion?: Champion, q
     games: s.seasonGames,
     ...(s.champion?.games ? { champion: { games: s.champion.games, winRate: s.champion.winRate } } : {}),
     ...(mastery ? { mastery: { level: mastery.level, points: mastery.points } } : {}),
-    mains: mainsOf(p, o.data),
+    mains: mainsOf(p, o.data).map((m) => ({ ...m, champion: face(m.champion) })),
     ...(role ? { role } : {}),
     ...(s.avg ? { avg: { kills: s.avg.kills, deaths: s.avg.deaths, assists: s.avg.assists } } : {}),
     form: s.form.slice(0, FORM).map((r) => r === "WIN"),
@@ -89,17 +75,10 @@ function profileOf(o: BoardInput, id: string | undefined, champion?: Champion, q
 }
 
 function withPremades(players: BoardPlayer[], ids: Array<string | undefined>, profiles: BoardInput["profiles"]): BoardPlayer[] {
-  const team = ids.flatMap((id) => {
-    const p = id ? profiles[id] : undefined;
-    return id && typeof p === "object" ? [{ id, recent: p.recent }] : [];
-  });
-  const groups = premades(team);
-  if (!groups.length) return players;
+  const parties = partiesOf(ids, profiles);
   return players.map((p, i) => {
-    const group = groups.findIndex((g) => g.members.includes(ids[i] ?? ""));
-    if (group < 0) return p;
-    const mates = players.filter((_, j) => j !== i && groups[group]!.members.includes(ids[j] ?? ""));
-    return { ...p, premade: { group, games: groups[group]!.games, with: mates.map((m) => m.key) } };
+    const party = parties[i];
+    return party ? { ...p, premade: { group: party.group, games: party.games, with: party.mates.map((m) => players[m]!.key) } } : p;
   });
 }
 

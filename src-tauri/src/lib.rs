@@ -1372,6 +1372,7 @@ pub fn run() {
             lcu_scout::lcu_me,
             lcu_scout::lcu_puuid,
             lcu_scout::lcu_player_history,
+            lcu_scout::lcu_player,
             discord::discord_set_activity,
             discord::discord_disconnect,
             diag::diag_note,

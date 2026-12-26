@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { loadLanguage, setLanguage } from "../../i18n";
 import { te } from "../../i18nText";
 import type { Champion } from "../types";
-import { lcuPosition, lcuQueue, parseLcuHistory, withLcuHistory } from "./lcuHistory";
+import { lcuPosition, lcuQueue, parseClientPlayer, parseLcuHistory, withClientPlayer } from "./lcuHistory";
 import { scoutTags, type PlayerProfile, type RecentGame } from "./opggProfile";
 
 beforeAll(async () => {
@@ -115,6 +115,8 @@ describe("League client history: parsing", () => {
   it("reads lanes only where they mean something", () => {
     expect(lcuPosition("BOTTOM", "DUO_SUPPORT")).toBe("SUPPORT");
     expect(lcuPosition("BOTTOM", "DUO_CARRY")).toBe("ADC");
+    expect(lcuPosition("BOTTOM", "CARRY")).toBe("ADC");
+    expect(lcuPosition("NONE", "SUPPORT")).toBe("SUPPORT");
     expect(lcuPosition("BOTTOM", "DUO")).toBeUndefined();
     expect(lcuPosition("NONE", "NONE")).toBeUndefined();
     const aram = parseLcuHistory(history([lcuGame(0, { queueId: 450, gameMode: "ARAM", timeline: { lane: "MIDDLE", role: "DUO" } })]), byKey, PUUID);
@@ -131,27 +133,43 @@ describe("League client history: filling the OP.GG profile", () => {
   const opgg: PlayerProfile = { riotId: "Player#X", ranks: [], recent: [], topChampions: [{ name: "Ahri", key: "ahri", wins: 30, losses: 20, winRate: 60 }], source: "json" };
 
   it("fills an OP.GG profile without recent games", () => {
-    const p = withLcuHistory(opgg, "Player#X", games)!;
+    const p = withClientPlayer(opgg, "Player#X", { games })!;
     expect(p.recent).toBe(games);
     expect(p.recentSource).toBe("lcu");
     expect(p.topChampions).toEqual(opgg.topChampions);
     expect(p.latestGameAt).toBe(games[0].playedAt);
     // OP.GG knows of a newer game: kept.
     const newer = new Date(NOW).toISOString();
-    expect(withLcuHistory({ ...opgg, latestGameAt: newer }, "Player#X", games)!.latestGameAt).toBe(newer);
+    expect(withClientPlayer({ ...opgg, latestGameAt: newer }, "Player#X", { games })!.latestGameAt).toBe(newer);
   });
   it("keeps OP.GG's own recent games", () => {
     const own = { ...opgg, recent: [games[1]] };
-    expect(withLcuHistory(own, "Player#X", games)).toBe(own);
+    expect(withClientPlayer(own, "Player#X", { games })).toEqual(own);
   });
   it("builds a minimal profile when OP.GG has nothing", () => {
-    expect(withLcuHistory(undefined, "Player#X", games)).toEqual({ riotId: "Player#X", ranks: [], recent: games, topChampions: [], source: "lcu", recentSource: "lcu", latestGameAt: games[0].playedAt });
-    expect(withLcuHistory(undefined, "Player#X", [])).toBeUndefined();
-    expect(withLcuHistory(opgg, "Player#X", [])).toBe(opgg);
+    expect(withClientPlayer(undefined, "Player#X", { games })).toEqual({ riotId: "Player#X", ranks: [], recent: games, topChampions: [], source: "lcu", recentSource: "lcu", latestGameAt: games[0].playedAt });
+    expect(withClientPlayer(undefined, "Player#X", { games: [] })).toBeUndefined();
+    expect(withClientPlayer(opgg, "Player#X", { games: [] })).toEqual(opgg);
+  });
+  it("takes level, rank and mastery from the client where OP.GG has none", () => {
+    const client = parseClientPlayer(
+      {
+        level: 214,
+        queues: [{ queueType: "RANKED_SOLO_5x5", tier: "GOLD", division: "II", leaguePoints: 45, wins: 60, losses: 0 }, { queueType: "RANKED_TFT", tier: "GOLD" }],
+        mastery: [{ championId: 103, championLevel: 5, championPoints: 40_000 }, { championId: 62, championLevel: 9, championPoints: 210_000 }, { championId: 9999 }],
+      },
+      byKey,
+    );
+    expect(client.mastery).toEqual([{ key: "MonkeyKing", level: 9, points: 210_000 }, { key: "Ahri", level: 5, points: 40_000 }]);
+    const alone = withClientPlayer(undefined, "Player#X", { games, ...client })!;
+    expect(alone).toMatchObject({ level: 214, source: "client", rank: { tier: "Gold", division: 2, lp: 45, wins: 0, losses: 0 } });
+    const both = withClientPlayer({ ...opgg, level: 30, ranks: [{ queue: "SOLORANKED", tier: "Silver", wins: 5, losses: 5, winRate: 50 }] }, "Player#X", { games, ...client })!;
+    expect(both).toMatchObject({ level: 30, source: "json", ranks: [{ tier: "Silver" }], mastery: client.mastery });
+    expect(parseClientPlayer(null, byKey)).toEqual({});
   });
   it("history tags work from the client's games", () => {
     const feeding = parseLcuHistory(history(Array.from({ length: 10 }, (_, i) => lcuGame(i, { stats: { win: false, deaths: 11, kills: 2 } }))), byKey, PUUID);
-    const tags = scoutTags(withLcuHistory(undefined, "Player#X", feeding)!, undefined, "CLASSIC", { now: NOW }).map((t) => t.label);
+    const tags = scoutTags(withClientPlayer(undefined, "Player#X", { games: feeding })!, undefined, "CLASSIC", { now: NOW }).map((t) => t.label);
     expect(tags).toContain("Dies a lot");
     expect(tags).toContain("Loss streak");
   });
@@ -162,7 +180,7 @@ describe("first blood tag", () => {
   const fbGames = (n: number, took: number, o: Over = {}) =>
     parseLcuHistory(history(Array.from({ length: n }, (_, i) => lcuGame(i, { ...o, stats: { firstBloodKill: i < took, firstBloodAssist: i >= took && i < took + 3 } }))), byKey, PUUID);
   const tag = (games: RecentGame[], queue = "CLASSIC") =>
-    scoutTags(withLcuHistory(undefined, "Player#X", games)!, undefined, queue, { now: NOW }).find((t) => /first blood/i.test(t.label));
+    scoutTags(withClientPlayer(undefined, "Player#X", { games })!, undefined, queue, { now: NOW }).find((t) => /first blood/i.test(t.label));
 
   afterEach(() => setLanguage("en"));
 
@@ -175,7 +193,7 @@ describe("first blood tag", () => {
   it("usually gets first blood: 50%+, and it competes for the loading screen spots", () => {
     const games = fbGames(12, 6);
     expect(tag(games)?.label).toBe("Usually gets first blood");
-    const top = scoutTags(withLcuHistory(undefined, "Player#X", games)!, undefined, "CLASSIC", { now: NOW }).slice(0, 2).map((t) => t.label);
+    const top = scoutTags(withClientPlayer(undefined, "Player#X", { games })!, undefined, "CLASSIC", { now: NOW }).slice(0, 2).map((t) => t.label);
     expect(top).toContain("Usually gets first blood");
   });
   it("assists don't count, and OP.GG games (no first-blood data) never tag", () => {
@@ -201,7 +219,7 @@ describe("first blood tag", () => {
   });
   it("inactivity from the client's history says where it comes from", () => {
     const old = fbGames(5, 0).map((g) => ({ ...g, playedAt: new Date(NOW - 40 * 86_400_000).toISOString() }));
-    const p = withLcuHistory(undefined, "Player#X", old)!;
+    const p = withClientPlayer(undefined, "Player#X", { games: old })!;
     expect(scoutTags(p, undefined, "CLASSIC", { now: NOW }).find((t) => t.label === "Inactive")?.detail).toBe("Last game in their match history was 40 days ago, so they may be rusty.");
   });
 });

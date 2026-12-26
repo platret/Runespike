@@ -11,8 +11,8 @@ import * as bridge from "../bridge";
 import { AUGMENTS, findAugment, rankAugments, registerArenaAugments, registerAugments, setAugmentPool, type AugmentScore, type GlobalAugmentStat } from "../engine/augments";
 import { AUGMENTS_URL, championUrl, parseAugmentTable, parseChampionPage, toChampionStats } from "../engine/sources/hexmayhem";
 import { mergeOpggChampion, opggChampionUrl, opggPosition, opggRunePages, opggToChampionStats, parseOpggChampionPage, parseOpggMatchups, withOpggRunes, type OpggMatchup, type OpggMode } from "../engine/sources/opgg";
-import { loadProfile, opggRegionFromPlatform, profileUrl, type PlayerProfile, type RecentGame } from "../engine/sources/opggProfile";
-import { parseLcuHistory, withLcuHistory } from "../engine/sources/lcuHistory";
+import { loadProfile, opggRegionFromPlatform, profileUrl, type PlayerProfile } from "../engine/sources/opggProfile";
+import { parseClientPlayer, parseLcuHistory, withClientPlayer, type ClientPlayer } from "../engine/sources/lcuHistory";
 import { buildList, currentBuild, withMatchup, type BuildOption } from "../engine/buildList";
 import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
 import { itemMapFor, setItemMap } from "../engine/staticData";
@@ -2401,13 +2401,14 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       let found: PlayerProfile | undefined;
+      const client = clientPlayer(id);
       try {
         found = await loadProfile(id, region, get);
       } catch {
         /* unknown / private account */
       }
-      // OP.GG no longer lists recent matches: fill them from the League client's match history.
-      if (!found?.recent.length) found = withLcuHistory(found, id, await clientRecentGames(id));
+      // OP.GG no longer lists recent matches: the League client fills them in, with mastery.
+      found = withClientPlayer(found, id, await client);
       const result: PlayerProfile | "error" = found ?? "error";
       if (state.scout.gameKey !== gameKey) return; // a new game started
       set((s) => ({ scout: { ...s.scout, profiles: { ...s.scout.profiles, [id]: result } } }));
@@ -2417,29 +2418,32 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
   await Promise.all([worker(), worker(), worker()]);
 }
 
-/** Recent games from the League client's history per Riot ID (shared by champ select and the game). */
-const clientGamesCache = new Map<string, { at: number; games: RecentGame[] }>();
-const CLIENT_GAMES_TTL = 30 * 60_000;
+/** What the League client knows about each Riot ID (shared by champ select and the game). */
+const clientPlayers = new Map<string, { at: number; player: ClientPlayer }>();
+const CLIENT_PLAYER_TTL = 30 * 60_000;
 
 /**
- * A player's last 20 games from the League client's own match history (read-only), newest first.
+ * A player's last 20 games, level, ranks and champion mastery from the League client (read-only).
  * Empty outside the desktop app, when the client is closed, the player isn't found or their
- * history is hidden: no error is shown, the history tags just don't appear.
+ * history is hidden: no error is shown, those details just don't appear.
  */
-async function clientRecentGames(riotId: string): Promise<RecentGame[]> {
-  if (!bridge.lcuScoutAvailable() || !state.data) return [];
-  const hit = clientGamesCache.get(riotId);
-  if (hit && Date.now() - hit.at < CLIENT_GAMES_TTL) return hit.games;
-  for (const [id, old] of clientGamesCache) if (Date.now() - old.at >= CLIENT_GAMES_TTL) clientGamesCache.delete(id);
+async function clientPlayer(riotId: string): Promise<ClientPlayer> {
+  if (!bridge.lcuScoutAvailable() || !state.data) return { games: [] };
+  const hit = clientPlayers.get(riotId);
+  if (hit && Date.now() - hit.at < CLIENT_PLAYER_TTL) return hit.player;
+  for (const [id, old] of clientPlayers) if (Date.now() - old.at >= CLIENT_PLAYER_TTL) clientPlayers.delete(id);
+  const champions = state.data.championsByKey;
   try {
     const puuid = await bridge.lcuPuuid(riotId);
-    const games = parseLcuHistory(await bridge.lcuPlayerHistory(puuid, 20), state.data.championsByKey, puuid);
-    clientGamesCache.set(riotId, { at: Date.now(), games });
-    return games;
+    const [history, about] = await Promise.all([bridge.lcuPlayerHistory(puuid, 20).catch(() => null), bridge.lcuPlayer(puuid).catch(() => null)]);
+    const player = { games: parseLcuHistory(history, champions, puuid), ...parseClientPlayer(about, champions) };
+    clientPlayers.set(riotId, { at: Date.now(), player });
+    return player;
   } catch {
-    // Client closed, player not found or history hidden: try again in a couple of minutes at most.
-    clientGamesCache.set(riotId, { at: Date.now() - CLIENT_GAMES_TTL + 2 * 60_000, games: [] });
-    return [];
+    // Client closed or player not found: try again in a couple of minutes at most.
+    const player = { games: [] };
+    clientPlayers.set(riotId, { at: Date.now() - CLIENT_PLAYER_TTL + 2 * 60_000, player });
+    return player;
   }
 }
 

@@ -124,6 +124,8 @@ export interface RecentGame {
   firstBloodAssist?: boolean;
   /** Game length in seconds (League client history only). */
   durationSec?: number;
+  /** Vision score (League client history only). */
+  vision?: number;
 }
 
 export interface ChampionRecord {
@@ -132,6 +134,12 @@ export interface ChampionRecord {
   wins: number;
   losses: number;
   winRate: number;
+}
+
+export interface Mastery {
+  key: string;
+  level: number;
+  points: number;
 }
 
 export interface PlayerProfile {
@@ -152,8 +160,10 @@ export interface PlayerProfile {
   updatedAt?: string;
   /** Latest match OP.GG knows about (ISO). */
   latestGameAt?: string;
-  /** "lcu": built from the League client's match history alone (OP.GG had nothing). */
-  source: "json" | "html" | "lcu";
+  /** Highest points first (League client). */
+  mastery?: Mastery[];
+  /** "client": rank and level from the League client; "lcu": its match history alone (OP.GG had nothing). */
+  source: "json" | "html" | "client" | "lcu";
   /** Where `recent` came from: OP.GG (default) or the League client's match history. */
   recentSource?: "opgg" | "lcu";
 }
@@ -476,7 +486,7 @@ export interface ChampionExperience {
   topIndex?: number;
 }
 
-function sameChamp(a: { key?: string; name?: string }, b: { id: string; name: string }): boolean {
+export function sameChamp(a: { key?: string; name?: string }, b: { id: string; name: string }): boolean {
   const k = champKey(a.key ?? a.name ?? "");
   return k === champKey(b.id) || k === champKey(b.name);
 }

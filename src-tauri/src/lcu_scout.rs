@@ -7,6 +7,8 @@
 //!   GET /lol-summoner/v1/alias/lookup?gameName=..&tagLine=..       (Riot ID → puuid)
 //!   GET /lol-summoner/v1/summoners?name=Name%23TAG                 (older clients: Riot ID → puuid)
 //!   GET /lol-match-history/v1/products/lol/{puuid}/matches?begIndex=0&endIndex=N
+//!   GET /lol-summoner/v2/summoners/puuid/{puuid}, /lol-ranked/v1/ranked-stats/{puuid}   (level and rank)
+//!   GET /lol-champion-mastery/v1/{puuid}/champion-mastery
 //!   GET /lol-summoner/v1/current-summoner, /lol-ranked/v1/current-ranked-stats      (who is signed in)
 
 use crate::league_import;
@@ -117,6 +119,26 @@ pub async fn lcu_player_history(app: AppHandle, puuid: String, count: u32) -> Re
     api.get(&path).await
 }
 
+fn mastery_list(raw: &Value) -> Vec<Value> {
+    raw.as_array().into_iter().flatten().map(|m| json!({ "championId": m["championId"], "championLevel": m["championLevel"], "championPoints": m["championPoints"] })).collect()
+}
+
+#[tauri::command]
+pub async fn lcu_player(app: AppHandle, puuid: String) -> Result<Value, String> {
+    if !valid_puuid(&puuid) {
+        return Err("invalid puuid".into());
+    }
+    let api = league_import::api(&app, false).await?;
+    let summoner = api.get(&format!("/lol-summoner/v2/summoners/puuid/{puuid}")).await;
+    let ranked = api.get(&format!("/lol-ranked/v1/ranked-stats/{puuid}")).await;
+    let mastery = api.get(&format!("/lol-champion-mastery/v1/{puuid}/champion-mastery")).await;
+    Ok(json!({
+        "level": summoner.ok().map(|s| s["summonerLevel"].clone()),
+        "queues": ranked.ok().map(|r| r["queues"].clone()),
+        "mastery": mastery.ok().map(|m| mastery_list(&m)),
+    }))
+}
+
 #[tauri::command]
 pub async fn lcu_me(app: AppHandle) -> Result<Value, String> {
     let api = league_import::api(&app, false).await?;
@@ -155,6 +177,13 @@ mod tests {
         assert_eq!(split_riot_id("Na\nme#X"), None);
         assert_eq!(split_riot_id(&format!("{}#X", "a".repeat(33))), None);
         assert_eq!(encode("Pläyer #1&a=b/"), "Pl%C3%A4yer%20%231%26a%3Db%2F");
+    }
+
+    #[test]
+    fn keeps_only_what_mastery_needs() {
+        let raw = json!([{ "championId": 67, "championLevel": 7, "championPoints": 214_000, "puuid": "x", "highestGrade": "S" }]);
+        assert_eq!(mastery_list(&raw), [json!({ "championId": 67, "championLevel": 7, "championPoints": 214_000 })]);
+        assert!(mastery_list(&Value::Null).is_empty());
     }
 
     #[test]

@@ -36,17 +36,18 @@ function rankOf(raw: unknown): RankEntry | undefined {
   };
 }
 
+export const parseRanks = (queues: unknown): RankEntry[] => (Array.isArray(queues) ? queues : []).map(rankOf).filter((r): r is RankEntry => !!r);
+
 export function parseAccount(raw: unknown, now = Date.now()): Account | undefined {
   const me = obj(obj(raw).summoner);
   const name = str(me.gameName);
   const tag = str(me.tagLine);
   if (!name || !tag) return undefined;
-  const queues = obj(obj(raw).ranked).queues;
   return {
     riotId: `${name}#${tag}`,
     level: num(me.summonerLevel),
     ...(num(me.profileIconId) ? { icon: num(me.profileIconId) } : {}),
-    ranks: (Array.isArray(queues) ? queues : []).map(rankOf).filter((r): r is RankEntry => !!r),
+    ranks: parseRanks(obj(obj(raw).ranked).queues),
     at: now,
   };
 }

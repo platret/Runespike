@@ -162,6 +162,7 @@ interface LcuMock {
   me?: () => unknown;
   puuid?: (args: { riotId: string }) => string | Promise<string>;
   playerHistory?: (args: { puuid: string; count: number }) => unknown;
+  player?: (args: { puuid: string }) => unknown;
 }
 const lcuMock = (): LcuMock | undefined => (typeof window !== "undefined" ? (window as { __NEXIS_LCU__?: LcuMock }).__NEXIS_LCU__ : undefined);
 const NEEDS_DESKTOP = "Importing to League needs the desktop app.";
@@ -203,6 +204,12 @@ export async function lcuPlayerHistory(puuid: string, count: number): Promise<un
   const mock = lcuMock()?.playerHistory;
   if (!mock) throw new Error(NEEDS_DESKTOP);
   return mock({ puuid, count });
+}
+
+/** Level, ranks and champion mastery of a player, from the League client (raw JSON, read-only). */
+export async function lcuPlayer(puuid: string): Promise<unknown> {
+  if (isTauri) return tauriInvoke<unknown>("lcu_player", { puuid });
+  return (await lcuMock()?.player?.({ puuid })) ?? null;
 }
 
 /** The last game's end-of-game stats block from the League client (raw JSON, read-only). */

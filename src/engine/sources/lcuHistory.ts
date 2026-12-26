@@ -7,7 +7,8 @@
 // `participantIdentities: [{ player: { puuid } }]`. With one participant per game there are no
 // team totals, so no kill participation. Pure: no I/O.
 import type { Champion } from "../types";
-import type { PlayerProfile, RecentGame } from "./opggProfile";
+import { parseRanks } from "../account";
+import type { Mastery, PlayerProfile, RankEntry, RecentGame } from "./opggProfile";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -72,7 +73,8 @@ export function lcuPosition(lane?: string, role?: string): string | undefined {
   if (l === "TOP") return "TOP";
   if (l === "JUNGLE") return "JUNGLE";
   if (l === "MIDDLE" || l === "MID") return "MID";
-  if (l === "BOTTOM" || l === "BOT") return r === "DUO_SUPPORT" ? "SUPPORT" : r === "DUO_CARRY" ? "ADC" : undefined;
+  if (r.endsWith("SUPPORT")) return "SUPPORT";
+  if ((l === "BOTTOM" || l === "BOT") && r.endsWith("CARRY")) return "ADC";
   return undefined;
 }
 
@@ -121,6 +123,7 @@ export function parseLcuHistory(raw: unknown, championsByKey: Map<number, Champi
       queue,
       ...(position ? { position } : {}),
       ...(cs > 0 ? { cs } : {}),
+      ...(num(st.visionScore) !== undefined ? { vision: num(st.visionScore) } : {}),
       ...(Number.isFinite(t) ? { playedAt: new Date(t).toISOString() } : {}),
       ...(typeof st.firstBloodKill === "boolean" ? { firstBlood: st.firstBloodKill } : {}),
       ...(typeof st.firstBloodAssist === "boolean" ? { firstBloodAssist: st.firstBloodAssist } : {}),
@@ -135,16 +138,45 @@ export function parseLcuHistory(raw: unknown, championsByKey: Map<number, Champi
     .map((x) => x.g);
 }
 
+export interface ClientPlayer {
+  games: RecentGame[];
+  level?: number;
+  ranks?: RankEntry[];
+  mastery?: Mastery[];
+}
+
+/** Level, ranks and champion mastery of any player (`lcu_player`). Losses are only sent for yourself, so a record without them says nothing. */
+export function parseClientPlayer(raw: unknown, championsByKey: Map<number, Champion>): Omit<ClientPlayer, "games"> {
+  const o = isObj(raw) ? raw : {};
+  const level = num(o.level);
+  const mastery = (Array.isArray(o.mastery) ? o.mastery : []).flatMap((m): Mastery[] => {
+    const champion = isObj(m) ? championsByKey.get(num(m.championId) ?? 0) : undefined;
+    return champion ? [{ key: champion.id, level: num(m.championLevel) ?? 0, points: num(m.championPoints) ?? 0 }] : [];
+  });
+  return {
+    ...(level ? { level } : {}),
+    ...(Array.isArray(o.queues) ? { ranks: parseRanks(o.queues).map((r) => (r.losses ? r : { ...r, wins: 0 })) } : {}),
+    ...(mastery.length ? { mastery: mastery.sort((a, b) => b.points - a.points) } : {}),
+  };
+}
+
 /**
- * Fill a profile's recent games from the client's history. An OP.GG profile that already has
- * recent games is left as it is; one without gets the client's games; no OP.GG profile at all
- * gives a minimal one (rank and champion pool unknown) so the history tags still work.
+ * Fill a profile from the League client: recent games when OP.GG has none, level and rank when it
+ * doesn't know the player, and champion mastery. Without OP.GG the client alone makes a profile.
  */
-export function withLcuHistory(profile: PlayerProfile | undefined, riotId: string, games: RecentGame[]): PlayerProfile | undefined {
-  if (profile?.recent.length || !games.length) return profile;
+export function withClientPlayer(profile: PlayerProfile | undefined, riotId: string, client: ClientPlayer): PlayerProfile | undefined {
+  const { games, level, ranks, mastery } = client;
+  if (!profile && !games.length && !ranks && !mastery && !level) return undefined;
+  const base: PlayerProfile = profile ?? { riotId, ranks: [], recent: [], topChampions: [], source: ranks ? "client" : "lcu" };
+  const out: PlayerProfile = {
+    ...base,
+    ...(base.level === undefined && level ? { level } : {}),
+    ...(!base.ranks.length && ranks?.length ? { ranks, rank: ranks.find((r) => r.queue === "SOLORANKED") ?? ranks[0] } : {}),
+    ...(mastery ? { mastery } : {}),
+  };
+  if (out.recent.length || !games.length) return out;
   const newest = games.find((g) => g.playedAt)?.playedAt;
   const known = profile?.latestGameAt;
   const latestGameAt = newest && known ? (Date.parse(known) > Date.parse(newest) ? known : newest) : (newest ?? known);
-  const base: PlayerProfile = profile ?? { riotId, ranks: [], recent: [], topChampions: [], source: "lcu" };
-  return { ...base, recent: games, recentSource: "lcu", ...(latestGameAt ? { latestGameAt } : {}) };
+  return { ...out, recent: games, recentSource: "lcu", ...(latestGameAt ? { latestGameAt } : {}) };
 }

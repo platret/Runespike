@@ -239,7 +239,7 @@ function score(ctx: Context, item: Item, kind: PickKind, worth: number): Scored 
           : [item.statLines.slice(0, 2).join(" and "), item.statLines[0] ?? ""].find((line) => line.length <= REASON_LENGTH) ?? "";
   const critNote = itemCrit && ctx.crit && critNow <= 100 ? `Brings you to ${critNow}% crit` : "";
   const leading = counters[0] && points(counters[0].value) >= (coreIndex === 0 ? 14 : 8);
-  const counterText = counters.map((c) => read.needs[c.need].why);
+  const counterText = counters.flatMap((c) => [read.needs[c.need].why, read.needs[c.need].seen ?? ""]);
   const reasons = [...new Set(leading ? [...counterText, usual, critNote] : [usual, ...counterText, critNote])].filter(Boolean).slice(0, 3);
   const part = remaining > input.gold ? nextPart(input.data, item, ctx.inventory, input.gold) : undefined;
   return {

@@ -66,6 +66,7 @@ const words: Words = {
   "{name} has est. {n} MR": "{name} tem {n} de RM est.",
   "{name} has est. {n} HP": "{name} tem {n} de vida est.",
   "{name} is fed, {kda}": "{name} está muito forte, {kda}",
+  "{name} bought {item}": "{name} comprou {item}",
   "Tanky team: {names}": "Time tanque: {names}",
   "Lots of crowd control: {names}": "Muito controle de grupo: {names}",
   "Strong shields: {names}": "Escudos fortes: {names}",

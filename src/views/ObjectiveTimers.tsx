@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type Ref } from "react";
 import { useLayer } from "../app/layerStore";
-import type { DownInhibitor, ObjectiveTimer } from "../engine/objectives";
+import type { DownBuilding, ObjectiveTimer } from "../engine/objectives";
 import { t } from "../i18n";
 import { ObjectiveIcon } from "../ui/ObjectiveIcon";
 import { clock } from "../ui/format";
@@ -9,9 +9,10 @@ import type { LayerTimers } from "./layerView";
 import "./scoreboard.css";
 
 const SOON = 60;
+const MOST_DOWN = 4;
 const TICK_MS = 200;
 const EARLY: Partial<Record<ObjectiveTimer["id"], number>> = { grubs: 180, herald: 120 };
-const LANE: Record<NonNullable<DownInhibitor["lane"]>, string> = { top: "Top", mid: "Mid", bot: "Bot" };
+const LANE: Record<NonNullable<DownBuilding["lane"]>, string> = { top: "Top", mid: "Mid", bot: "Bot" };
 
 export const SAMPLE_TIMERS: LayerTimers = {
   started: 0,
@@ -20,7 +21,10 @@ export const SAMPLE_TIMERS: LayerTimers = {
     { id: "baron", at: 214, up: false },
   ],
   buffs: [{ id: "baron", ends: 97, ally: true }],
-  inhibitors: [{ lane: "mid", back: 171, ally: false }],
+  down: [
+    { id: "nexusTower", back: 88, ally: false },
+    { id: "inhibitor", lane: "mid", back: 171, ally: false },
+  ],
 };
 
 export function useGameTime(started: number): number {
@@ -39,7 +43,8 @@ const owner = (ally: boolean) => (ally ? "is-ally" : "is-enemy");
 export function TimerBar({ timers: view, now, style, barRef }: { timers: LayerTimers; now: number; style?: CSSProperties; barRef?: Ref<HTMLDivElement> }) {
   const timers = view.timers.filter((x) => now >= x.at - (EARLY[x.id] ?? Infinity) && (!x.leaves || now < x.leaves));
   const buffs = view.buffs.filter((b) => now < b.ends);
-  const inhibitors = view.inhibitors.filter((i) => now < i.back);
+  const down = view.down.filter((b) => now < b.back).slice(0, MOST_DOWN);
+  if (!timers.length && !buffs.length && !down.length) return null;
   return (
     <div className="nl-timers tnum" style={style} ref={barRef}>
       {timers.map(({ id, at }) => (
@@ -54,11 +59,11 @@ export function TimerBar({ timers: view, now, style, barRef }: { timers: LayerTi
           {clock(b.ends - now)}
         </span>
       ))}
-      {inhibitors.map((i) => (
-        <span key={`${i.ally}-${i.lane}`} className={`nl-timer is-inhibitor ${owner(i.ally)}`}>
-          <ObjectiveIcon id="inhibitor" />
-          {i.lane && <small>{t(LANE[i.lane])}</small>}
-          {clock(i.back - now)}
+      {down.map((b) => (
+        <span key={`${b.id}-${b.ally}-${b.lane}-${b.back}`} className={`nl-timer is-${b.id} ${owner(b.ally)} ${b.back - now <= SOON ? "is-soon" : ""}`}>
+          <ObjectiveIcon id={b.id} />
+          {b.lane && <small>{t(LANE[b.lane])}</small>}
+          {clock(b.back - now)}
         </span>
       ))}
     </div>

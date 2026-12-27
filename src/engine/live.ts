@@ -53,7 +53,7 @@ export interface AllGameDataRaw {
   };
   allPlayers?: LivePlayerRaw[];
   gameData?: { gameMode?: string; gameTime?: number; mapNumber?: number };
-  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; VictimName?: string; Assisters?: string[]; DragonType?: string; InhibKilled?: string }> };
+  events?: { Events?: Array<{ EventName: string; Result?: string; EventTime?: number; KillerName?: string; VictimName?: string; Assisters?: string[]; DragonType?: string; InhibKilled?: string; TurretKilled?: string }> };
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -61,12 +61,16 @@ const num = (v: unknown, fallback = 0): number => (typeof v === "number" && Numb
 
 const OBJECTIVE_KIND: Record<string, ObjectiveEvent["kind"]> = { DragonKill: "dragon", BaronKill: "baron", HeraldKill: "herald", HordeKill: "grubs" };
 
-const INHIBITOR = /^Barracks_T([12])_([LCR])/;
-const INHIBITOR_LANE: Record<string, ObjectiveEvent["lane"]> = { L: "top", C: "mid", R: "bot" };
+const BUILDING = /^(Inhib|Turret)_T(Order|Chaos|100|200)_L([012])_P(\d)/;
+const BUILDING_LANE = ["bot", "mid", "top"] as const;
+const NEXUS_TOWERS_FROM = 4;
 
-function inhibitorEvent(name: string, time: number): ObjectiveEvent[] {
-  const [, team, lane] = INHIBITOR.exec(name) ?? [];
-  return team ? [{ kind: "inhibitor", time, team: team === "1" ? "ORDER" : "CHAOS", lane: INHIBITOR_LANE[lane!] }] : [];
+function buildingEvent(name: string, time: number): ObjectiveEvent[] {
+  const [, type, side, lane, place] = BUILDING.exec(name) ?? [];
+  if (!type) return [];
+  const team = side === "Order" || side === "100" ? "ORDER" : "CHAOS";
+  if (type === "Inhib") return [{ kind: "inhibitor", time, team, lane: BUILDING_LANE[Number(lane)] }];
+  return Number(place) >= NEXUS_TOWERS_FROM ? [{ kind: "nexusTower", time, team }] : [];
 }
 
 type RawEvents = NonNullable<NonNullable<AllGameDataRaw["events"]>["Events"]>;
@@ -96,7 +100,7 @@ function fightsOf(events: RawEvents, byName: Map<string, PlayerState>, me: Playe
 function objectiveEvents(events: RawEvents, byName: Map<string, PlayerState>): ObjectiveEvent[] {
   return events.flatMap((e) => {
     if (typeof e?.EventTime !== "number") return [];
-    if (e.EventName === "InhibKilled") return inhibitorEvent(str(e.InhibKilled), e.EventTime);
+    if (e.EventName === "InhibKilled" || e.EventName === "TurretKilled") return buildingEvent(str(e[e.EventName]), e.EventTime);
     const kind = OBJECTIVE_KIND[str(e.EventName)];
     if (!kind) return [];
     const team = byName.get(str(e.KillerName).toLowerCase())?.team;

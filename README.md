@@ -90,7 +90,7 @@ A small card weighs both as a percentage and says why: your lane opponent is dea
 <td valign="top">
 
 **Timers**<br>
-Dragon, Voidgrubs, Herald, Baron and inhibitors count down at the top of the screen. League's own camp timers can go on the minimap.
+Dragon, Voidgrubs, Herald and Baron count down at the top of the screen, and so do inhibitors and Nexus towers until they come back. League's own camp timers can go on the minimap.
 
 </td>
 <td valign="top">

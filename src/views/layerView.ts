@@ -10,7 +10,7 @@ import type { HudModel } from "./MiniHud";
 import { SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings, type ScanRegion } from "./hudSettings";
 import type { LoadingPlayerTags } from "./loadingTagSpot";
 import type { LaneCoach } from "../engine/laneCoach";
-import type { Objectives } from "../engine/objectives";
+import type { DownBuilding, Objectives } from "../engine/objectives";
 
 /** Main → HUD: the view changed (only the changed top-level keys, unless `full`). */
 export const HUD_VIEW_EVENT = "hud-view";
@@ -105,7 +105,8 @@ export interface LayerBadge extends BadgeData {
   best: boolean;
 }
 
-export interface LayerTimers extends Pick<Objectives, "timers" | "buffs" | "inhibitors"> {
+export interface LayerTimers extends Pick<Objectives, "timers" | "buffs"> {
+  down: DownBuilding[];
   started: number;
 }
 

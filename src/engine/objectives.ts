@@ -15,7 +15,10 @@ export interface TeamBuff {
   ally: boolean;
 }
 
-export interface DownInhibitor {
+export type BuildingId = "inhibitor" | "nexusTower";
+
+export interface DownBuilding {
+  id: BuildingId;
   lane?: "top" | "mid" | "bot";
   back: number;
   ally: boolean;
@@ -25,7 +28,6 @@ export interface Objectives {
   timers: ObjectiveTimer[];
   dragons: { ally: number; enemy: number };
   buffs: TeamBuff[];
-  inhibitors: DownInhibitor[];
 }
 
 const MIN = 60;
@@ -34,7 +36,10 @@ const ELDER_RESPAWN = 6 * MIN;
 const BARON = { first: 20 * MIN, respawn: 6 * MIN };
 const GRUBS = { first: 8 * MIN, leaves: 14 * MIN + 45 };
 const HERALD = { first: 15 * MIN, leaves: 19 * MIN + 45 };
-const INHIBITOR_RESPAWN = 5 * MIN;
+const BUILDING_RESPAWN: Record<BuildingId, Record<string, number>> = {
+  inhibitor: { CLASSIC: 5 * MIN, ARAM: 250, KIWI: 250 },
+  nexusTower: { CLASSIC: 3 * MIN },
+};
 const BUFF: Record<TeamBuff["id"], number> = { baron: 3 * MIN, elder: 2.5 * MIN };
 const SOUL = 4;
 
@@ -61,8 +66,16 @@ export function objectives(snap: Pick<GameSnapshot, "gameMode" | "gameTime" | "l
     timers: timers.sort((a, b) => a.at - b.at),
     dragons: { ally, enemy },
     buffs: [...buff("baron", lastBaron), ...buff("elder", last(drakes.filter((e) => e.elder)))],
-    inhibitors: of("inhibitor")
-      .map((e): DownInhibitor => ({ ...(e.lane ? { lane: e.lane } : {}), back: e.time + INHIBITOR_RESPAWN, ally: e.team === snap.me.team }))
-      .filter((i) => now < i.back),
   };
+}
+
+export function respawns(snap: Pick<GameSnapshot, "gameMode" | "gameTime" | "loading" | "events" | "me">): DownBuilding[] {
+  if (snap.loading) return [];
+  return (snap.events ?? [])
+    .flatMap(({ kind, time, team, lane }): DownBuilding[] => {
+      const wait = kind === "inhibitor" || kind === "nexusTower" ? BUILDING_RESPAWN[kind][snap.gameMode ?? ""] : undefined;
+      if (!wait || snap.gameTime >= time + wait) return [];
+      return [{ id: kind as BuildingId, back: time + wait, ally: team === snap.me.team, ...(lane && snap.gameMode === "CLASSIC" ? { lane } : {}) }];
+    })
+    .sort((a, b) => a.back - b.back);
 }

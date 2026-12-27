@@ -6,7 +6,7 @@ import { comparison } from "../engine/compare";
 import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
 import { liveGoal, reached, type Goal } from "../engine/goals";
 import type { GameModeKind } from "../engine/mode";
-import { objectives } from "../engine/objectives";
+import { objectives, respawns } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
 import { opggPosition } from "../engine/sources/opgg";
 import { rankLabel, scoutTags, summarizeProfile, type PlayerProfile } from "../engine/sources/opggProfile";
@@ -321,6 +321,7 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
   const lane = laner && mine ? laneResult(table?.rows, mine.id, data) : undefined;
   const live = game && !game.loading && !cs ? game : undefined;
   const bot = (role === "adc" || role === "support") && (!live || live.gameTime < BOT_LANE_ENDS) ? botLaneOf(o, allies, enemies) : undefined;
+  const down = live ? respawns(live) : [];
   const ally = damageOf(allyChamps);
   const enemy = damageOf(enemyChamps);
 
@@ -359,6 +360,7 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
     goldHistory: live && o.power?.teamsComparable ? o.timeline.map((s) => ({ t: s.t, diff: (s.teamItemGold - s.enemyItemGold) * TEAM })) : [],
     gameTime: live ? Math.floor(live.gameTime) : 0,
     ...(live && objectives(live) ? { objectives: objectives(live) } : {}),
+    ...(down.length ? { down } : {}),
     ...(bot ? { botLane: bot.lane } : {}),
     ...(live && sr && o.goal ? { goal: goalOf(o.goal, live) } : {}),
   };

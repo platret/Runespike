@@ -5,7 +5,7 @@ import type { CounterCard } from "../engine/counterplay";
 import type { Comparison } from "../engine/compare";
 import type { PickOption, VerdictTone } from "../engine/pickOptions";
 import type { GameModeKind } from "../engine/mode";
-import type { Objectives } from "../engine/objectives";
+import type { DownBuilding, Objectives } from "../engine/objectives";
 import type { ScoutTag } from "../engine/sources/opggProfile";
 import type { TierPosition } from "../engine/sources/tierlists";
 import type { Lang } from "../i18n";
@@ -229,6 +229,7 @@ export interface BoardView {
   kills?: { ally: number; enemy: number };
   gameTime: number;
   objectives?: Objectives;
+  down?: DownBuilding[];
   botLane?: BoardBotLane;
   goal?: BoardGoal;
 }

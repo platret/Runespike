@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { initBoard, showPage, useBoard, useBoardPage } from "../app/boardStore";
 import { broadcast, isTauri, on, setMatchWindow, startDrag, startResize, type ResizeDirection } from "../bridge";
 import type { PickReason } from "../engine/counterPicks";
-import type { DownInhibitor } from "../engine/objectives";
+import type { DownBuilding } from "../engine/objectives";
 import { signedPct } from "../engine/pickOptions";
 import { t, tf, useLanguage } from "../i18n";
 import { BuildCards } from "../ui/BuildCards";
@@ -29,7 +29,7 @@ export { initBoard };
 
 const LIVE_STATS_OFF = "Live stats are off, so there are no win rates to compare.";
 const NO_RATES = "The stats site didn't answer, so there are no win rates right now.";
-const LANE: Record<NonNullable<DownInhibitor["lane"]>, string> = { top: "Top", mid: "Mid", bot: "Bot" };
+const LANE: Record<NonNullable<DownBuilding["lane"]>, string> = { top: "Top", mid: "Mid", bot: "Bot" };
 
 function reasonText(r: PickReason): string {
   if (r.k === "burst") return t("Bursts their squishy team");
@@ -434,11 +434,14 @@ function LaneRate({ v: { lane, laner } }: { v: BoardView }) {
   );
 }
 
-function Timers({ v: { objectives: o, gameTime } }: { v: BoardView }) {
-  if (!o) return null;
+const buildingName = ({ id, ally, lane }: DownBuilding) =>
+  id === "nexusTower" ? t(ally ? "Your Nexus tower" : "Their Nexus tower") : tf(ally ? "Your inhibitor {lane}" : "Their inhibitor {lane}", { lane: lane ? t(LANE[lane]) : "" });
+
+function Timers({ v: { objectives: o, down = [], gameTime } }: { v: BoardView }) {
+  if (!o && !down.length) return null;
   return (
     <ul className="bd-timers">
-      {o.timers.map((x) => (
+      {o?.timers.map((x) => (
         <li key={x.id} className={x.up ? "is-up" : x.at - gameTime <= 60 ? "is-soon" : ""}>
           <ObjectiveIcon id={x.id} />
           <span>{t(OBJECTIVE[x.id])}</span>
@@ -446,18 +449,18 @@ function Timers({ v: { objectives: o, gameTime } }: { v: BoardView }) {
           <span className="bd-dim tnum">{x.up ? (x.leaves ? tf("until {time}", { time: clock(x.leaves) }) : "") : tf("at {time}", { time: clock(x.at) })}</span>
         </li>
       ))}
-      {o.buffs.map((b) => (
+      {o?.buffs.map((b) => (
         <li key={`buff-${b.id}`} className={b.ally ? "is-ally" : "is-enemy"}>
           <ObjectiveIcon id={b.id} />
           <span>{tf(b.ally ? "Your {buff} buff" : "Their {buff} buff", { buff: t(OBJECTIVE[b.id]) })}</span>
           <b className="tnum">{clock(b.ends - gameTime)}</b>
         </li>
       ))}
-      {o.inhibitors.map((i) => (
-        <li key={`${i.ally}-${i.lane}`} className={i.ally ? "is-ally" : "is-enemy"}>
-          <ObjectiveIcon id="inhibitor" />
-          <span>{tf(i.ally ? "Your inhibitor {lane}" : "Their inhibitor {lane}", { lane: i.lane ? t(LANE[i.lane]) : "" })}</span>
-          <b className="tnum">{clock(i.back - gameTime)}</b>
+      {down.map((b) => (
+        <li key={`${b.id}-${b.ally}-${b.lane}-${b.back}`} className={b.ally ? "is-ally" : "is-enemy"}>
+          <ObjectiveIcon id={b.id} />
+          <span>{buildingName(b)}</span>
+          <b className="tnum">{clock(b.back - gameTime)}</b>
         </li>
       ))}
     </ul>
@@ -476,7 +479,7 @@ function GoalNow({ goal }: { goal: BoardGoal }) {
 
 function Status({ v }: { v: BoardView }) {
   const o = v.objectives;
-  if (!v.gold && !o) return null;
+  if (!v.gold && !o && !v.down) return null;
   return (
     <div className="bd-status">
       {v.gold && v.kills && (

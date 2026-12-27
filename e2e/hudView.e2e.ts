@@ -215,15 +215,31 @@ test("objective timers run at the top of the screen and leave with their switch"
   const hud = await openHud(context);
   const game = riftGame();
   game.gameData.gameTime = 1430;
-  Object.assign(game, { events: { Events: [{ EventName: "BaronKill", EventTime: 1400, KillerName: "Nobody" }, { EventName: "InhibKilled", EventTime: 1420, InhibKilled: "Barracks_T2_C1" }] } });
+  Object.assign(game, { events: { Events: [{ EventName: "BaronKill", EventTime: 1400, KillerName: "Nobody" }, { EventName: "InhibKilled", EventTime: 1420, InhibKilled: "Inhib_TChaos_L1_P1_1931666598_0" }, { EventName: "TurretKilled", EventTime: 1425, TurretKilled: "Turret_TChaos_L1_P4_392430785_0" }] } });
   await emit(page, "live-game", game);
   const bar = hud.locator(".nl-timers");
   await expect(bar.locator(".nl-timer.is-dragon")).toHaveText("Up");
   await expect(bar.locator(".nl-timer.is-baron")).toHaveText(/^5:[23]\d$/);
   await expect(bar.locator(".is-inhibitor.is-enemy")).toHaveText(/^Mid4:[45]\d$/);
+  await expect(bar.locator(".is-nexusTower.is-enemy")).toHaveText(/^2:[45]\d$/);
   await expect(bar.locator(".nl-timer.is-baron")).toHaveText("5:27");
   await act(page, "updateSettings", { objectiveTimers: false });
   await expect(bar).toHaveCount(0);
+});
+
+test("ARAM shows only the inhibitors that are down", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = liveGame();
+  game.gameData.gameMode = "ARAM";
+  game.gameData.gameTime = 700;
+  await emit(page, "live-game", game);
+  const bar = hud.locator(".nl-timers");
+  await expect(hud.locator(".nl-hud")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  await emit(page, "live-game", { ...game, events: { Events: [{ EventName: "InhibKilled", EventTime: 690, InhibKilled: "Inhib_TOrder_L1_P1_196971597_0" }] } });
+  await expect(bar.locator(".nl-timer")).toHaveCount(1);
+  await expect(bar.locator(".nl-timer.is-inhibitor")).toHaveText(/^[34]:\d\d$/);
 });
 
 test("lane coach: push against freeze under the timers, away while Tab is held", async ({ start, context }) => {

@@ -13,7 +13,7 @@ import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
 import { NOTHING_SAID, nextCallout } from "../engine/callouts";
 import { coachMemory, type Habits } from "../engine/coachLog";
 import { NO_WATCH, laneCoach, watchDeaths } from "../engine/laneCoach";
-import { objectives } from "../engine/objectives";
+import { objectives, respawns } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
 import type { GameSnapshot } from "../engine/types";
 import { statName } from "../engine/statPicks";
@@ -74,10 +74,10 @@ function useStarted(game: GameSnapshot | null): number {
 
 function useTimers(game: GameSnapshot | null, on: boolean, started: number): LayerTimers | null {
   return useMemo(() => {
-    const found = game && on ? objectives(game) : undefined;
-    if (!found) return null;
-    const { timers, buffs, inhibitors } = found;
-    return { started, timers, buffs, inhibitors };
+    if (!game || !on) return null;
+    const { timers = [], buffs = [] } = objectives(game) ?? {};
+    const down = respawns(game);
+    return timers.length || down.length ? { started, timers, buffs, down } : null;
   }, [game, on, started]);
 }
 

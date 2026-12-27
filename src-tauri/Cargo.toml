@@ -1,6 +1,6 @@
 [package]
 name = "nexis-overlay"
-version = "2.3.0"
+version = "2.3.1"
 description = "Next-item overlay for League of Legends, based on NexisOverlay"
 license = "MIT"
 edition = "2021"

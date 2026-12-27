@@ -168,7 +168,7 @@ export interface PlayerState {
 }
 
 export interface ObjectiveEvent {
-  kind: "dragon" | "baron" | "herald" | "grubs" | "inhibitor";
+  kind: "dragon" | "baron" | "herald" | "grubs" | "inhibitor" | "nexusTower";
   time: number;
   team?: "ORDER" | "CHAOS";
   elder?: boolean;

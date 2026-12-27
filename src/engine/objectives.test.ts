@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseLiveGame } from "./live";
-import { objectives } from "./objectives";
+import { objectives, respawns } from "./objectives";
 import type { GameSnapshot, ObjectiveEvent } from "./types";
 
 const at = (gameTime: number, events: ObjectiveEvent[] = [], patch: Partial<GameSnapshot> = {}) =>
   objectives({ gameMode: "CLASSIC", gameTime, events, me: { team: "ORDER" } as GameSnapshot["me"], ...patch });
+const down = (gameTime: number, events: ObjectiveEvent[], patch: Partial<GameSnapshot> = {}) =>
+  respawns({ gameMode: "CLASSIC", gameTime, events, me: { team: "ORDER" } as GameSnapshot["me"], ...patch });
 const timer = (o: ReturnType<typeof at>, id: string) => o?.timers.find((x) => x.id === id);
 const drake = (time: number, team: "ORDER" | "CHAOS" = "ORDER"): ObjectiveEvent => ({ kind: "dragon", time, team });
 
@@ -52,8 +54,21 @@ describe("objective timers", () => {
 
   it("counts down to a destroyed inhibitor coming back", () => {
     const events: ObjectiveEvent[] = [{ kind: "inhibitor", time: 1500, team: "CHAOS", lane: "mid" }, { kind: "inhibitor", time: 1600, team: "ORDER", lane: "bot" }];
-    expect(at(1700, events)?.inhibitors).toEqual([{ lane: "mid", back: 1800, ally: false }, { lane: "bot", back: 1900, ally: true }]);
-    expect(at(1800, events)?.inhibitors.map((i) => i.lane)).toEqual(["bot"]);
+    expect(down(1700, events)).toEqual([{ id: "inhibitor", lane: "mid", back: 1800, ally: false }, { id: "inhibitor", lane: "bot", back: 1900, ally: true }]);
+    expect(down(1800, events).map((b) => b.lane)).toEqual(["bot"]);
+    expect(down(1700, events, { loading: true })).toEqual([]);
+  });
+
+  it("brings Nexus towers back after three minutes, the next one first", () => {
+    const events: ObjectiveEvent[] = [{ kind: "inhibitor", time: 1500, team: "CHAOS", lane: "mid" }, { kind: "nexusTower", time: 1530, team: "CHAOS" }, { kind: "nexusTower", time: 1540, team: "CHAOS" }];
+    expect(down(1600, events).map((b) => [b.id, b.back])).toEqual([["nexusTower", 1710], ["nexusTower", 1720], ["inhibitor", 1800]]);
+    expect(down(1720, events).map((b) => b.id)).toEqual(["inhibitor"]);
+  });
+
+  it("knows ARAM's shorter wait, and stays quiet where the wait isn't known", () => {
+    const events: ObjectiveEvent[] = [{ kind: "inhibitor", time: 600, team: "ORDER", lane: "mid" }, { kind: "nexusTower", time: 610, team: "ORDER" }];
+    for (const gameMode of ["ARAM", "KIWI"]) expect(down(700, events, { gameMode })).toEqual([{ id: "inhibitor", back: 850, ally: true }]);
+    expect(down(700, events, { gameMode: "SWIFTPLAY" })).toEqual([]);
   });
 
   it("only speaks for a normal Rift game that has started", () => {
@@ -77,8 +92,12 @@ describe("live events", () => {
             { EventName: "DragonKill", EventTime: 400, KillerName: "Me", DragonType: "Fire" },
             { EventName: "HordeKill", EventTime: 500, KillerName: "Foe" },
             { EventName: "DragonKill", EventTime: 690, KillerName: "Minion_T200", DragonType: "Elder" },
-            { EventName: "InhibKilled", EventTime: 695, KillerName: "Me", InhibKilled: "Barracks_T2_R1" },
+            { EventName: "InhibKilled", EventTime: 695, KillerName: "Me", InhibKilled: "Inhib_TChaos_L0_P1_2971077479_0" },
             { EventName: "InhibKilled", EventTime: 696, KillerName: "Me", InhibKilled: "Something_New" },
+            { EventName: "InhibKilled", EventTime: 697, KillerName: "Foe", InhibKilled: "Inhib_TOrder_L2_P1_2669080337_0" },
+            { EventName: "TurretKilled", EventTime: 698, KillerName: "Me", TurretKilled: "Turret_TChaos_L1_P3_2254202041_0" },
+            { EventName: "TurretKilled", EventTime: 699, KillerName: "Me", TurretKilled: "Turret_TChaos_L1_P4_392430785_0" },
+            { EventName: "TurretKilled", EventTime: 700, KillerName: "Foe", TurretKilled: "Turret_TOrder_L1_P5_3625540808_0" },
           ],
         },
       } as unknown as Parameters<typeof parseLiveGame>[0],
@@ -89,6 +108,9 @@ describe("live events", () => {
       { kind: "grubs", time: 500, team: "CHAOS" },
       { kind: "dragon", time: 690, elder: true },
       { kind: "inhibitor", time: 695, team: "CHAOS", lane: "bot" },
+      { kind: "inhibitor", time: 697, team: "ORDER", lane: "top" },
+      { kind: "nexusTower", time: 699, team: "CHAOS" },
+      { kind: "nexusTower", time: 700, team: "ORDER" },
     ]);
   });
 });

@@ -6,7 +6,7 @@ import { defineConfig } from "vite";
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
 
 /** Goes into the address of every file in public/scene. Raise it with each new render. */
-const SCENE = 1;
+const SCENE = 2;
 
 export default defineConfig({
   plugins: [react(), { name: "app-version", transformIndexHtml: (html) => html.replace("%APP_VERSION%", version).replaceAll("%SCENE%", String(SCENE)) }],

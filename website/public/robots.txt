@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://runespike.alexplatret.com/sitemap.xml

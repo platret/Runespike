@@ -1,0 +1,342 @@
+/* Without motion: two still screens, the river at dusk and the lane from above. With it (html.motion): one screen that
+   stays put while the scroll carries the camera from the first to the second. --p runs 0 to 1. */
+.hero {
+  position: relative;
+  color: var(--cream);
+  background: var(--deep);
+}
+.stage,
+.ingame {
+  position: relative;
+  height: 100svh;
+  overflow: hidden;
+}
+.scene,
+.scene > *,
+.scene img,
+.ingame-scene img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scene img,
+.scene video,
+.scene canvas,
+.ingame-scene img {
+  object-fit: cover;
+}
+.scene video,
+.scene canvas {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.scene video[data-ready] {
+  opacity: 1;
+}
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(4 16 18 / 0.62), rgb(4 16 18 / 0) 42%);
+}
+
+.bar {
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px var(--pad);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 1.625rem/1 var(--display);
+  text-decoration: none;
+}
+.brand svg {
+  width: 34px;
+}
+.bar nav {
+  display: flex;
+  gap: 28px;
+  font-weight: 550;
+}
+.bar nav a {
+  padding-block: 10px;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .bar nav a:hover {
+    text-decoration: underline;
+  }
+}
+
+.opening {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: clamp(92px, 15svh, 170px) var(--pad) 0;
+}
+.hero h1 {
+  display: flex;
+  justify-content: space-between;
+  font-size: min(11.2vw, 21.5svh);
+  line-height: 0.8;
+  letter-spacing: -0.03em;
+}
+.hero h1 .right {
+  text-align: right;
+}
+.pitch {
+  width: min(27vw, 400px);
+  min-width: 300px;
+  margin-top: clamp(24px, 4.5svh, 48px);
+}
+.pitch > p:first-child {
+  font-size: clamp(1.0625rem, 1.35vw, 1.25rem);
+  line-height: 1.45;
+}
+.pitch .button {
+  margin-block: 24px 14px;
+}
+.pitch .fine {
+  color: #d5dccb;
+}
+
+.hud-note {
+  position: absolute;
+  left: var(--pad);
+  top: clamp(72px, 12svh, 120px);
+  width: min(34vw, 460px);
+}
+.hud-note h2 {
+  font-size: clamp(2.5rem, 4.6vw, 4.5rem);
+}
+.hud-note p {
+  margin-top: 18px;
+  font-size: clamp(1rem, 1.2vw, 1.125rem);
+}
+.ingame::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(4 18 18 / 0.86), rgb(4 18 18 / 0.5) 34%, rgb(4 18 18 / 0) 58%);
+}
+.hud-note,
+.hud-panel,
+.hud-timers {
+  z-index: 2;
+}
+.hud-panel,
+.hud-timers {
+  position: absolute;
+  height: auto;
+}
+.hud-panel {
+  right: clamp(20px, 9vw, 170px);
+  bottom: clamp(20px, 5svh, 56px);
+  width: clamp(340px, 34vw, 540px);
+  filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.45));
+}
+.hud-timers {
+  top: 0;
+  left: 50%;
+  width: clamp(168px, 15vw, 224px);
+  translate: -50% 0;
+}
+
+.motion .hero {
+  height: 360svh;
+}
+.motion .stage {
+  position: sticky;
+  top: 0;
+}
+/* The canvas takes over from the film as soon as the scroll starts; both show the same first frame. */
+.motion .scene canvas[data-ready] {
+  opacity: calc(var(--p, 0) * 60);
+  transition: none;
+}
+.motion .scene::after {
+  opacity: calc(1 - var(--p, 0) * 6);
+}
+.motion .bar {
+  opacity: calc(1 - var(--p, 0) * 9);
+}
+.motion h1 .left,
+.motion .pitch {
+  transform: translateX(calc(var(--p, 0) * -190vw));
+  opacity: calc(1.35 - var(--p, 0) * 7);
+}
+.motion h1 .right {
+  transform: translateX(calc(var(--p, 0) * 190vw));
+  opacity: calc(1.35 - var(--p, 0) * 7);
+}
+.motion .pitch {
+  transform: translateX(calc(var(--p, 0) * -120vw));
+}
+/* The same screen again on top: what the overlay shows arrives once the camera is up. --hud runs 0 to 1. */
+.motion .ingame {
+  --hud: clamp(0, (var(--p, 0) - 0.68) * 8, 1);
+  position: sticky;
+  top: 0;
+  margin-top: -100svh;
+  background: none;
+  pointer-events: none;
+}
+.motion .ingame-scene {
+  display: none;
+}
+.motion .hero[data-still] .ingame-scene {
+  display: block;
+  opacity: var(--hud);
+}
+.motion .hero[data-away] :is(.bar, .pitch) {
+  pointer-events: none;
+}
+.motion .ingame::before,
+.motion .hud-note,
+.motion .hud-panel,
+.motion .hud-timers {
+  opacity: var(--hud);
+}
+.motion .hud-panel {
+  transform: translateY(calc((1 - var(--hud)) * 90px));
+}
+.motion .hud-timers {
+  transform: translateY(calc((1 - var(--hud)) * -100%));
+}
+
+@media (max-width: 900px) {
+  .pitch {
+    width: 42vw;
+  }
+  .hud-note {
+    width: min(64vw, 460px);
+  }
+}
+
+@media not all and (min-aspect-ratio: 4/5) {
+  .scene::after {
+    background: linear-gradient(180deg, rgb(3 14 17 / 0.3), rgb(3 14 17 / 0) 30%, rgb(3 14 17 / 0) 56%, rgb(3 14 17 / 0.88) 82%);
+  }
+  .opening {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 76px var(--pad) max(22px, env(safe-area-inset-bottom));
+  }
+  .hero h1 {
+    display: block;
+    font-size: min(17.4vw, 11.5svh);
+    line-height: 0.82;
+  }
+  .hero h1 br {
+    display: none;
+  }
+  .hero h1 span {
+    display: block;
+    text-align: left;
+  }
+  .hero h1 .right {
+    text-align: left;
+  }
+  .pitch {
+    width: 100%;
+    max-width: 520px;
+    margin: 0;
+  }
+  .pitch .button {
+    width: 100%;
+    margin-block: 16px 10px;
+  }
+  .bar {
+    padding-block: 14px;
+  }
+  .bar nav a:not(:last-child) {
+    display: none;
+  }
+  .hud-note {
+    top: 72px;
+    width: auto;
+    right: var(--pad);
+    max-width: 560px;
+  }
+  .hud-panel {
+    right: 50%;
+    translate: 50% 0;
+    width: min(calc(100vw - 24px), 480px);
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .ingame::before {
+    background: linear-gradient(180deg, rgb(4 18 18 / 0.9), rgb(4 18 18 / 0.55) 34%, rgb(4 18 18 / 0) 52%);
+  }
+}
+
+/* Little height: phones on their side, and browsers zoomed in or set to large text. */
+@media (max-height: 32.5em) and (min-aspect-ratio: 4/5) {
+  .opening {
+    padding-top: 58px;
+  }
+  .hero h1 {
+    font-size: min(11.2vw, 17svh);
+  }
+  .pitch {
+    min-width: 0;
+    width: 37vw;
+    max-width: none;
+    margin-top: 12px;
+  }
+  .pitch > p:first-child {
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .pitch .button {
+    min-height: 44px;
+    margin-block: 10px 6px;
+  }
+  .hud-note {
+    top: 48px;
+    width: 42vw;
+  }
+  .hud-note h2 {
+    font-size: 1.75rem;
+  }
+  .hud-note p {
+    margin-top: 8px;
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+  .hud-panel {
+    right: var(--pad);
+    width: min(44vw, 380px);
+  }
+}
+@media (max-height: 345px) and (min-aspect-ratio: 4/5) {
+  .pitch {
+    width: 48vw;
+  }
+}
+/* Even less: everything in one column that scrolls. The script in index.html leaves the motion out here. */
+@media (max-height: 299px) {
+  html:not(.motion) :is(.stage, .ingame) {
+    height: auto;
+    min-height: 100svh;
+    padding-bottom: 24px;
+  }
+  html:not(.motion) :is(.opening, .hud-note, .hud-panel) {
+    position: relative;
+    inset: auto;
+    translate: none;
+  }
+  html:not(.motion) :is(.hud-note, .hud-panel) {
+    width: auto;
+    max-width: calc(100% - 2 * var(--pad));
+    margin: 48px var(--pad) 0;
+  }
+}

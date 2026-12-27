@@ -1,0 +1,242 @@
+:root {
+  --ink: #0b2120;
+  --ink-2: #3d5552;
+  --stone: #d8e1db;
+  --stone-2: #c5d1ca;
+  --deep: #061514;
+  --deep-2: #0c2523;
+  --deep-3: #133230;
+  --cream: #f5ecd6;
+  --cream-2: #b9c4b6;
+  --gold: #dca640;
+  --gold-hi: #f0c264;
+  --gold-lo: #8f6420;
+  --teal: #19d3c5;
+  --display: "Grenze", "Iowan Old Style", Georgia, serif;
+  --text: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --pad: clamp(20px, 4.4vw, 72px);
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--deep);
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 400 1.0625rem/1.55 var(--text);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+ol,
+ul {
+  list-style: none;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+img,
+video,
+canvas,
+svg {
+  display: block;
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+::selection {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.wrap {
+  width: 100%;
+  max-width: calc(1320px + var(--pad) * 2);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip {
+  position: fixed;
+  z-index: 50;
+  top: 8px;
+  left: 8px;
+  padding: 10px 16px;
+  background: var(--cream);
+  color: var(--ink);
+  transform: translateY(-200%);
+}
+.skip:focus {
+  transform: none;
+}
+
+/* The one button. Cut like the gold frame of the mark: a lit upper face and a darker lower one. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0 28px 1px;
+  background: linear-gradient(176deg, var(--gold-hi) 0 49.5%, var(--gold) 50%);
+  color: #1d1405;
+  font-weight: 700;
+  font-size: 1.125rem;
+  text-decoration: none;
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
+  transition: transform 0.14s var(--out), filter 0.14s;
+}
+.button:active {
+  transform: scale(0.975);
+}
+@media (hover: hover) {
+  .button:hover {
+    filter: brightness(1.08);
+  }
+}
+.button:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 4px var(--ink);
+}
+.fine {
+  font-size: 0.9375rem;
+}
+
+.dock {
+  position: fixed;
+  z-index: 30;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  background: var(--deep);
+  color: var(--cream);
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(245 236 214 / 0.16), 0 10px 30px rgb(0 0 0 / 0.28);
+  transform: translateY(calc(100% + 32px));
+  transition: transform 0.32s var(--out);
+}
+.dock[data-on] {
+  transform: none;
+}
+.dock-home {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+.dock-home svg {
+  width: 26px;
+}
+.dock-get {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  margin-right: 4px;
+  padding: 0 16px;
+  border-radius: 7px;
+  background: var(--gold);
+  color: #1d1405;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.lost {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 28px;
+  padding: var(--pad);
+  background: var(--deep);
+  color: var(--cream);
+  text-align: center;
+}
+.lost-mark {
+  width: 96px;
+}
+.lost h1 {
+  font-size: clamp(2.5rem, 7vw, 5rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+/* Windows high contrast drops backgrounds and shadows, and the cut corners would hide an outline. */
+@media (forced-colors: active) {
+  .button,
+  .sound-play {
+    clip-path: none;
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+  }
+  .button:focus-visible,
+  .sound-play:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+  .pillar:focus-visible {
+    outline: 3px solid Highlight;
+  }
+}

@@ -19,7 +19,6 @@ The item list on the page is not a mock-up: `src/demo/advice.ts` imports the app
 | `public/shots/` | `npx tsx website/scripts/capture.ts` (from the repository root) photographs the real app with a made-up game, then `SHOTS_DIR=… node scripts/pictures.mjs shots` |
 | `public/scene/` | `scene/lane.py` in Blender, then `SCENE_DIR=… node scripts/pictures.mjs scene` |
 | `public/demo/`, `src/demo/advice-data.json` | `node scripts/demo-icons.mjs` and `npx tsx scripts/build-demo-data.ts` |
-| `src/demo/voice.json` | `node scripts/voice-shapes.mjs`, from the app's own voice clips |
 | `public/og.jpg` | `node scripts/og.mjs` |
 
 The capture script needs the app's packages (`npm ci` in the repository root), the scene needs Blender, and the picture scripts need `ffmpeg` and `cwebp`.

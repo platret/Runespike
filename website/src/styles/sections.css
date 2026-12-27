@@ -370,129 +370,6 @@
   }
 }
 
-/* ---------- Voice: one gold field ---------- */
-.voice {
-  background: var(--gold);
-  color: #221605;
-  padding-block: clamp(72px, 8vw, 120px);
-}
-.voice-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 14px 40px;
-}
-.voice h2 {
-  font-size: clamp(2rem, 3vw, 2.75rem);
-}
-.langs,
-.clips,
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.langs button {
-  min-height: 44px;
-  padding-inline: 6px;
-  font-weight: 600;
-}
-.langs button[aria-pressed="true"] {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 0.3em;
-}
-.says {
-  display: grid;
-  align-content: end;
-  min-height: 2.6em;
-  margin-top: clamp(28px, 5vw, 72px);
-  font: 700 clamp(3.25rem, 10.4vw, 10rem)/0.86 var(--display);
-  letter-spacing: -0.025em;
-}
-.says .line {
-  text-wrap: balance;
-}
-.line > span {
-  transition: opacity 0.12s linear;
-}
-.says[data-playing] .line > span {
-  opacity: 0.32;
-}
-.says[data-playing] .line > span[data-said] {
-  opacity: 1;
-}
-.sound {
-  display: flex;
-  align-items: center;
-  gap: clamp(16px, 2vw, 28px);
-  margin-top: clamp(28px, 4vw, 56px);
-}
-.sound-play {
-  flex: none;
-  display: grid;
-  place-items: center;
-  background: #221605;
-  color: var(--gold-hi);
-  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-  width: 88px;
-  height: 88px;
-  transition: transform 0.14s var(--out);
-}
-.sound-play:active {
-  transform: scale(0.95);
-}
-.sound-play svg {
-  width: 28px;
-  fill: currentColor;
-}
-.sound-play:focus-visible {
-  outline: none;
-  background: #fff6df;
-  color: #221605;
-}
-.bars {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: clamp(2px, 0.4vw, 6px);
-  height: 88px;
-}
-.bars i {
-  flex: 1;
-  height: 100%;
-  background: #221605;
-  opacity: 0.34;
-  transform: scaleY(var(--h));
-  transition: transform 0.35s var(--out), opacity 0.1s;
-}
-.bars i[data-said] {
-  opacity: 1;
-}
-.clips {
-  margin-top: clamp(24px, 3vw, 40px);
-}
-.clips button,
-.tags button {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 7px;
-  font-weight: 600;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-  transition: transform 0.14s var(--out);
-}
-.clips button:active,
-.tags button:active {
-  transform: scale(0.97);
-}
-.clips button[aria-pressed="true"] {
-  background: #221605;
-  color: #ffe9b8;
-}
-.voice :focus-visible {
-  outline-color: #221605;
-}
-
 /* ---------- Ten players: pale stone again ---------- */
 .board {
   background: var(--stone);
@@ -505,7 +382,21 @@
   align-items: end;
 }
 .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: clamp(28px, 3.4vw, 48px);
+}
+.tags button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 7px;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  transition: transform 0.14s var(--out);
+}
+.tags button:active {
+  transform: scale(0.97);
 }
 .tags button[aria-pressed="true"] {
   background: var(--ink);
@@ -698,9 +589,6 @@ footer nav a {
   .rest {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .voice-head {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .advice {
     margin: -28px 0 0;
   }
@@ -730,12 +618,6 @@ footer nav a {
   .path li {
     font-size: 0.75rem;
   }
-  .says {
-    min-height: 3.5em;
-  }
-  .bars i:nth-child(even) {
-    display: none;
-  }
   .download {
     min-height: 0;
     gap: 84vw;
@@ -757,9 +639,6 @@ footer nav a {
   }
   .picks span {
     font-size: 0.8125rem;
-  }
-  .says {
-    min-height: 4.31em;
   }
 }
 @media (max-height: 32.5em) and (min-aspect-ratio: 4/5) {

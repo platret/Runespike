@@ -57,7 +57,6 @@ export function Hero() {
           <nav aria-label="On this page">
             <a href="#feed">Try it</a>
             <a href="#game">Screens</a>
-            <a href="#voice">Voice</a>
             <a href={REPO}>GitHub</a>
           </nav>
         </header>

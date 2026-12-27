@@ -63,7 +63,7 @@ export function Closing() {
               Runespike is made by <a href="https://alexplatret.com">Alex Platret</a> and based on <a href={NEXIS}>NexisOverlay</a> by the Nexis Overlay contributors. Both apps are under the <a href={`${REPO}/blob/main/LICENSE`}>MIT license</a>.
             </p>
             <p>
-              Statistics from <a href="https://op.gg">OP.GG</a> and <a href="https://hexmayhem.com">HexMayhem</a>, game data from Riot’s Data Dragon and <a href="https://communitydragon.org">CommunityDragon</a>, voice generated with <a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro</a>.
+              Statistics from <a href="https://op.gg">OP.GG</a> and <a href="https://hexmayhem.com">HexMayhem</a>, game data from Riot’s Data Dragon and <a href="https://communitydragon.org">CommunityDragon</a>.
             </p>
           </div>
           <nav aria-label="More">

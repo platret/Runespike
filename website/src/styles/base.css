@@ -225,14 +225,12 @@ button {
 }
 /* Windows high contrast drops backgrounds and shadows, and the cut corners would hide an outline. */
 @media (forced-colors: active) {
-  .button,
-  .sound-play {
+  .button {
     clip-path: none;
     border: 1px solid ButtonText;
     background: ButtonFace;
   }
-  .button:focus-visible,
-  .sound-play:focus-visible {
+  .button:focus-visible {
     outline: 3px solid Highlight;
     outline-offset: 3px;
   }

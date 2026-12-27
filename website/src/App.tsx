@@ -4,7 +4,6 @@ import { Dock } from "./sections/Dock";
 import { Feed } from "./sections/Feed";
 import { Game } from "./sections/Game";
 import { Hero } from "./sections/Hero";
-import { Voice } from "./sections/Voice";
 
 export default function App() {
   return (
@@ -17,7 +16,6 @@ export default function App() {
         <Hero />
         <Feed />
         <Game />
-        <Voice />
         <Board />
         <Closing />
       </main>

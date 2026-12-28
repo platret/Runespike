@@ -1,24 +1,26 @@
-import { Board } from "./sections/Board";
-import { Closing } from "./sections/Closing";
-import { Dock } from "./sections/Dock";
-import { Feed } from "./sections/Feed";
-import { Game } from "./sections/Game";
-import { Hero } from "./sections/Hero";
+import { Answer } from "./sections/Answer";
+import { Footer } from "./sections/Footer";
+import { Moments } from "./sections/Moments";
+import { Night } from "./sections/Night";
+import { Opening } from "./sections/Opening";
+import { Panel } from "./sections/Panel";
+import { Trust } from "./sections/Trust";
 
 export default function App() {
   return (
     <>
-      <a className="skip" href="#feed">
+      <a className="skip" href="#answer">
         Skip to the demo
       </a>
-      <Dock />
       <main>
-        <Hero />
-        <Feed />
-        <Game />
-        <Board />
-        <Closing />
+        <Opening />
+        <Panel />
+        <Answer />
+        <Moments />
+        <Trust />
+        <Night />
       </main>
+      <Footer />
     </>
   );
 }

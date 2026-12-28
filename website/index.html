@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Runespike: know what to buy next in League of Legends</title>
-    <meta name="description" content="A free, open source overlay for League of Legends on Windows. It reads the enemy team while you play and shows your next item, with the reason." />
-    <meta name="theme-color" content="#0b2b33" />
+    <meta name="description" content="A free, open source overlay for League of Legends on Windows. It shows the one item to buy next, and why, while you play." />
+    <meta name="theme-color" content="#e8ecef" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -14,15 +14,14 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Runespike" />
     <meta property="og:title" content="Know what to buy next." />
-    <meta property="og:description" content="A free overlay for League of Legends on Windows. It reads the enemy team and shows your next item, with the reason." />
+    <meta property="og:description" content="A free overlay for League of Legends on Windows. It shows the one item to buy next, and why, while you play." />
     <meta property="og:url" content="https://runespike.alexplatret.com/" />
     <meta property="og:image" content="https://runespike.alexplatret.com/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="A teal crystal between two golden frames above a river at dusk, with the words: Know what to buy next." />
+    <meta property="og:image:alt" content="A cut teal crystal between two golden frames on pale paper, with the words: Know what to buy next." />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" as="image" href="/scene/dusk.webp?v=%SCENE%" type="image/webp" media="(min-aspect-ratio: 4/5)" fetchpriority="high" />
-    <link rel="preload" as="image" href="/scene/dusk-tall.webp?v=%SCENE%" type="image/webp" media="not all and (min-aspect-ratio: 4/5)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/scene/hero.webp?v=%SCENE%" type="image/webp" fetchpriority="high" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -41,8 +40,8 @@
     </script>
     <!--/home-only-->
     <script>
-      // Before the first paint, so the page never changes height: the scroll scene is only for people who want motion and have the height for it.
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches && !(navigator.connection && navigator.connection.saveData) && innerHeight > 299) document.documentElement.classList.add("motion");
+      // Before the first paint: the mark only turns, and the night only falls, for people who want motion.
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches && !(navigator.connection && navigator.connection.saveData)) document.documentElement.classList.add("motion");
     </script>
   </head>
   <body>

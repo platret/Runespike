@@ -1,11 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
-import "@fontsource/grenze/latin-600.css";
-import "@fontsource/grenze/latin-700.css";
-import "@fontsource-variable/hanken-grotesk";
+import "@fontsource-variable/geologica/shrp.css";
 import "./styles/base.css";
-import "./styles/hero.css";
-import "./styles/sections.css";
+import "./styles/page.css";
 import App from "./App";
 
 const root = document.getElementById("root")!;

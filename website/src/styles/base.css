@@ -1,21 +1,12 @@
 :root {
-  --ink: #0b2120;
-  --ink-2: #3d5552;
-  --stone: #d8e1db;
-  --stone-2: #c5d1ca;
-  --deep: #061514;
-  --deep-2: #0c2523;
-  --deep-3: #133230;
-  --cream: #f5ecd6;
-  --cream-2: #b9c4b6;
-  --gold: #dca640;
-  --gold-hi: #f0c264;
-  --gold-lo: #8f6420;
-  --teal: #19d3c5;
-  --display: "Grenze", "Iowan Old Style", Georgia, serif;
-  --text: "Hanken Grotesk Variable", system-ui, sans-serif;
-  --pad: clamp(20px, 4.4vw, 72px);
-  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --paper: #e8ecef;
+  --ink: #0c1216;
+  --ink-2: #232d33;
+  --soft: #4b565d;
+  --teal: #07757b;
+  --night: #050a09;
+  --edge: clamp(24px, 4.45vw, 96px);
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -24,25 +15,29 @@
   box-sizing: border-box;
 }
 html {
-  background: var(--deep);
+  background: var(--paper);
   scroll-behavior: smooth;
+  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
 }
+/* Geologica can cut its stems at an angle, like the mitred gold and the cut glass of the mark. Headlines do, text doesn't. */
 body {
   margin: 0;
+  font: 350 clamp(20px, 1.36vw, 27px) / 1.5 "Geologica Variable", system-ui, sans-serif;
+  letter-spacing: -0.012em;
   color: var(--ink);
-  font: 400 1.0625rem/1.55 var(--text);
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+}
+main {
   overflow-x: clip;
 }
 h1,
 h2,
-h3,
 p,
 ol,
 ul,
-dl,
-dd {
+figure {
   margin: 0;
   padding: 0;
 }
@@ -52,146 +47,97 @@ ul {
 }
 h1,
 h2,
-h3 {
-  font-family: var(--display);
-  font-weight: 700;
-  line-height: 0.92;
-  letter-spacing: -0.015em;
+.item {
+  font-weight: 420;
+  font-variation-settings: "SHRP" 100;
+  letter-spacing: -0.046em;
+  line-height: 1;
   text-wrap: balance;
+}
+b {
+  font-weight: 450;
 }
 p {
   text-wrap: pretty;
 }
 img,
-video,
-canvas,
-svg {
+canvas {
   display: block;
-}
-img {
-  max-width: 100%;
-  height: auto;
 }
 a {
   color: inherit;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.2em;
   text-decoration-thickness: 1px;
 }
 button {
   font: inherit;
+  letter-spacing: inherit;
   color: inherit;
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+}
+section {
+  position: relative;
 }
 :focus-visible {
-  outline: 3px solid var(--teal);
-  outline-offset: 3px;
-  border-radius: 3px;
+  outline: 2px solid var(--teal);
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 ::selection {
-  background: var(--gold);
+  background: #b9efe9;
   color: var(--ink);
 }
 
-.wrap {
-  width: 100%;
-  max-width: calc(1320px + var(--pad) * 2);
-  margin-inline: auto;
-  padding-inline: var(--pad);
-}
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .skip {
   position: fixed;
   z-index: 50;
-  top: 8px;
-  left: 8px;
+  top: 10px;
+  left: 10px;
   padding: 10px 16px;
-  background: var(--cream);
-  color: var(--ink);
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
   transform: translateY(-200%);
 }
 .skip:focus {
   transform: none;
 }
 
-/* The one button. Cut like the gold frame of the mark: a lit upper face and a darker lower one. */
 .button {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-height: 56px;
-  padding: 0 28px 1px;
-  background: linear-gradient(176deg, var(--gold-hi) 0 49.5%, var(--gold) 50%);
-  color: #1d1405;
-  font-weight: 700;
-  font-size: 1.125rem;
+  min-height: 3.15em;
+  padding: 0 1.47em 0.05em;
+  border-radius: 0.63em;
+  background: var(--ink);
+  color: #fff;
+  font-size: clamp(18px, 1.3vw, 25px);
+  font-weight: 450;
+  letter-spacing: -0.015em;
   text-decoration: none;
-  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
-  transition: transform 0.14s var(--out), filter 0.14s;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 1px rgb(20 38 50 / 0.22), -10px 14px 22px -8px rgb(40 66 82 / 0.3);
+  transition: background 0.2s, transform 0.16s var(--out);
 }
 .button:active {
-  transform: scale(0.975);
+  transform: scale(0.98);
+}
+.button:focus-visible {
+  border-radius: 0.63em;
 }
 @media (hover: hover) {
   .button:hover {
-    filter: brightness(1.08);
+    background: #1f2a31;
   }
 }
-.button:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 4px var(--ink);
-}
-.fine {
-  font-size: 0.9375rem;
-}
-
-.dock {
-  position: fixed;
-  z-index: 30;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: center;
-  background: var(--deep);
-  color: var(--cream);
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px rgb(245 236 214 / 0.16), 0 10px 30px rgb(0 0 0 / 0.28);
-  transform: translateY(calc(100% + 32px));
-  transition: transform 0.32s var(--out);
-}
-.dock[data-on] {
-  transform: none;
-}
-.dock-home {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-}
-.dock-home svg {
-  width: 26px;
-}
-.dock-get {
-  display: grid;
-  place-items: center;
-  height: 40px;
-  margin-right: 4px;
-  padding: 0 16px;
-  border-radius: 7px;
-  background: var(--gold);
-  color: #1d1405;
-  font-weight: 700;
-  text-decoration: none;
+.free {
+  margin-top: 18px;
+  font-size: clamp(15px, 1.08vw, 21px);
+  color: var(--soft);
 }
 
 .lost {
@@ -199,17 +145,15 @@ button {
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 28px;
-  padding: var(--pad);
-  background: var(--deep);
-  color: var(--cream);
+  gap: 32px;
+  padding: var(--edge);
   text-align: center;
 }
 .lost-mark {
   width: 96px;
 }
 .lost h1 {
-  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-size: clamp(2.5rem, 6vw, 5rem);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -223,18 +167,9 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
-/* Windows high contrast drops backgrounds and shadows, and the cut corners would hide an outline. */
 @media (forced-colors: active) {
-  .button {
-    clip-path: none;
+  .button,
+  .hold button {
     border: 1px solid ButtonText;
-    background: ButtonFace;
-  }
-  .button:focus-visible {
-    outline: 3px solid Highlight;
-    outline-offset: 3px;
-  }
-  .pillar:focus-visible {
-    outline: 3px solid Highlight;
   }
 }

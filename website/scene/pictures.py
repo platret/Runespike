@@ -31,18 +31,6 @@ def shadow(path, empty):
     return Image.fromarray((np.dstack([np.clip(colour, 0, 1), alpha]) * 255 + .5).astype("uint8"), "RGBA")
 
 
-def gold(path):
-    """The gold's brightest mirror clips to lemon yellow on a pale page: hold it at a warm gold instead."""
-    image = np.asarray(Image.open(path).convert("RGBA")).astype(np.float32) / 255
-    r, g, b = image[..., 0], image[..., 1], image[..., 2]
-    metal = np.clip((r - b - .18) / .15, 0, 1) * np.clip((r - g + .06) / .06, 0, 1)
-    knee = lambda v, start, top: np.where(v > start, start + (top - start) * (1 - np.exp(-(v - start) / (top - start))), v)
-    out = image.copy()
-    out[..., 1] = g * (1 - metal) + knee(g, .70, .84) * metal
-    out[..., 2] = b * (1 - metal) + knee(b, .36, .56) * metal
-    return Image.fromarray((out * 255 + .5).astype("uint8"), "RGBA")
-
-
 def night(path, out):
     """Lifts black to the page's own ground and adds a trace of noise, so the dark gradients don't band."""
     image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED).astype(np.float32)[:, :, :3] / 65535
@@ -56,9 +44,9 @@ for folder in ("turn", "shadow"):
     (OUT / folder).mkdir(parents=True, exist_ok=True)
 empty = linear(SOURCE / "shadow/empty.png")
 for k in range(60):
-    gold(SOURCE / f"turn/{k:03d}.png").save(OUT / f"turn/{k:02d}.webp", quality=86, method=4)
+    Image.open(SOURCE / f"turn/{k:03d}.png").save(OUT / f"turn/{k:02d}.webp", quality=86, method=4)
     shadow(SOURCE / f"shadow/{k:03d}.png", empty).save(OUT / f"shadow/{k:02d}.webp", quality=80, method=6)
-gold(SOURCE / "hero.png").save(OUT / "hero.webp", quality=90, method=4)
+Image.open(SOURCE / "hero.png").save(OUT / "hero.webp", quality=90, method=4)
 
 METRE, CENTRE, FLOOR = 1500 / 9.80, 750, .5289 * 540  # where the camera of mark.py sees them
 for name, (width, height) in SLABS.items():

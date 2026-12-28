@@ -1,12 +1,16 @@
 # Cloudflare static-asset headers. Vite copies this file into dist/; Cloudflare applies it and never serves it.
 
-# Hashed by Vite, so a name never changes what it holds.
+# The names below never change what they hold, but these headers also go on a "not found". While a new version rolls
+# out, a visitor can get one for a file that exists, so nothing is kept for good: after an hour it is checked again
+# in the background, and a wrong answer heals.
+
+# Hashed by Vite.
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=3600, stale-while-revalidate=31536000
 
 # The rendered frames and the film. A new render gets a new address (SCENE in vite.config.ts).
 /scene/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=3600, stale-while-revalidate=31536000
 
 /shots/*
   Cache-Control: public, max-age=86400

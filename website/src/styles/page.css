@@ -10,10 +10,16 @@
   background: url("/grain.png");
 }
 
-/* 1. The mark. --F is the side of its square picture; the object fills 10% to 89% of the height. */
+/* 1. The mark. --H is the height of the hero, --F the side of the mark's square picture, --T the size of the headline.
+   In that picture the object fills 17.9% to 86.45% across and 10% to 89.1% down, and its shadow ends at 99.2%. */
 .opening {
-  --light: 72% 46%;
-  height: max(100svh, 660px);
+  --light: 66% 62% at 78% 36%; /* the shadow falls to the left, so the light stands to the right; it ends before the lower edge */
+  --H: max(560px, min(100svh, 82vw));
+  --F: min(var(--H) * 1.01, 66vw);
+  --T: min(7.9vw, var(--H) * 0.145, 200px);
+  z-index: 1; /* while it turns, the shadow may fall over the edge onto the next sheet */
+  height: var(--H);
+  background: url("/grain.png"), radial-gradient(var(--light), #fafcfd 0, rgb(250 252 253 / 0) 100%);
 }
 .opening header {
   position: absolute;
@@ -25,12 +31,12 @@
   padding: 26px var(--edge) 0;
 }
 .opening header img {
-  width: 172px;
+  width: clamp(172px, 8.96vw, 230px);
   height: auto;
 }
 .opening header a:last-child {
   padding: 10px 0;
-  font-size: 17px;
+  font-size: clamp(17px, 0.95vw, 24px);
   color: var(--soft);
   text-decoration: none;
   transition: color 0.2s;
@@ -38,14 +44,13 @@
 .opening header a:last-child:hover {
   color: var(--ink);
 }
+/* The picture stands on the hero's bottom edge, so the whole shadow is in view. The right point of the gold ends under "GitHub";
+   on very wide screens the mark stays near the headline instead. */
 .mark {
-  --F: min(105svh, 68vw, 1240px);
   position: absolute;
-  left: 71.8%;
-  top: calc(92svh - var(--F) * 0.8912);
+  inset: auto auto 0 min(100% - var(--edge) - var(--F) * 0.8645, var(--edge) + var(--T) * 5.2 + var(--F) * 0.421);
   width: var(--F);
   height: var(--F);
-  margin-left: calc(var(--F) * -0.5);
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -65,13 +70,35 @@
 .mark canvas {
   visibility: hidden;
 }
+/* At rest the sharp picture is back at once, and the last turning one fades off it. */
+.mark canvas:not(.cast) {
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.18s, visibility 0s 0.18s;
+}
 .mark[data-moving] canvas {
   visibility: visible;
+  opacity: 1;
+  transition: none;
+}
+.mark i {
+  z-index: 2;
 }
 .mark[data-moving] img {
   visibility: hidden;
 }
+/* Everything is there at the first paint. Only the light comes in. */
+.motion .mark img.cast {
+  animation: light 0.7s var(--out);
+}
+@keyframes light {
+  from {
+    opacity: 0;
+  }
+}
+/* A click spins it, a drag turns it. The hit area is the outline of the mark. */
 .mark i {
+  display: none;
   inset: 10% 14% 11% 18%;
   width: auto;
   height: auto;
@@ -79,29 +106,38 @@
   touch-action: pan-y;
 }
 .motion .mark i {
-  cursor: grab;
+  display: block;
   pointer-events: auto;
 }
-.motion .mark i:active {
+.mark i:active {
   cursor: grabbing;
 }
+.mark i:focus-visible {
+  clip-path: none;
+}
+/* The left point of the gold, halfway down the picture, points at the second line. */
 .say {
   position: absolute;
   left: var(--edge);
-  top: 47%;
+  top: calc(100% - var(--F) * 0.51 - var(--T) * 1.75);
   z-index: 2;
-  transform: translateY(-50%);
 }
 h1 {
   margin-left: -0.038em;
-  font-size: clamp(56px, min(7.9vw, 14.5svh), 150px);
+  font-size: var(--T);
 }
 .say p:not(.free) {
-  max-width: 23.5em;
-  margin: 30px 0 38px;
-  font-size: clamp(18px, 1.6vw, 25px);
+  max-width: min(23.5em, var(--T) * 5.3); /* about as wide as the headline, so it stays clear of the gold */
+  margin: 1.3em 0 1.65em;
+  font-size: clamp(18px, min(1.6vw, var(--H) * 0.0265), 36px);
   line-height: 1.42;
   color: var(--ink-2);
+}
+.say .button {
+  font-size: clamp(18px, min(1.3vw, var(--H) * 0.0215), 30px);
+}
+.say .free {
+  font-size: clamp(15px, min(1.08vw, var(--H) * 0.018), 25px);
 }
 
 /* Captures of the app standing on the paper. The shadow pictures are cut to each size. */
@@ -508,10 +544,14 @@ footer a:hover {
   body {
     font-size: 18px;
   }
+  /* The mark gets exactly the room the text leaves, so the two never touch. */
   .opening {
+    --light: 90% 31% at 62% 68%;
+    --T: min(15.6vw, 96px);
+    --F: clamp(340px, (100svh - 342px - var(--T) * 2) / 0.9, min(112vw, 740px));
     height: auto;
-    min-height: max(100svh, 780px);
-    padding: 112px var(--edge) 0;
+    min-height: 100svh;
+    padding: 104px var(--edge) calc(var(--F) * 0.9 + 20px);
   }
   .opening header {
     padding-top: 14px;
@@ -526,23 +566,17 @@ footer a:hover {
     position: relative;
     left: auto;
     top: auto;
-    transform: none;
-  }
-  h1 {
-    font-size: min(15.6vw, 96px);
   }
   .say p:not(.free) {
     margin: 20px 0 26px;
+    font-size: 18px;
     line-height: 1.45;
   }
   .free {
     margin-top: 14px;
   }
   .mark {
-    --F: min(112vw, 54svh);
-    top: auto;
-    bottom: calc(var(--F) * -0.1088 + 36px);
-    left: 57%;
+    inset: auto calc(var(--edge) - var(--F) * 0.1355) 0 auto;
   }
 
   .slab,
@@ -664,5 +698,55 @@ footer a:hover {
   .small {
     gap: 28px;
     margin-top: 88px;
+  }
+}
+
+@media (max-width: 640px) {
+  .say p:not(.free) {
+    text-wrap: balance;
+  }
+}
+/* A large tablet held upright: the same order as on a phone. */
+@media (max-aspect-ratio: 1/1) and (min-width: 901px) {
+  .opening {
+    --light: 90% 31% at 62% 68%;
+    --T: 104px;
+    --F: clamp(340px, (100svh - 342px - var(--T) * 2) / 0.9, 840px);
+    height: auto;
+    min-height: 100svh;
+    padding: 120px var(--edge) calc(var(--F) * 0.9 + 20px);
+  }
+  .mark {
+    inset: auto calc(var(--edge) - var(--F) * 0.1355) 0 auto;
+  }
+  .say {
+    position: relative;
+    left: 0;
+    top: auto;
+  }
+}
+/* A phone on its side. */
+@media (max-height: 479px) and (min-width: 641px) {
+  .opening {
+    --H: max(320px, 100svh);
+  }
+  .opening header {
+    padding-top: 12px;
+  }
+  .opening header img {
+    width: 138px;
+  }
+  .say p:not(.free) {
+    max-width: calc(100vw - var(--edge) * 2 - var(--F) * 0.72); /* up to the gold */
+    margin: 12px 0 16px;
+    font-size: 16px;
+  }
+  .say .button {
+    min-height: 46px;
+    font-size: 16px;
+  }
+  .say .free {
+    display: inline-block;
+    margin: 0 0 0 16px;
   }
 }

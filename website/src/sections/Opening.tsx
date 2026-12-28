@@ -15,13 +15,6 @@ export function Opening() {
         </a>
         <a href={REPO}>GitHub</a>
       </header>
-      <div className="mark" ref={mark} role="img" aria-label="The Runespike mark: a gold square split in two, with a cut glass spike standing between the halves">
-        <img className="cast" src={scene("shadow/00.webp")} width="1500" height="540" alt="" />
-        <canvas className="cast" width="1500" height="540" />
-        <canvas width="1000" height="1000" />
-        <img src={scene("hero.webp")} width="2000" height="2000" alt="" fetchPriority="high" />
-        <i />
-      </div>
       <div className="say">
         <h1>
           Know what <br />
@@ -32,6 +25,13 @@ export function Opening() {
           Download for Windows
         </a>
         <p className="free">Free and open source</p>
+      </div>
+      <div className="mark" ref={mark}>
+        <img className="cast" src={scene("shadow/00.webp")} width="1500" height="540" alt="" />
+        <canvas className="cast" width="1500" height="540" />
+        <canvas width="1000" height="1000" />
+        <img src={scene("hero.webp")} width="2000" height="2000" alt="The Runespike mark: a gold square split in two, with a cut glass spike standing between the halves" fetchPriority="high" />
+        <i />
       </div>
     </section>
   );

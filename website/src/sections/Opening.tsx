@@ -27,7 +27,7 @@ export function Opening() {
           Know what <br />
           to buy next.
         </h1>
-        <p>Runespike shows you the one item to buy, and why, while you play League of Legends.</p>
+        <p>Runespike suggests your next item, and says why, while you play League of Legends.</p>
         <a className="button" href={DOWNLOAD}>
           Download for Windows
         </a>

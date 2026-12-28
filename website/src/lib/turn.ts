@@ -17,7 +17,8 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
   const grip = mark.querySelector("button")!;
   const contexts = [...mark.querySelectorAll("canvas")].map((c) => c.getContext("2d")!);
   /** The shadow and the mark, for every angle that has loaded. */
-  const pictures = new Map<number, ImageBitmap[] | null>();
+  const pictures = new Map<number, ImageBitmap[]>();
+  const loading = new Map<number, Promise<void>>();
   // Decoded pictures are large. A phone gets them at the size it can show, and the shadow is soft anyway.
   const small = matchMedia("(max-width: 640px)").matches;
   const shrink = small ? [0.32, 0.64] : [0.5, 1];
@@ -26,9 +27,11 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
   let drawn = 0, exact = true, request = 0, then = 0;
   let start = 0, last = 0, moved = 0, before = 0, dragged = false;
 
-  const load = async (n: number) => {
-    if (pictures.has(n)) return;
-    pictures.set(n, null);
+  const load = (n: number) => {
+    if (!loading.has(n)) loading.set(n, fetchPair(n));
+    return loading.get(n)!;
+  };
+  const fetchPair = async (n: number) => {
     try {
       const pair = await Promise.all(
         ["shadow", "turn"].map(async (kind, i) => {
@@ -41,7 +44,7 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
       pictures.set(n, pair);
       if (!exact) wake();
     } catch {
-      pictures.delete(n);
+      loading.delete(n); // the next one who needs it tries again
     }
   };
   const loadAll = async (order: number[]) => {
@@ -49,7 +52,8 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
   };
   const every = (step: number) => Array.from({ length: FRAMES / step }, (_, n) => n * step);
   /** As many pictures as it takes to scroll the mark out of sight. */
-  const loadForScroll = () => {
+  const loadForScroll = async () => {
+    await loadAll(every(5)); // enough for a spin, should somebody click right away
     const travel = mark.getBoundingClientRect().bottom + scrollY;
     void loadAll(every(1).slice(0, Math.ceil(travel / PACE) + 2));
   };
@@ -158,6 +162,7 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
     if (e.button !== 0 || !e.isPrimary) return;
     held = true;
     start = last = e.clientX;
+    moved = performance.now();
     before = drag;
     speed = 0;
     grip.setPointerCapture(e.pointerId);
@@ -175,10 +180,11 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
       whirl = end = rate = 0;
       void loadCircle();
     }
-    speed = ((e.clientX - last) * -60) / mark.offsetWidth;
+    const by = ((e.clientX - last) * -60) / mark.offsetWidth, now = performance.now();
+    speed = (by * (1000 / 60)) / Math.min(50, Math.max(4, now - moved)); // a mouse may report more often than the screen draws
     last = e.clientX;
-    moved = performance.now();
-    drag += speed;
+    moved = now;
+    drag += by;
     wake();
   };
   const release = () => {
@@ -202,12 +208,12 @@ export function turn(mark: HTMLElement, home: HTMLElement): () => void {
   grip.addEventListener("pointerup", release, on);
   grip.addEventListener("pointercancel", cancel, on);
   grip.addEventListener("click", (e) => (e.detail === 0 || !dragged) && void spin(), on);
-  home.addEventListener("click", () => void spin(), on);
+  home.addEventListener("click", (e) => e.metaKey || e.ctrlKey || e.shiftKey || void spin(), on); // not when it opens a new tab
   addEventListener("scroll", wake, { ...on, passive: true });
   addEventListener("resize", wake, on);
   // The page first, the turning second.
-  if (document.readyState === "complete") loadForScroll();
-  else addEventListener("load", loadForScroll, on);
+  if (document.readyState === "complete") void loadForScroll();
+  else addEventListener("load", () => void loadForScroll(), on);
 
   return () => {
     stop.abort();

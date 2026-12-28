@@ -9,7 +9,7 @@ export function Night() {
     const el = night.current!;
     if (!document.documentElement.classList.contains("motion")) return;
     if (el.getBoundingClientRect().top > innerHeight) el.dataset.dark = "";
-    const watch = new IntersectionObserver(([e]) => e!.isIntersecting && (delete el.dataset.dark, watch.disconnect()), { threshold: 0.45 });
+    const watch = new IntersectionObserver(([e]) => e!.isIntersecting && (delete el.dataset.dark, watch.disconnect()), { rootMargin: "0px 0px -45% 0px" });
     watch.observe(el);
     return () => watch.disconnect();
   }, []);

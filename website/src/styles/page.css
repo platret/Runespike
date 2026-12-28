@@ -2,7 +2,12 @@
 .opening,
 .panel,
 .moments {
-  background: url("/grain.png"), radial-gradient(62% 50% at var(--light, 50% 50%), #f7f9fa 0, rgb(247 249 250 / 0) 100%);
+  background: url("/grain.png"), radial-gradient(62% 42% at var(--light, 50% 50%), #f7f9fa 0, rgb(247 249 250 / 0) 100%);
+}
+
+.answer,
+.trust {
+  background: url("/grain.png");
 }
 
 /* 1. The mark. --F is the side of its square picture; the object fills 10% to 89% of the height. */
@@ -156,20 +161,24 @@ h1 {
 .device .slab {
   position: absolute;
   inset: auto 0 0;
-  transform-origin: 50% 100%;
-  transition: opacity 0.2s linear, transform 0.5s var(--out);
 }
+.device .cast {
+  transition: opacity 0.35s var(--out);
+}
+/* The taller panel slides up over the shorter one behind a hard edge, so the two never mix. The clip leaves room for its shadow. */
 .device .why {
-  opacity: 0;
-  transform: scaleY(0.73);
+  clip-path: inset(100% -150% -60%);
+  transition: clip-path 0.4s var(--out);
 }
 .device[data-held] .why {
-  opacity: 1;
-  transform: none;
+  clip-path: inset(0 -150% -60%);
 }
-.device[data-held] .now {
+.device .why .cast,
+.device[data-held] .now .cast {
   opacity: 0;
-  transform: scaleY(1.2);
+}
+.device[data-held] .why .cast {
+  opacity: 1;
 }
 .panel .hold {
   display: flex;
@@ -221,7 +230,7 @@ h1 {
   --cap: min(15.4vw, 34svh);
   height: calc(var(--cap) * 1.16);
   margin-top: calc(var(--cap) * 0.12); /* not in em: the size follows the name, the page's height must not */
-  font-size: var(--fit, var(--cap));
+  font-size: var(--fit, min(13.4vw, 34svh)); /* fits without JavaScript; with it, Answer.tsx measures */
   letter-spacing: -0.056em;
   line-height: 1.05;
   white-space: nowrap;
@@ -562,6 +571,7 @@ footer a:hover {
   .item {
     --cap: 21vw;
     height: calc(var(--cap) * 2);
+    font-size: var(--fit, 20vw);
     line-height: 0.98;
   }
   .item [data-line] [data-line] {

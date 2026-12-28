@@ -29,7 +29,7 @@ export function Answer() {
   useBeforePaint(() => {
     const p = big.current!;
     const fit = () => {
-      p.style.removeProperty("--fit");
+      p.style.setProperty("--fit", "var(--cap)");
       const widest = Math.max(...[...p.querySelectorAll<HTMLElement>("[data-line]")].map((x) => x.offsetWidth));
       const size = parseFloat(getComputedStyle(p).fontSize);
       p.style.setProperty("--fit", `${Math.min(size, (size * p.clientWidth) / widest)}px`);
@@ -57,9 +57,10 @@ export function Answer() {
             {first && <span data-line>{first}</span>} <span data-line>{last}</span>
           </span>
         </p>
+        <span className="unseen">{best.reason}</span>
       </div>
       <div className="below">
-        <p className="because">
+        <p className="because" aria-hidden="true">
           <span key={`${shown}${best.id}`} className="swap">
             <img src={best.icon} alt="" width="64" height="64" />
             {best.reason}

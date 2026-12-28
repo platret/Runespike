@@ -92,6 +92,17 @@ section {
   color: var(--ink);
 }
 
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.whole {
+  white-space: nowrap;
+}
 .skip {
   position: fixed;
   z-index: 50;
@@ -171,5 +182,9 @@ section {
   .button,
   .hold button {
     border: 1px solid ButtonText;
+  }
+  .foes [aria-pressed="true"] img {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
   }
 }

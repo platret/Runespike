@@ -760,7 +760,7 @@ const SCENES: Record<string, () => Promise<void>> = {
   },
 
   "overlay-panel": async () => {
-    const { hud } = await overlay({});
+    const { hud } = await overlay({}, { scale: 6 });
     await hud.locator(".nl-hud .nl-pick").first().waitFor();
     await saveArea(hud, hud.locator(".nl-hud"), "overlay-panel", 6);
     await emit(hud, "hud-big", true);

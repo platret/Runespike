@@ -12,7 +12,7 @@ export function Moments() {
           </figcaption>
         </figure>
         <figure>
-          <Slab name="against" width={1071} height={417} alt="Against Jinx. Avoid E: the traps root you. Avoid W: the shot stops at the first enemy, so stand behind minions. Wait for E, then go in." />
+          <Slab name="against" width={2142} height={834} alt="Against Jinx. Avoid E: the traps root you. Avoid W: the shot stops at the first enemy, so stand behind minions. Wait for E, then go in." />
           <figcaption>
             <b>In game</b> What to avoid, and when to go in.
           </figcaption>

@@ -21,6 +21,6 @@ The recommendation on the page is not a mock-up: `src/demo/advice.ts` imports th
 | `public/demo/`, `src/demo/advice-data.json` | `node scripts/demo-icons.mjs` and `npx tsx scripts/build-demo-data.ts` |
 | `public/og.jpg` | `node scripts/og.mjs` |
 
-The capture script needs the app's packages (`npm ci` in the repository root), the scene needs Blender, and the picture scripts need `ffmpeg`, `cwebp` and Python with numpy, OpenCV and Pillow.
+The capture and share card scripts need the app's packages (`npm ci` in the repository root) and Google Chrome, the scene needs Blender, and the picture scripts need `ffmpeg`, `cwebp` and Python with numpy, OpenCV and Pillow.
 
 The version shown on the page comes from `../package.json`.

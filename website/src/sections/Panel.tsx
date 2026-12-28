@@ -20,8 +20,8 @@ export function Panel() {
   return (
     <section className="panel">
       <div className="device" id="device" data-held={held || undefined}>
-        <Slab className="now" name="panel" width={846} height={501} hidden={held} alt="The Runespike panel. Next item: Terminus, 3,000 gold. Buy now: Hearthbound Axe for 1,200 and a Dagger for 250. After that Wit’s End or Jak’Sho." />
-        <Slab className="why" name="why" width={1071} height={878} hidden={!held} alt="The same panel with a reason under every item. Wit’s End: helps against Syndra, 7/1. 65% AP, Syndra is 7/1. Common pick on Vayne." />
+        <Slab className="now" name="panel" width={1692} height={1002} hidden={held} alt="The Runespike panel. Next item: Terminus, 3,000 gold. Buy now: Hearthbound Axe for 1,200 and a Dagger for 250. After that Wit’s End or Jak’Sho." />
+        <Slab className="why" name="why" width={2142} height={1756} hidden={!held} alt="The same panel with a reason under every item. Wit’s End: helps against Syndra, 7/1. 65% AP, Syndra is 7/1. Common pick on Vayne." />
       </div>
       <div>
         <h2>It sits beside your items.</h2>

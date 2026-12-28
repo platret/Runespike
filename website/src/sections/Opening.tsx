@@ -5,12 +5,13 @@ import { DOWNLOAD, REPO } from "../links";
 
 export function Opening() {
   const mark = useRef<HTMLDivElement>(null);
-  useEffect(() => (document.documentElement.classList.contains("motion") ? turn(mark.current!) : undefined), []);
+  const home = useRef<HTMLAnchorElement>(null);
+  useEffect(() => (document.documentElement.classList.contains("motion") ? turn(mark.current!, home.current!) : undefined), []);
 
   return (
     <section className="opening" id="top">
       <header>
-        <a href="#top">
+        <a href="#top" ref={home}>
           <img src="/logo.svg" width="1349" height="256" alt="Runespike" />
         </a>
         <a href={REPO}>GitHub</a>
@@ -31,7 +32,7 @@ export function Opening() {
         <canvas className="cast" width="1500" height="540" />
         <canvas width="1000" height="1000" />
         <img src={scene("hero.webp")} width="2000" height="2000" alt="The Runespike mark: a gold square split in two, with a cut glass spike standing between the halves" fetchPriority="high" />
-        <i />
+        <button type="button" aria-label="Spin the mark" />
       </div>
     </section>
   );

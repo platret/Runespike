@@ -81,7 +81,7 @@
   opacity: 1;
   transition: none;
 }
-.mark i {
+.mark button {
   z-index: 2;
 }
 .mark[data-moving] img {
@@ -97,7 +97,7 @@
   }
 }
 /* A click spins it, a drag turns it. The hit area is the outline of the mark. */
-.mark i {
+.mark button {
   display: none;
   inset: 10% 14% 11% 18%;
   width: auto;
@@ -105,14 +105,14 @@
   clip-path: polygon(47% 0, 100% 53%, 47% 100%, 0 53%);
   touch-action: pan-y;
 }
-.motion .mark i {
+.motion .mark button {
   display: block;
   pointer-events: auto;
 }
-.mark i:active {
+.mark button:active {
   cursor: grabbing;
 }
-.mark i:focus-visible {
+.mark button:focus-visible {
   clip-path: none;
 }
 /* The left point of the gold, halfway down the picture, points at the second line. */

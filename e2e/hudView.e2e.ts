@@ -273,6 +273,20 @@ test("lane coach: push against freeze under the timers, away while Tab is held",
   await expect(card).toHaveCount(0);
 });
 
+test("lane coach: after laning it talks about any lane, not the one you started in", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = riftGame();
+  game.gameData.gameTime = 1430;
+  const foe = (game.allPlayers as Array<(typeof game.allPlayers)[number] & { team: string }>).find((p) => p.team === "CHAOS")!;
+  Object.assign(game, { events: { Events: [{ EventName: "BaronKill", EventTime: 1400, KillerName: foe.riotId }] } });
+  await emit(page, "live-game", game);
+  const card = hud.locator(".nl-coach");
+  await expect(card.locator(".nl-coach-head b")).toHaveText("Any lane");
+  await expect(card.locator(".nl-coach-odds .is-best")).toHaveText(/^Stay safe \d\d%$/);
+  await expect(card.locator("li").first()).toHaveText("They have Baron, so stay near your towers");
+});
+
 test("gold on the scoreboard: an arrow to the richer player in every lane while Tab is held", async ({ start, context }) => {
   const page = await start();
   const hud = await openHud(context);

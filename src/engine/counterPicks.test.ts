@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { makeFixtureStaticData } from "../dev/fixture";
-import { banIdeas, counterPicks, enemyNotes, laneResult, readEnemies } from "./counterPicks";
-import { guessRoles } from "./enemyRoles";
+import { riftData } from "../dev/riftData";
+import { banIdeas, counterPicks, enemyNotes, laneAnswers, laneResult, readEnemies } from "./counterPicks";
+import { guessRoles, playsRole } from "./enemyRoles";
 import { parseOpggMatchups } from "./sources/opgg";
-import type { ChampionTierRow, TierPosition } from "./sources/tierlists";
+import { parseTierList, type ChampionTierRow, type TierPosition } from "./sources/tierlists";
 import { findChampion } from "./staticData";
 import type { Champion } from "./types";
 
@@ -42,6 +43,30 @@ describe("OP.GG matchup table", () => {
 
   it("gives nothing for another page", () => {
     expect(parseOpggMatchups("<html><body>404</body></html>")).toEqual([]);
+  });
+});
+
+describe("who counts as a counter", () => {
+  const page = (name: string) => readFileSync(new URL(`../../e2e/fixtures/${name}.html`, import.meta.url), "utf8");
+  const rift = riftData();
+  const real = parseTierList("sr", page("opgg-sr-tierlist"), rift);
+  const matchups = parseOpggMatchups(page("opgg-sr-caitlyn-counters"));
+
+  it("answers an ADC with real ADCs, not with mages that won a few games there", () => {
+    const answers = (count: number) => laneAnswers({ matchups, data: rift, rows: real, position: "adc", taken: [], count }).map((a) => a.champion.id);
+    expect(answers(3)).toEqual(["KogMaw", "Smolder", "Jhin"]);
+    for (const id of ["Velkoz", "Xerath", "Ziggs", "Mel", "Yasuo", "Katarina"]) expect(answers(40)).not.toContain(id);
+  });
+
+  it("knows who belongs in a lane from where they are played", () => {
+    const plays = (id: string, position: TierPosition, rows = real) => playsRole(findChampion(rift, id)!, position, rows);
+    for (const id of ["Jinx", "Nilah", "KogMaw", "Vayne", "Corki"]) expect(plays(id, "adc"), id).toBe(true);
+    expect(plays("Vayne", "top")).toBe(true);
+    expect(plays("Lux", "support")).toBe(true);
+    expect(plays("Viktor", "mid")).toBe(true);
+    expect(plays("Kennen", "mid")).toBe(false);
+    expect(plays("Jinx", "adc", [])).toBe(true);
+    expect(plays("Velkoz", "adc", [])).toBe(false);
   });
 });
 

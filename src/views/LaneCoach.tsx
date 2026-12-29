@@ -33,6 +33,16 @@ function noteText({ k, name = "", objective, count = 0 }: CoachNote): string {
       return t("Their jungler is dead");
     case "team-down":
       return tf("{n} of them are dead, so towers are open", { n: count });
+    case "hunter-dead":
+      return tf("With {name} dead, every lane is safer", { name });
+    case "hunted":
+      return tf("{name} is alive and can jump you", { name });
+    case "shorthanded":
+      return tf("{n} of your team are dead, so stay near your towers", { n: count });
+    case "buff":
+      return tf("You have {objective}, so push with your wave", { objective: objective ? t(GOAL[objective]) : "" });
+    case "their-buff":
+      return tf("They have {objective}, so stay near your towers", { objective: objective ? t(GOAL[objective]) : "" });
     case "objective":
       return tf("{objective} soon: a pushed wave lets you move first", { objective: objective ? t(GOAL[objective]) : "" });
     case "spend":
@@ -58,9 +68,10 @@ function noteText({ k, name = "", objective, count = 0 }: CoachNote): string {
   }
 }
 
-function title({ status, who: { name }, count = 0 }: LayerCoach, waiting: boolean): string {
+function title({ status, who: { name }, count = 0, until }: LayerCoach, waiting: boolean): string {
+  if (status === "map" && until === undefined) return t("Any lane");
   if (status === "team") return tf("{n} enemies dead", { n: count });
-  if (status === "dead") return tf("{name} is dead", { name });
+  if (status === "dead" || status === "map") return tf("{name} is dead", { name });
   if (status === "returning") return tf(waiting ? "{name} is coming back" : "{name} should be back", { name });
   return tf("Against {name}", { name });
 }
@@ -80,7 +91,7 @@ export function CoachCard({ coach, now, style, cardRef }: { coach: LayerCoach; n
           {t("Push")} {coach.push}%
         </span>
         <span className={push ? "" : "is-best"}>
-          {t("Freeze")} {100 - coach.push}%
+          {t(coach.status === "map" || coach.status === "team" ? "Stay safe" : "Freeze")} {100 - coach.push}%
         </span>
       </div>
       <div className="nl-coach-bar">

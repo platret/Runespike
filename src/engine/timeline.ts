@@ -262,7 +262,7 @@ function callsFrom(raw: unknown): CoachCall[] {
   return list(raw)
     .filter((c): c is CoachCall => !!c && fin((c as CoachCall).t) && fin((c as CoachCall).push) && Array.isArray((c as CoachCall).why) && (c as CoachCall).why.every(isReason))
     .slice(0, MAX_CALLS)
-    .map(({ t, push, why }) => ({ t, push: Math.min(100, push), why: why.slice(0, 2) }));
+    .map(({ t, push, why, map }) => ({ t, push: Math.min(100, push), why: why.slice(0, 2), ...(map === true ? { map } : {}) }));
 }
 
 /** Validate a stored / imported timeline; undefined when it isn't one (older entries have none). */

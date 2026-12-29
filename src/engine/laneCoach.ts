@@ -1,4 +1,5 @@
-import { objectives, type ObjectiveId } from "./objectives";
+import { dives } from "./counterPicks";
+import { objectives, type ObjectiveId, type Objectives } from "./objectives";
 import type { Habits } from "./coachLog";
 import type { GameSnapshot, PlayerState } from "./types";
 
@@ -7,6 +8,11 @@ export type CoachReason =
   | "outnumber"
   | "jungler-dead"
   | "team-down"
+  | "hunter-dead"
+  | "hunted"
+  | "shorthanded"
+  | "buff"
+  | "their-buff"
   | "objective"
   | "spend"
   | "cannon"
@@ -29,7 +35,7 @@ export interface CoachNote {
 
 export interface LaneCoach {
   push: number;
-  status: "dead" | "returning" | "lane" | "team";
+  status: "dead" | "returning" | "lane" | "team" | "map";
   who: { name: string; icon: string };
   count?: number;
   until?: number;
@@ -54,7 +60,7 @@ export const NO_WATCH: LaneWatch = { time: 0, back: {} };
 
 const LANE: Record<string, Lane> = { TOP: "top", MIDDLE: "mid", BOTTOM: "bot", UTILITY: "bot" };
 const WALK: Record<Lane, number> = { top: 25, mid: 18, bot: 25 };
-const GOALS: Record<Lane, ObjectiveId[]> = { top: ["grubs", "herald", "baron"], mid: ["dragon", "elder", "grubs", "herald", "baron"], bot: ["dragon", "elder"] };
+const GOALS: Record<Lane, ObjectiveId[]> = { top: ["grubs", "herald"], mid: ["dragon", "grubs", "herald"], bot: ["dragon"] };
 
 const SAME_DEATH = 1.5;
 const FORGET_AFTER = 60;
@@ -67,6 +73,8 @@ const STILL_DEAD = 10;
 const TEAM_DOWN = 2;
 const GOAL_SOON = 90;
 const LOW_HEALTH = 0.35;
+const FED = 3;
+const FED_EXTRA = -0.5;
 const GOLD_PER_LEVEL = 500;
 const CANNON = { first: 90, every: 90, inLane: [25, 55] } as const;
 
@@ -75,6 +83,11 @@ const WEIGHT: Record<CoachReason, number> = {
   outnumber: 1,
   "jungler-dead": 0.6,
   "team-down": 1.4,
+  "hunter-dead": 0.9,
+  hunted: -0.4,
+  shorthanded: -1.3,
+  buff: 1.2,
+  "their-buff": -1,
   objective: 0.8,
   spend: 0.6,
   cannon: 0.4,
@@ -118,44 +131,17 @@ const cannonInLane = (now: number) => {
   return now >= CANNON.first && since >= CANNON.inLane[0] && since <= CANNON.inLane[1];
 };
 
-export function laneCoach(snap: GameSnapshot, { watch, lead, canBuy, habits }: CoachInput): LaneCoach | undefined {
-  const now = snap.gameTime;
-  const lane = laneOf(snap.me);
-  const goals = objectives(snap);
-  if (!goals || !lane || snap.me.dead || snap.meUnknown || now < WAVES_MEET) return undefined;
+type Found = CoachNote & { weight: number };
 
-  const laning = now < LANING_ENDS;
-  const foes = snap.enemies.filter((p) => laneOf(p) === lane).sort((a, b) => Number(b.position === snap.me.position) - Number(a.position === snap.me.position));
-  const down = snap.enemies.filter((p) => p.dead && watch.back[p.riotId]! - now > STILL_DEAD);
-  const inLaneAt = (p: PlayerState) => (watch.back[p.riotId] ?? -Infinity) + WALK[lane];
-  const away = (p: PlayerState) => inLaneAt(p) - now;
-  const gone = foes.filter((p) => away(p) >= FREE).sort((a, b) => away(a) - away(b));
-  const returning = foes.filter((p) => away(p) < FREE && away(p) > -JUST_BACK);
-  const present = foes.filter((p) => !gone.includes(p));
-  const ours = 1 + snap.allies.filter((p) => laneOf(p) === lane && away(p) < FREE).length;
-  const goal = goals.timers.find((x) => !x.up && x.at - now <= GOAL_SOON && GOALS[lane].includes(x.id));
-  const teamDown = !laning && down.length >= TEAM_DOWN;
-  if (!teamDown && (!foes.length || (!laning && !gone.length && !goal))) return undefined;
-
-  const found: Array<CoachNote & { weight: number }> = [];
+function collect() {
+  const found: Found[] = [];
   const add = (k: CoachReason, more: Partial<CoachNote> = {}, extra = 0) => found.push({ k, side: WEIGHT[k] + extra > 0 ? "push" : "freeze", weight: WEIGHT[k] + extra, ...more });
+  return { found, add };
+}
 
-  if (teamDown) add("team-down", { count: down.length });
-  if (foes.length && !present.length) add("empty", {}, away(gone[0]!) >= LONG_FREE ? LONG_FREE_BONUS : 0);
-  else if (gone.length && ours > present.length) add("outnumber", { name: nameOf(present[0]!) });
-  if (returning.length) add("back-soon", { name: nameOf(returning[0]!) });
-  if (laning && ours < present.length) add("outnumbered");
-  if (down.some((p) => p.position?.toUpperCase() === "JUNGLE")) add("jungler-dead");
-  if (goal) add("objective", { objective: goal.id });
-  if (canBuy) add("spend");
-  if (present.length && snap.health !== undefined && snap.health < LOW_HEALTH) add("low-health");
-  if (laning && present.length) {
-    const edge = lead ? lead.gold / GOLD_PER_LEVEL + lead.level : 0;
-    if (edge >= 1) add("ahead", { name: nameOf(foes[0]!) });
-    else if (edge <= -1) add("behind");
-    if (cannonInLane(now)) add("cannon");
-  }
-  if (!found.length) add("even");
+function verdict(reasons: Found[], habits?: Habits): Pick<LaneCoach, "push" | "notes"> {
+  const { found, add } = collect();
+  found.push(...reasons);
   const known = found.flatMap((n) => habits?.[n.k] ?? []).sort((a, b) => a.shift - b.shift);
   const habit = Math.max(-HABIT_MAX, Math.min(HABIT_MAX, known.reduce((sum, h) => sum + h.shift, 0)));
   if (habit <= -HABIT_COUNTS) add("risky", { count: known[0]!.deaths }, habit);
@@ -164,15 +150,85 @@ export function laneCoach(snap: GameSnapshot, { watch, lead, canBuy, habits }: C
   const push = percent(found.reduce((sum, n) => sum + n.weight, 0));
   found.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
   const best = push >= 50 ? "push" : "freeze";
-  const lead1 = found.find((n) => n.side === best) ?? found[0]!;
-  const other = found.find((n) => n.side !== lead1.side) ?? found.find((n) => n !== lead1);
-  const notes = [lead1, ...(other ? [other] : [])].map(({ weight: _, ...note }) => note);
+  const lead = found.find((n) => n.side === best) ?? found[0]!;
+  const other = found.find((n) => n.side !== lead.side) ?? found.find((n) => n !== lead);
+  return { push, notes: [lead, ...(other ? [other] : [])].map(({ weight: _, ...note }) => note) };
+}
 
-  if (teamDown && !gone.length) {
-    const first = [...down].sort((a, b) => watch.back[a.riotId]! - watch.back[b.riotId]!)[0]!;
-    return { push, status: "team", who: faceOf(first), count: down.length, until: Math.round(watch.back[first.riotId]!), notes };
+const laningOver = (snap: GameSnapshot, lane: Lane) => snap.gameTime >= LANING_ENDS || (lane === "bot" && !!snap.events?.some((e) => e.kind === "tower" && e.lane === "bot"));
+const isLow = (snap: GameSnapshot) => snap.health !== undefined && snap.health < LOW_HEALTH;
+const isDown = (p: PlayerState, { back, time }: LaneWatch) => !!p.dead && back[p.riotId]! - time > STILL_DEAD;
+const isJungler = (p: PlayerState) => p.position?.toUpperCase() === "JUNGLE";
+const hunts = (p: PlayerState) => isJungler(p) || (p.position?.toUpperCase() !== "UTILITY" && !!p.champion && dives(p.champion));
+const killLead = (p: PlayerState) => p.kills - p.deaths;
+
+export const isMapCall = ({ status }: Pick<LaneCoach, "status">) => status === "map" || status === "team";
+
+function mapCoach(snap: GameSnapshot, goals: Objectives, { watch, canBuy, habits }: CoachInput): LaneCoach | undefined {
+  const backAt = (p: PlayerState) => watch.back[p.riotId]!;
+  const down = snap.enemies.filter((p) => isDown(p, watch)).sort((a, b) => backAt(a) - backAt(b));
+  const lost = snap.allies.filter((p) => isDown(p, watch));
+  const caught = down.filter(hunts).at(-1);
+  const hunter = snap.enemies.filter((p) => hunts(p) && !down.includes(p)).sort((a, b) => killLead(b) - killLead(a))[0];
+  const goal = goals.timers.find((x) => !x.up && x.at - snap.gameTime <= GOAL_SOON);
+  const ours = goals.buffs.find((b) => b.ally);
+  const theirs = goals.buffs.find((b) => !b.ally);
+  const teamDown = down.length >= TEAM_DOWN && down.length > lost.length;
+  const shorthanded = lost.length >= TEAM_DOWN && lost.length > down.length;
+  if (!teamDown && !shorthanded && !caught && !goal && !ours && !theirs) return undefined;
+
+  const { found, add } = collect();
+  if (teamDown) add("team-down", { count: down.length });
+  if (shorthanded) add("shorthanded", { count: lost.length });
+  if (caught) add("hunter-dead", { name: nameOf(caught) });
+  if (hunter) add("hunted", { name: nameOf(hunter) }, killLead(hunter) >= FED ? FED_EXTRA : 0);
+  if (ours) add("buff", { objective: ours.id });
+  if (theirs) add("their-buff", { objective: theirs.id });
+  if (goal) add("objective", { objective: goal.id });
+  if (canBuy) add("spend");
+  if (isLow(snap) && down.length < snap.enemies.length) add("low-health");
+
+  const call = verdict(found, habits);
+  if (teamDown) return { ...call, status: "team", who: faceOf(down[0]!), count: down.length, until: Math.round(backAt(down[0]!)) };
+  return { ...call, status: "map", who: faceOf(caught ?? snap.me), ...(caught ? { until: Math.round(backAt(caught)) } : {}) };
+}
+
+export function laneCoach(snap: GameSnapshot, input: CoachInput): LaneCoach | undefined {
+  const { watch, lead, canBuy, habits } = input;
+  const now = snap.gameTime;
+  const lane = laneOf(snap.me);
+  const goals = objectives(snap);
+  if (!goals || !lane || snap.me.dead || snap.meUnknown || now < WAVES_MEET) return undefined;
+  if (laningOver(snap, lane)) return mapCoach(snap, goals, input);
+
+  const foes = snap.enemies.filter((p) => laneOf(p) === lane).sort((a, b) => Number(b.position === snap.me.position) - Number(a.position === snap.me.position));
+  if (!foes.length) return undefined;
+  const inLaneAt = (p: PlayerState) => (watch.back[p.riotId] ?? -Infinity) + WALK[lane];
+  const away = (p: PlayerState) => inLaneAt(p) - now;
+  const gone = foes.filter((p) => away(p) >= FREE).sort((a, b) => away(a) - away(b));
+  const returning = foes.filter((p) => away(p) < FREE && away(p) > -JUST_BACK);
+  const present = foes.filter((p) => !gone.includes(p));
+  const ours = 1 + snap.allies.filter((p) => laneOf(p) === lane && away(p) < FREE).length;
+  const goal = goals.timers.find((x) => !x.up && x.at - now <= GOAL_SOON && GOALS[lane].includes(x.id));
+
+  const { found, add } = collect();
+  if (!present.length) add("empty", {}, away(gone[0]!) >= LONG_FREE ? LONG_FREE_BONUS : 0);
+  else if (gone.length && ours > present.length) add("outnumber", { name: nameOf(present[0]!) });
+  if (returning.length) add("back-soon", { name: nameOf(returning[0]!) });
+  if (ours < present.length) add("outnumbered");
+  if (snap.enemies.some((p) => isJungler(p) && isDown(p, watch))) add("jungler-dead");
+  if (goal) add("objective", { objective: goal.id });
+  if (canBuy) add("spend");
+  if (present.length) {
+    if (isLow(snap)) add("low-health");
+    const edge = lead ? lead.gold / GOLD_PER_LEVEL + lead.level : 0;
+    if (edge >= 1) add("ahead", { name: nameOf(foes[0]!) });
+    else if (edge <= -1) add("behind");
+    if (cannonInLane(now)) add("cannon");
   }
+  if (!found.length) add("even");
+
   const who = returning[0] ?? gone[0] ?? foes[0]!;
   const status = returning.length ? "returning" : gone.length ? "dead" : "lane";
-  return { push, status, who: faceOf(who), ...(status === "lane" ? {} : { until: Math.round(inLaneAt(who)) }), notes };
+  return { ...verdict(found, habits), status, who: faceOf(who), ...(status === "lane" ? {} : { until: Math.round(inLaneAt(who)) }) };
 }

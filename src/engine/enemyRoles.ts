@@ -22,6 +22,13 @@ function roleShares(champion: Champion, rows: ChampionTierRow[]): Record<TierPos
   ) as Record<TierPosition, number>;
 }
 
+const ROLE_SHARE = 1 / 3;
+
+export function playsRole(champion: Champion, position: TierPosition, rows: ChampionTierRow[]): boolean {
+  if (position === "adc" && !champion.archetype.startsWith("adc")) return false;
+  return !rows.some((r) => r.championKey === champion.id && r.position) || roleShares(champion, rows)[position] >= ROLE_SHARE;
+}
+
 export interface Seat {
   champion?: Champion;
   role?: TierPosition;

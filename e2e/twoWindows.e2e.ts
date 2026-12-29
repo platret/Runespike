@@ -44,7 +44,7 @@ test("champ select leaves the main window alone too, and is one click away", asy
   await expect.poll(tab).toBe("home");
 });
 
-test("after locking in, the game window shows what to buy right under your team", async ({ start, context }) => {
+test("after locking in, the game window shows what to buy right under both teams", async ({ start, context }) => {
   await secondScreen(context);
   const page = await start({ settings: { leagueImport: { runes: true, itemSets: true, auto: false } } });
   const board = await context.newPage();
@@ -54,7 +54,7 @@ test("after locking in, the game window shows what to buy right under your team"
   await expect(build).toContainText("Boots");
   await expect(build.getByRole("button", { name: "Import runes and items" })).toBeVisible();
   const order = await board.locator(".bd-teams > *").evaluateAll((all) => all.map((el) => el.className));
-  expect(order.findIndex((c) => c.includes("bd-builds"))).toBe(1);
+  expect(order.findIndex((c) => c.includes("bd-builds"))).toBe(2);
   await expect(board.getByRole("heading", { name: /^Best .* picks$/ })).toHaveCount(0);
   await build.getByRole("button", { name: "Import runes and items" }).click();
   await expect(build.getByRole("button", { name: "Couldn't import to League" })).toBeVisible();

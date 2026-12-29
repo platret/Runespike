@@ -1,5 +1,6 @@
 import { LANE_TRAITS } from "../data/laneTraits";
 import { championAxes } from "./comp";
+import { playsRole } from "./enemyRoles";
 import type { OpggMatchup } from "./sources/opgg";
 import { findTierRow, resolveChampionId, rowsForPosition, type ChampionTierRow, type TierPosition } from "./sources/tierlists";
 import type { Champion, StaticData } from "./types";
@@ -42,7 +43,7 @@ const LANE_HALF = 600;
 const MIN_LANE_GAMES = 100;
 const MIN_BAN_GAMES = 300;
 
-const dives = (c: Champion) => ASSASSINS.has(c.archetype) || (!c.ranged && championAxes(c).engage >= 2.5);
+export const dives = (c: Champion) => ASSASSINS.has(c.archetype) || (!c.ranged && championAxes(c).engage >= 2.5);
 
 export function readEnemies(enemies: Champion[]): EnemyRead {
   const tanks = enemies.filter((c) => c.archetype === "tank");
@@ -72,13 +73,13 @@ export interface LaneAnswer extends LaneResult {
   champion: Champion;
 }
 
-export function laneAnswers(o: { matchups: OpggMatchup[]; data: StaticData; taken: Champion[]; count: number }): LaneAnswer[] {
+export function laneAnswers(o: { matchups: OpggMatchup[]; data: StaticData; rows: ChampionTierRow[]; position: TierPosition; taken: Champion[]; count: number }): LaneAnswer[] {
   const gone = new Set(o.taken.map((c) => c.id));
   const trusted = (r: LaneResult) => ((r.winRate - 0.5) * r.games) / (r.games + LANE_HALF);
   return o.matchups
     .flatMap((m) => {
       const champion = o.data.championsById.get(resolveChampionId(m.championKey, o.data) ?? "");
-      return champion && !gone.has(champion.id) && m.games >= MIN_LANE_GAMES && m.winRate < 0.5 ? [{ champion, winRate: 1 - m.winRate, games: m.games }] : [];
+      return champion && !gone.has(champion.id) && playsRole(champion, o.position, o.rows) && m.games >= MIN_LANE_GAMES && m.winRate < 0.5 ? [{ champion, winRate: 1 - m.winRate, games: m.games }] : [];
     })
     .sort((a, b) => trusted(b) - trusted(a))
     .slice(0, o.count)

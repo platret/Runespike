@@ -69,8 +69,8 @@ function buildingEvent(name: string, time: number): ObjectiveEvent[] {
   const [, type, side, lane, place] = BUILDING.exec(name) ?? [];
   if (!type) return [];
   const team = side === "Order" || side === "100" ? "ORDER" : "CHAOS";
-  if (type === "Inhib") return [{ kind: "inhibitor", time, team, lane: BUILDING_LANE[Number(lane)] }];
-  return Number(place) >= NEXUS_TOWERS_FROM ? [{ kind: "nexusTower", time, team }] : [];
+  if (type === "Turret" && Number(place) >= NEXUS_TOWERS_FROM) return [{ kind: "nexusTower", time, team }];
+  return [{ kind: type === "Inhib" ? "inhibitor" : "tower", time, team, lane: BUILDING_LANE[Number(lane)] }];
 }
 
 type RawEvents = NonNullable<NonNullable<AllGameDataRaw["events"]>["Events"]>;

@@ -156,7 +156,7 @@ export function useLayerView(): LayerView {
   }, [cards, cardsRanked]);
 
   // The demo's sample game counts as the game here (e.g. its Dead / shopping stage).
-  const current = live ?? (demo ? derived.game : null);
+  const current = live || demo ? derived.game : null;
   const game = current && !current.loading && !current.ended ? current : null;
   const dead = !!game?.me.dead;
   const cardsUp = cards.length > 0 || statCards.length > 0;

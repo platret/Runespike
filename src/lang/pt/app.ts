@@ -1827,6 +1827,7 @@ const words: Words = {
   "Tower, minions or monsters": "Torre, tropas ou monstros",
   "The coach said push, {n}%": "O treinador disse empurrar, {n}%",
   "The coach said freeze, {n}%": "O treinador disse congelar, {n}%",
+  "The coach said stay safe, {n}%": "O treinador disse jogar seguro, {n}%",
   "Bot lane, two against two": "Rota inferior, dois contra dois",
   "Your chance, estimated": "Sua chance, estimada",
   "{me} against {them}": "{me} contra {them}",

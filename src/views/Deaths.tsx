@@ -33,7 +33,7 @@ export function Deaths({ record: m, data }: { record: MatchRecord; data: StaticD
                 {killer ? <GameIcon src={data?.championsById.get(d.by!)?.icon} name={killer} size={32} round /> : <span className="deaths-none" />}
                 <span className="row-main">
                   <span className="row-name">{killer ? tf("Killed by {name}", { name: killer }) : t("Tower, minions or monsters")}</span>
-                  {call && <span className="row-note tnum">{tf(call.push >= 50 ? "The coach said push, {n}%" : "The coach said freeze, {n}%", { n: call.push >= 50 ? call.push : 100 - call.push })}</span>}
+                  {call && <span className="row-note tnum">{tf(call.push >= 50 ? "The coach said push, {n}%" : call.map ? "The coach said stay safe, {n}%" : "The coach said freeze, {n}%", { n: call.push >= 50 ? call.push : 100 - call.push })}</span>}
                 </span>
                 {replay.available && <ReplayButton replay={replay} at={d.t} label="Watch" name={tf("Watch your death at {time}", { time: clock(d.t) })} />}
               </li>

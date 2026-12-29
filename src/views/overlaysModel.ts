@@ -14,7 +14,7 @@ export interface OverlayDef {
 
 export const OVERLAYS: OverlayDef[] = [
   { id: "hud", title: "Item panel", desc: "Your next items and why, on screen for the whole game.", icon: "layers" },
-  { id: "timers", title: "Objective timers", desc: "Dragon, Baron, Herald, team buffs, and when inhibitors and Nexus towers come back. ARAM shows inhibitors.", icon: "clock" },
+  { id: "timers", title: "Objective timers", desc: "Dragon, Baron, Herald, who still has the Baron or Elder buff, and when inhibitors and Nexus towers come back. ARAM shows inhibitors.", icon: "clock" },
   { id: "coach", title: "Lane coach", desc: "Weighs pushing against freezing from deaths, levels, items and objectives. It can't see the wave itself.", icon: "swap", only: "Summoner's Rift" },
   { id: "voice", title: "Voice callouts", desc: "Says the few things worth hearing, like \"Dragon in one minute\", so you can keep your eyes on the fight.", icon: "voice" },
   { id: "scoreboard", title: "Gold on the scoreboard", desc: "Hold Tab to see who has more item gold in every lane.", icon: "coin", only: "Summoner's Rift" },

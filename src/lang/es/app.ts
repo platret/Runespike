@@ -1720,7 +1720,7 @@ const words: Words = {
   "This window comes up when you open the League client.": "Esta ventana aparece cuando abres el cliente de League.",
   "This window stays closed until you or League open it.": "Esta ventana sigue cerrada hasta que tú o League la abran.",
   "Runespike waits in the tray after you turn on your PC.": "Runespike espera en la bandeja después de encender el PC.",
-  "Dragon, Baron, Herald, team buffs, and when inhibitors and Nexus towers come back. ARAM shows inhibitors.": "Dragón, Barón, Heraldo, mejoras de equipo y cuándo vuelven los inhibidores y las torres del Nexo. En ARAM, los inhibidores.",
+  "Dragon, Baron, Herald, who still has the Baron or Elder buff, and when inhibitors and Nexus towers come back. ARAM shows inhibitors.": "Dragón, Barón, Heraldo, quién conserva la mejora del Barón o del Dragón Ancestral y cuándo vuelven los inhibidores y las torres del Nexo. En ARAM, los inhibidores.",
   "Gold on the scoreboard": "Oro en el marcador",
   "Hold Tab to see who has more item gold in every lane.": "Mantén Tab para ver quién tiene más oro en objetos en cada línea.",
   "Camp timers on the minimap": "Tiempos de campamentos en el minimapa",

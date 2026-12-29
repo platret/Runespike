@@ -1,5 +1,5 @@
 import { dives } from "./counterPicks";
-import { objectives, type ObjectiveId, type Objectives } from "./objectives";
+import { objectives, type ObjectiveId, type Objectives, type TeamBuff } from "./objectives";
 import type { Habits } from "./coachLog";
 import type { GameSnapshot, PlayerState } from "./types";
 
@@ -51,6 +51,7 @@ export interface CoachInput {
   watch: LaneWatch;
   lead?: { gold: number; level: number };
   canBuy?: boolean;
+  buffs?: TeamBuff[];
   habits?: Habits;
 }
 
@@ -164,15 +165,15 @@ const killLead = (p: PlayerState) => p.kills - p.deaths;
 
 export const isMapCall = ({ status }: Pick<LaneCoach, "status">) => status === "map" || status === "team";
 
-function mapCoach(snap: GameSnapshot, goals: Objectives, { watch, canBuy, habits }: CoachInput): LaneCoach | undefined {
+function mapCoach(snap: GameSnapshot, goals: Objectives, { watch, canBuy, habits, buffs = goals.buffs }: CoachInput): LaneCoach | undefined {
   const backAt = (p: PlayerState) => watch.back[p.riotId]!;
   const down = snap.enemies.filter((p) => isDown(p, watch)).sort((a, b) => backAt(a) - backAt(b));
   const lost = snap.allies.filter((p) => isDown(p, watch));
   const caught = down.filter(hunts).at(-1);
   const hunter = snap.enemies.filter((p) => hunts(p) && !down.includes(p)).sort((a, b) => killLead(b) - killLead(a))[0];
   const goal = goals.timers.find((x) => !x.up && x.at - snap.gameTime <= GOAL_SOON);
-  const ours = goals.buffs.find((b) => b.ally);
-  const theirs = goals.buffs.find((b) => !b.ally);
+  const ours = buffs.find((b) => b.ally);
+  const theirs = buffs.find((b) => !b.ally);
   const teamDown = down.length >= TEAM_DOWN && down.length > lost.length;
   const shorthanded = lost.length >= TEAM_DOWN && lost.length > down.length;
   if (!teamDown && !shorthanded && !caught && !goal && !ours && !theirs) return undefined;

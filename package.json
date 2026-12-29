@@ -1,7 +1,7 @@
 {
   "name": "nexis-overlay",
   "private": true,
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Overlay for League of Legends that suggests the next item and adapts to the enemy team.",
   "license": "MIT",
   "type": "module",

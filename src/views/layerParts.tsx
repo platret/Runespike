@@ -31,7 +31,8 @@ export function badgeStyle(
 
 /** Top-center point of a row at the top of the screen (screen fractions; set in the layout editor). */
 export function topRowStyle(n: HudLayout["notices"]): CSSProperties {
-  return { left: `${+(n.x * 100).toFixed(4)}vw`, top: `${+(n.y * 100).toFixed(4)}vh` };
+  const left = `${+(n.x * 100).toFixed(4)}vw`;
+  return { left, top: `${+(n.y * 100).toFixed(4)}vh`, "--left": left } as CSSProperties;
 }
 
 export function AbilityArrow({ slot, label, sample = false, active = true }: { slot: { left: string; top: string; size: string }; label: string; sample?: boolean; active?: boolean }) {

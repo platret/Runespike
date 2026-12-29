@@ -9,6 +9,7 @@ import { LANGUAGES, type Lang } from "../i18n";
 import type { HudModel } from "./MiniHud";
 import { SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings, type ScanRegion } from "./hudSettings";
 import type { LoadingPlayerTags } from "./loadingTagSpot";
+import type { HeldBuff } from "../engine/buffHolders";
 import type { LaneCoach } from "../engine/laneCoach";
 import type { DownBuilding, Objectives } from "../engine/objectives";
 
@@ -105,7 +106,8 @@ export interface LayerBadge extends BadgeData {
   best: boolean;
 }
 
-export interface LayerTimers extends Pick<Objectives, "timers" | "buffs"> {
+export interface LayerTimers extends Pick<Objectives, "timers"> {
+  buffs: Array<Omit<HeldBuff, "mine">>;
   down: DownBuilding[];
   started: number;
 }

@@ -227,6 +227,33 @@ test("objective timers run at the top of the screen and leave with their switch"
   await expect(bar).toHaveCount(0);
 });
 
+test("a team buff counts down left of the timers with the faces of who still has it", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = riftGame();
+  const players = game.allPlayers as Array<(typeof game.allPlayers)[number] & { team: string }>;
+  const foes = players.filter((p) => p.team === "CHAOS");
+  const poll = async (time: number, dead: string[] = []) => {
+    game.gameData.gameTime = time;
+    for (const p of players) Object.assign(p, { isDead: dead.includes(p.riotId), respawnTimer: dead.includes(p.riotId) ? 30 : 0 });
+    await emit(page, "live-game", structuredClone(game));
+  };
+  Object.assign(game, { events: { Events: [{ EventName: "BaronKill", EventTime: 1400, KillerName: foes[0]!.riotId }] } });
+  await poll(1410);
+  const buff = hud.locator(".nl-timer.is-buff");
+  await expect(buff).toHaveClass(/is-enemy/);
+  await expect(buff).toHaveText(/^2:[45]\d/);
+  await expect(buff.locator(".nl-icon")).toHaveCount(foes.length);
+  expect((await buff.boundingBox())!.x).toBeLessThan((await hud.locator(".nl-timer.is-baron").boundingBox())!.x);
+  await poll(1412, [foes[1]!.riotId]);
+  await expect(buff.locator(".nl-icon")).toHaveCount(foes.length - 1);
+  await poll(1450);
+  await expect(buff).toHaveText(/^2:[01]\d/);
+  await expect(buff.locator(".nl-icon")).toHaveCount(foes.length - 1);
+  await poll(1452, foes.map((p) => p.riotId));
+  await expect(buff).toHaveCount(0);
+});
+
 test("ARAM shows only the inhibitors that are down", async ({ start, context }) => {
   const page = await start();
   const hud = await openHud(context);

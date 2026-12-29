@@ -8,7 +8,7 @@
   background: rgba(var(--nl-plate), 0.72);
   box-shadow: inset 0 0 0 1px rgba(226, 183, 94, 0.2);
   font-size: calc(var(--u-base) * 1.12);
-  transform: translateX(-100%);
+  transform: translateX(max(-100%, calc(-1 * var(--left, 100%))));
   white-space: nowrap;
 }
 .nl-timer {
@@ -61,6 +61,19 @@
 .nl-timer.is-buff {
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.nl-holders {
+  display: flex;
+  gap: 1px;
+}
+.nl-holders .nl-icon {
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--tone);
+}
+.nl-holders .nl-icon-fallback {
+  font-size: inherit;
 }
 
 .nl-sbg {

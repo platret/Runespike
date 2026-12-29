@@ -3,7 +3,7 @@ import { callAt, coachMemory, logCall, type CoachCall } from "./coachLog";
 import type { CoachReason, LaneCoach } from "./laneCoach";
 import type { MatchRecord } from "./types";
 
-const coach = (push: number, ...why: CoachReason[]): Pick<LaneCoach, "push" | "notes"> => ({ push, notes: why.map((k) => ({ k, side: push >= 50 ? "push" : "freeze" })) });
+const coach = (push: number, ...why: CoachReason[]): Pick<LaneCoach, "push" | "notes" | "status"> => ({ status: "lane", push, notes: why.map((k) => ({ k, side: push >= 50 ? "push" : "freeze" })) });
 
 const game = (i: number, coachCalls: CoachCall[], deaths: number[] = [], takedowns: number[] = [], extra: Partial<MatchRecord> = {}): MatchRecord => ({
   id: `g${i}`, date: new Date(2026, 0, i + 1).toISOString(), champion: "Jinx", result: "Win", kills: 0, deaths: deaths.length, assists: 0, durationSec: 1800, items: [], augments: [], enemies: [], gameMode: "CLASSIC",
@@ -20,6 +20,10 @@ describe("what the coach said", () => {
     calls = logCall(calls, coach(20, "outnumbered"), 112);
     expect(calls).toHaveLength(2);
     expect(logCall(calls, coach(20, "outnumbered"), 172)).toHaveLength(3);
+  });
+
+  it("remembers whether it was about a lane or the whole map", () => {
+    expect(logCall([], { ...coach(30, "their-buff"), status: "map" }, 1500)).toEqual([{ t: 1500, push: 30, why: ["their-buff"], map: true }]);
   });
 
   it("belongs to a death only within the next minute", () => {

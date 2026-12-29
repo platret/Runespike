@@ -212,7 +212,7 @@ describe("fights and coach calls in a saved game", () => {
   const sample = { t: 0, level: 1, cs: 0, kills: 0, deaths: 0, assists: 0, itemGold: 0, teamItemGold: 0, enemyItemGold: 0 };
 
   it("come back as they were saved", () => {
-    const saved = { samples: [sample], items: [], fights: { deaths: [{ t: 200, by: "Jinx" }, { t: 600 }], takedowns: [300] }, coach: [{ t: 180, push: 70, why: ["empty"] }] };
+    const saved = { samples: [sample], items: [], fights: { deaths: [{ t: 200, by: "Jinx" }, { t: 600 }], takedowns: [300] }, coach: [{ t: 180, push: 70, why: ["empty"] }, { t: 1500, push: 30, why: ["hunted"], map: true }] };
     expect(normalizeTimeline(JSON.parse(JSON.stringify(saved)))).toMatchObject({ fights: saved.fights, coach: saved.coach });
   });
 

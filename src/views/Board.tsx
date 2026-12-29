@@ -515,8 +515,8 @@ function ChampSelect({ v }: { v: BoardView }) {
   return (
     <div className="bd-teams">
       <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} note={hidden ? t("League hides names in this queue. Their stats show on the loading screen.") : undefined} />
-      {locked && build}
       <Team title={enemyTitle(v)} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
+      {locked && build}
       <div className="bd-now">
         {(!locked || v.swaps) && <Picks key="picks" v={v} />}
         <div className="bd-stack">

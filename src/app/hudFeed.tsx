@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "../bridge";
 import { rerollAdvice, type AugmentScore } from "../engine/augments";
 import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
+import { NO_BUFFS, heldBuffs, watchBuffs, type HeldBuff } from "../engine/buffHolders";
 import { NOTHING_SAID, nextCallout } from "../engine/callouts";
 import { coachMemory, type Habits } from "../engine/coachLog";
 import { NO_WATCH, laneCoach, watchDeaths } from "../engine/laneCoach";
@@ -72,24 +73,35 @@ function useStarted(game: GameSnapshot | null): number {
   }, [game]);
 }
 
-function useTimers(game: GameSnapshot | null, on: boolean, started: number): LayerTimers | null {
+function useBuffs(game: GameSnapshot | null): HeldBuff[] {
+  const watch = useRef(NO_BUFFS);
   return useMemo(() => {
-    if (!game || !on) return null;
-    const { timers = [], buffs = [] } = objectives(game) ?? {};
-    const down = respawns(game);
-    return timers.length || down.length ? { started, timers, buffs, down } : null;
-  }, [game, on, started]);
+    const buffs = (game && objectives(game)?.buffs) ?? [];
+    if (!game || !buffs.length) return [];
+    watch.current = watchBuffs(watch.current, game, buffs);
+    return heldBuffs(watch.current, game, buffs);
+  }, [game]);
 }
 
-function useCoach(game: GameSnapshot | null, on: boolean, started: number, power: TeamPower | undefined, canBuy: boolean, habits?: Habits): LayerCoach | null {
+function useTimers(game: GameSnapshot | null, on: boolean, started: number, held: HeldBuff[]): LayerTimers | null {
+  return useMemo(() => {
+    if (!game || !on) return null;
+    const timers = objectives(game)?.timers ?? [];
+    const buffs = held.map(({ mine: _, ...buff }) => buff);
+    const down = respawns(game);
+    return timers.length || down.length ? { started, timers, buffs, down } : null;
+  }, [game, on, started, held]);
+}
+
+function useCoach(game: GameSnapshot | null, on: boolean, started: number, held: HeldBuff[], power: TeamPower | undefined, canBuy: boolean, habits?: Habits): LayerCoach | null {
   const watch = useRef(NO_WATCH);
   const lane = power?.myLane;
   return useMemo(() => {
     if (!game) return null;
     watch.current = watchDeaths(watch.current, game);
-    const coach = on ? laneCoach(game, { watch: watch.current, canBuy, habits, ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) }) : undefined;
+    const coach = on ? laneCoach(game, { watch: watch.current, canBuy, habits, buffs: held.filter((b) => b.mine || !b.ally), ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) }) : undefined;
     return coach ? { ...coach, started } : null;
-  }, [game, on, started, lane, canBuy, habits]);
+  }, [game, on, started, held, lane, canBuy, habits]);
 }
 
 export function laneGold(power: TeamPower | undefined): LayerGold | null {
@@ -156,7 +168,7 @@ export function useLayerView(): LayerView {
   }, [cards, cardsRanked]);
 
   // The demo's sample game counts as the game here (e.g. its Dead / shopping stage).
-  const current = live ?? (demo ? derived.game : null);
+  const current = live || demo ? derived.game : null;
   const game = current && !current.loading && !current.ended ? current : null;
   const dead = !!game?.me.dead;
   const cardsUp = cards.length > 0 || statCards.length > 0;
@@ -178,8 +190,9 @@ export function useLayerView(): LayerView {
   );
 
   const started = useStarted(game);
-  const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled, started);
-  const coach = useCoach(game, settings.laneCoach && settings.hudEnabled, started, derived.power, canBuy, habits);
+  const held = useBuffs(game);
+  const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled, started, held);
+  const coach = useCoach(game, settings.laneCoach && settings.hudEnabled, started, held, derived.power, canBuy, habits);
   useEffect(() => {
     if (coach && !demo) actions.logCoach(coach);
   }, [coach, demo]);

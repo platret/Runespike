@@ -182,6 +182,13 @@ const words: Words = {
   "Baron": "Barón",
   "Careful, you've died {n} times in moments like this": "Cuidado, has muerto {n} veces en momentos así",
   "This usually goes well for you": "Esto suele salirte bien",
+  "Any lane": "Cualquier línea",
+  "Stay safe": "Juega seguro",
+  "With {name} dead, every lane is safer": "Con {name} muerto, todas las líneas son más seguras",
+  "{name} is alive and can jump you": "{name} está vivo y puede saltarte encima",
+  "{n} of your team are dead, so stay near your towers": "{n} de tu equipo están muertos: quédate cerca de tus torres",
+  "You have {objective}, so push with your wave": "Tienes {objective}: empuja con tu oleada",
+  "They have {objective}, so stay near your towers": "Tienen {objective}: quédate cerca de tus torres",
 };
 
 export default words;

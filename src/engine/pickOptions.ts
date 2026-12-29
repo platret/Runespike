@@ -2,6 +2,7 @@
 // Mayhem bench and teammates' picks (trades), or on Summoner's Rift the strongest picks in your
 // role. Shared by the pick helper (Build / Champ select tab) and the pick bar over the client.
 
+import { playsRole } from "./enemyRoles";
 import { opggPosition, type OpggPosition } from "./sources/opgg";
 import { compareTierRows, findTierRow, rowsForPosition, type ChampionTierRow, type TierMode } from "./sources/tierlists";
 import type { Champion } from "./types";
@@ -82,8 +83,12 @@ export function pickOptions({ mode, me, team, bench, offers = [], rows, myPositi
   let options: PickOption[];
   if (isSr) {
     const taken = new Set([...team.map((c) => c.id), me?.id]);
+    const fits = (id: string) => {
+      const champ = championsById?.get(id);
+      return !pos || !champ || playsRole(champ, pos, rows ?? []);
+    };
     options = rowsForPosition(rows ?? [], pos)
-      .filter((r) => !taken.has(r.championKey))
+      .filter((r) => !taken.has(r.championKey) && fits(r.championKey))
       .sort(compareTierRows)
       .slice(0, 5)
       .map((r) => mk(championsById?.get(r.championKey), r.championKey, "pool", r));

@@ -105,7 +105,48 @@ describe("lane coach", () => {
     const down = { Darius: 30, Syndra: 25 };
     expect(coach(game(1100, down))).toMatchObject({ status: "team", count: 2, until: 1125 });
     const drake = game(1100, {}, (raw) => (raw.events = { Events: [{ EventName: "DragonKill", EventTime: 860, KillerName: "Nobody" }] }));
-    expect(coach(drake)!.notes).toEqual([{ k: "objective", side: "push", objective: "dragon" }]);
+    expect(coach(drake)).toMatchObject({
+      status: "map",
+      who: { name: "Vayne" },
+      notes: [
+        { k: "objective", side: "push", objective: "dragon" },
+        { k: "hunted", side: "freeze", name: "Lee Sin" },
+      ],
+    });
+  });
+
+  it("stops talking about the bot lane once a bot tower falls or laning is over", () => {
+    const fallen = (lane: number) => (raw: AllGameDataRaw) => (raw.events = { Events: [{ EventName: "TurretKilled", EventTime: 600, TurretKilled: `Turret_TOrder_L${lane}_P3_1_0` }] });
+    const deaths = { Jinx: 30, Nautilus: 30 };
+    expect(coach(game(700, deaths, fallen(1)))!.status).toBe("dead");
+    expect(coach(game(700, deaths, fallen(0)))!.status).toBe("team");
+    expect(coach(game(700, { Jinx: 30 }, fallen(0)))).toBeUndefined();
+    expect(coach(game(1100, { Jinx: 30 }))).toBeUndefined();
+  });
+
+  const enemyJungler = (edit: object) => (raw: AllGameDataRaw) => raw.allPlayers!.filter((p) => p.championName === "Lee Sin" && p.team === "CHAOS").forEach((p) => Object.assign(p, edit));
+
+  it("after laning, says any lane is safer while the one who hunts you is dead", () => {
+    const c = coach(game(1100, {}, enemyJungler({ isDead: true, respawnTimer: 30 })))!;
+    expect(c).toMatchObject({ status: "map", who: { name: "Lee Sin" }, until: 1130 });
+    expect(c.push).toBeGreaterThan(60);
+    expect(c.notes[0]).toEqual({ k: "hunter-dead", side: "push", name: "Lee Sin" });
+  });
+
+  it("after laning, a fed jungler, a dead team and their Baron all call for care", () => {
+    const baron = (killer: string) => (raw: AllGameDataRaw) => (raw.events = { Events: [{ EventName: "BaronKill", EventTime: 1400, KillerName: killer }] });
+    const foe = game(1430).enemies[0]!.riotId;
+    const theirs = coach(game(1430, {}, baron(foe)))!;
+    const ours = coach(game(1430, {}, baron("You")))!;
+    expect(theirs.notes[0]).toEqual({ k: "their-buff", side: "freeze", objective: "baron" });
+    expect(theirs.push).toBeLessThan(35);
+    expect(ours.notes[0]).toEqual({ k: "buff", side: "push", objective: "baron" });
+    expect(ours.push).toBeGreaterThan(60);
+    const fed = coach(game(1430, {}, (raw) => (baron("You")(raw), enemyJungler({ scores: { kills: 9, deaths: 1, assists: 2 } })(raw))))!;
+    expect(fed.push).toBeLessThan(ours.push);
+    const alone = coach(game(1430, { Ornn: 30, Lulu: 25 }))!;
+    expect(alone.notes[0]).toEqual({ k: "shorthanded", side: "freeze", count: 2 });
+    expect(alone.push).toBeLessThan(35);
   });
 
   it("says nothing without a lane, before the waves meet, while you're dead or outside the Rift", () => {

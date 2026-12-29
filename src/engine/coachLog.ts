@@ -1,4 +1,4 @@
-import type { CoachReason, LaneCoach } from "./laneCoach";
+import { isMapCall, type CoachReason, type LaneCoach } from "./laneCoach";
 import { matchMode } from "./mode";
 import type { MatchRecord } from "./types";
 
@@ -6,6 +6,7 @@ export interface CoachCall {
   t: number;
   push: number;
   why: CoachReason[];
+  map?: boolean;
 }
 
 export interface Habit {
@@ -35,7 +36,7 @@ const LEARNED: CoachReason[] = ["risky", "strong"];
 
 const side = (push: number) => push >= 50;
 
-export function logCall(calls: CoachCall[], coach: Pick<LaneCoach, "push" | "notes">, t: number): CoachCall[] {
+export function logCall(calls: CoachCall[], coach: Pick<LaneCoach, "push" | "notes" | "status">, t: number): CoachCall[] {
   const last = calls[calls.length - 1];
   const why = coach.notes.map((n) => n.k).filter((k) => !LEARNED.includes(k));
   if (last) {
@@ -43,7 +44,7 @@ export function logCall(calls: CoachCall[], coach: Pick<LaneCoach, "push" | "not
     const same = side(last.push) === side(coach.push) && last.why[0] === why[0];
     if (since < (same ? LASTS : SETTLE) || calls.length >= MAX_CALLS) return calls;
   }
-  return [...calls, { t: Math.round(t), push: coach.push, why }];
+  return [...calls, { t: Math.round(t), push: coach.push, why, ...(isMapCall(coach) ? { map: true } : {}) }];
 }
 
 export function callAt(calls: CoachCall[] | undefined, t: number): CoachCall | undefined {

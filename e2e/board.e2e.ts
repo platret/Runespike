@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { act, arenaGame, champSelect, emit, expect, liveGame, riftGame, sampleStage, storeValue, test } from "./support";
 
 async function openBoard(context: BrowserContext): Promise<Page> {
@@ -28,6 +28,7 @@ test("Match window waits, then shows both teams and the best picks in champ sele
   await expect(team(board, "Your team").locator(".pc-rings")).toHaveCount(5);
   await expect(team(board, "Enemy team").locator(".pc.is-lane")).toContainText("Your best counters");
   await expect(team(board, "Enemy team").locator(".pc.is-lane li")).toHaveCount(3);
+  await expect(team(board, "Enemy team").locator(".pc.is-lane li").first()).toContainText("Kog'Maw");
   await expect(team(board, "Enemy team").locator(".pc").nth(1)).toContainText("Best against Vi");
 
   const picks = board.getByRole("region", { name: "Best ADC picks" });
@@ -42,6 +43,10 @@ test("Match window waits, then shows both teams and the best picks in champ sele
   await act(page, "demoLockIn");
   await expect(board.locator(".bd-lane")).toContainText("Vayne wins 49.7% against Jinx");
   await expect(picks).toHaveCount(0);
+  const top = async (region: Locator) => (await region.boundingBox())!.y;
+  const build = board.getByRole("region", { name: "Vayne builds" });
+  expect(await top(team(board, "Enemy team"))).toBeGreaterThan(await top(team(board, "Your team")));
+  expect(await top(build)).toBeGreaterThan(await top(team(board, "Enemy team")));
   expect(await noSideScroll(board)).toBe(true);
 });
 

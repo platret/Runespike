@@ -109,6 +109,7 @@ describe("live events", () => {
       { kind: "dragon", time: 690, elder: true },
       { kind: "inhibitor", time: 695, team: "CHAOS", lane: "bot" },
       { kind: "inhibitor", time: 697, team: "ORDER", lane: "top" },
+      { kind: "tower", time: 698, team: "CHAOS", lane: "mid" },
       { kind: "nexusTower", time: 699, team: "CHAOS" },
       { kind: "nexusTower", time: 700, team: "ORDER" },
     ]);

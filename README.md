@@ -82,7 +82,7 @@ Hold Tab and every lane shows an arrow to the side with more item gold, and how 
 <td colspan="2" valign="top">
 
 **Push or freeze**<br>
-A small card weighs both as a percentage and says why: your lane opponent is dead or on the way back, you're ahead or outnumbered, a dragon is close. The numbers are a rule of thumb from what the scoreboard shows, not win rates. The app can't see the wave, so the call stays yours.
+A small card weighs both as a percentage and says why: your lane opponent is dead or on the way back, you're ahead or outnumbered, a dragon is close. Once the bot tower falls or laning ends, it stops assuming you're in your old lane and looks at the whole map instead: who is dead, who can jump you, Baron and Elder. The numbers are a rule of thumb from what the scoreboard shows, not win rates. The app can't see the wave or where you stand, so the call stays yours.
 
 </td>
 </tr>
@@ -90,7 +90,7 @@ A small card weighs both as a percentage and says why: your lane opponent is dea
 <td valign="top">
 
 **Timers**<br>
-Dragon, Voidgrubs, Herald and Baron count down at the top of the screen, and so do inhibitors and Nexus towers until they come back. League's own camp timers can go on the minimap.
+Dragon, Voidgrubs, Herald and Baron count down at the top of the screen, and so do inhibitors and Nexus towers until they come back. When a team takes Baron or Elder, the time left shows next to the faces of everyone who still has the buff, and whoever dies drops off. League's own camp timers can go on the minimap.
 
 </td>
 <td valign="top">

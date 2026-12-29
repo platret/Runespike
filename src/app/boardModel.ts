@@ -3,7 +3,7 @@ import { analyzeComp } from "../engine/comp";
 import { banIdeas, counterPicks, enemyNotes, laneAnswers, laneResult, type CounterPick } from "../engine/counterPicks";
 import { counterCards, type SpellBook } from "../engine/counterplay";
 import { comparison } from "../engine/compare";
-import { laneOpponent, seatRoles, type Seat } from "../engine/enemyRoles";
+import { laneOpponent, playsRole, seatRoles, type Seat } from "../engine/enemyRoles";
 import { liveGoal, reached, type Goal } from "../engine/goals";
 import type { GameModeKind } from "../engine/mode";
 import { objectives, respawns } from "../engine/objectives";
@@ -99,7 +99,7 @@ const spellsOf = (ids: number[] | undefined, data: StaticData): BoardItem[] =>
     return spell ? [{ id, name: spell.name, icon: spell.icon }] : [];
   });
 
-function answersTo(o: BoardInput, foe: Seat, allies: BoardPlayer[], taken: Champion[], mine: boolean): BoardAnswers | undefined {
+function answersTo(o: BoardInput, foe: Seat, allies: BoardPlayer[], taken: Champion[], rows: ChampionTierRow[], mine: boolean): BoardAnswers | undefined {
   if (!foe.champion || !foe.role || !o.settings.webStats) return undefined;
   const table = o.matchups[matchupKey(foe.champion.id, foe.role)];
   const matchups = table?.rows ?? [];
@@ -107,7 +107,7 @@ function answersTo(o: BoardInput, foe: Seat, allies: BoardPlayer[], taken: Champ
   const result = pick && laneResult(matchups, pick.id, o.data);
   return {
     status: matchups.length ? "ok" : (table?.status ?? "loading"),
-    best: laneAnswers({ matchups, data: o.data, taken, count: ANSWERS }).map((a) => ({ ...a, champion: face(a.champion) })),
+    best: laneAnswers({ matchups, data: o.data, rows, position: foe.role as TierPosition, taken, count: ANSWERS }).map((a) => ({ ...a, champion: face(a.champion) })),
     ...(result ? { ours: { ...result, champion: pick } } : {}),
     mine,
   };
@@ -145,7 +145,7 @@ function draftTeams(o: BoardInput, cs: ChampSelectState, rows: ChampionTierRow[]
   const myRole = opggPosition(cs.position);
   const taken = [...known([...(cs.mates ?? []).filter((m) => !m.isMe).map((m) => m.champion), ...foes.map((f) => f.champion)]), ...(cs.bans?.ally ?? []), ...(cs.bans?.enemy ?? [])];
   const enemies = foes.map((f): BoardPlayer => {
-    const answers = o.mode === "sr" ? answersTo(o, f as Seat, allies, taken, !!myRole && f.role === myRole) : undefined;
+    const answers = o.mode === "sr" ? answersTo(o, f as Seat, allies, taken, rows, !!myRole && f.role === myRole) : undefined;
     return {
       key: `e${f.cell}`,
       isMe: false,
@@ -316,7 +316,7 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
   const toPick = (p: CounterPick): BoardPick => ({ champion: face(p.champion), grade: p.row.tier, winRate: p.row.winRate, ...(p.lane ? { lane: p.lane } : {}), reasons: p.reasons, favorite: stars.has(p.champion.id) });
   const taken = cs ? [...cs.team.filter((c) => c.id !== cs.me?.id), ...banned.ally, ...banned.enemy] : [];
   const ranked = !cs || !rows.length ? [] : role ? counterPicks({ data, rows, position: role, enemies: enemyChamps, taken, laner, matchups: table?.rows }) : mode === "arena" ? strongest(rows, taken, data) : [];
-  const best = ranked.slice(0, BEST);
+  const best = ranked.filter((p) => !role || playsRole(p.champion, role, rows)).slice(0, BEST);
   const status = !cs || (sr && !role) || !settings.webStats ? "off" : ranked.length || (!sr && rows.length) ? "ready" : o.tierList?.status === "error" ? "error" : "loading";
   const lane = laner && mine ? laneResult(table?.rows, mine.id, data) : undefined;
   const live = game && !game.loading && !cs ? game : undefined;

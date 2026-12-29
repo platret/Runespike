@@ -7,7 +7,7 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 - [ ] **Preview overlay** on the Play page shows the panel.
 
 ## In champ select
-- [ ] The match window opens by itself. Every enemy pick shows three counters for its lane, and your own lane is outlined.
+- [ ] The match window opens by itself. Every enemy pick shows up to three counters that are really played in its lane, and your own lane is outlined.
 - [ ] In a normal game each teammate has a card with rank, mastery and form. In ranked there are no names, and a line says so.
 
 ## On the loading screen

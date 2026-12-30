@@ -61,6 +61,9 @@ describe("your usual pace", () => {
     const old = [4, 5, 6].map((i) => game(i, "Jinx", 7, 30));
     expect(usualPace([...bot, ...old], "Leona", "sr", "support")).toBeUndefined();
     expect(usualPace([...bot, ...old], "Ashe", "sr", "bot")?.games).toBe(6);
+    const support = [7, 8, 9].map((i) => game(i, "Lulu", 1, 30));
+    expect(usualPace([...bot, ...support], "Lulu", "sr", "support")).toMatchObject({ games: 3, champion: true });
+    expect(usualPace([...bot, ...support], "Ashe", "sr", "bot")?.games).toBe(3);
     expect(usualPace(bot, "Ashe", "sr", "mid")).toBeUndefined();
   });
 

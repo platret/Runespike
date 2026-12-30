@@ -1,5 +1,6 @@
 import { matchMode, type GameModeKind } from "./mode";
 import type { Role } from "./pickTypes";
+import { playedRole } from "./playedRole";
 import type { TimelineSample } from "./timeline";
 import type { MatchRecord } from "./types";
 
@@ -56,7 +57,7 @@ function averageLine(games: MatchRecord[]): PacePoint[] {
 const usable = ({ timeline }: MatchRecord) => !!timeline?.samples.length && timeline.samples[0]!.t <= GAP && timeline.samples.at(-1)!.t >= SHORTEST;
 
 export function usualPace(history: MatchRecord[], champion: string | undefined, mode: GameModeKind, role?: Role): Pace | undefined {
-  const sameRole = (m: MatchRecord) => !role || m.role === role || (!m.role && role !== "support");
+  const sameRole = (m: MatchRecord) => !role || m.role === role || (!m.role && (playedRole(m) === "support") === (role === "support"));
   const recorded = history.filter((m) => matchMode(m) === mode && usable(m) && sameRole(m)).sort((a, b) => b.date.localeCompare(a.date));
   const own = recorded.filter((m) => m.champion === champion);
   const onChampion = own.length >= MIN_GAMES;

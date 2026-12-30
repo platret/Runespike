@@ -3,7 +3,7 @@ import type { GoalKind } from "./goals";
 import { matchMode } from "./mode";
 import { killParticipation } from "./profile";
 import type { Role } from "./pickTypes";
-import { roleOf } from "./riftBaseline";
+import { playedRole } from "./playedRole";
 import type { MatchRecord, StaticData } from "./types";
 
 export const AREAS = ["farm", "fights", "survival", "damage", "vision"] as const;
@@ -49,7 +49,6 @@ const YARDSTICKS: Record<Role, Partial<Record<Area, Yardstick>>> = {
 export const AREA_GOAL: Partial<Record<Area, GoalKind>> = { farm: "cs", fights: "fights", survival: "deaths", vision: "vision" };
 
 const SHORT = 15 * 60;
-const SUPPORT_CS = 3;
 const MIN_MARKS = 2;
 const FORM_GAMES = 20;
 const FORM_MIN = 5;
@@ -80,17 +79,9 @@ const VALUE: Record<Area, (m: MatchRecord, minutes: number) => number | undefine
   vision: (m, minutes) => (m.stats?.visionScore === undefined ? undefined : m.stats.visionScore / minutes),
 };
 
-function guessRole(m: MatchRecord, data: StaticData | null | undefined): Role {
-  const { neutralMinionsKilled: monsters, totalMinionsKilled: minions } = m.stats ?? {};
-  if (monsters !== undefined && minions !== undefined && monsters > minions) return "jungle";
-  if ((gameCsPerMin(m) ?? Infinity) < SUPPORT_CS) return "support";
-  const usual = roleOf(undefined, data?.championsById.get(m.champion));
-  return usual === "support" ? "mid" : usual;
-}
-
 export function gradeGame(m: MatchRecord, data: StaticData | null | undefined): GameGrade | undefined {
   if (matchMode(m) !== "sr" || m.durationSec < SHORT) return undefined;
-  const role = m.role ?? guessRole(m, data);
+  const role = m.role ?? playedRole(m, data?.championsById.get(m.champion));
   const marks = AREAS.flatMap((area): Mark[] => {
     const yardstick = YARDSTICKS[role][area];
     const value = yardstick && VALUE[area](m, m.durationSec / 60);

@@ -3,6 +3,7 @@
 // games with your champion, result, K/D/A, final items, CS, the patch and end-of-game stats
 // (damage, gold, vision…), but not augments, the enemy team or a timeline. They're stored in History marked `source: "client"`.
 import { modeFromGameMode } from "./mode";
+import { playedRole } from "./playedRole";
 import { patchOf, pickStats } from "./profile";
 import { roleOf } from "./riftBaseline";
 import { lcuPosition } from "./sources/lcuHistory";
@@ -72,7 +73,7 @@ export function parseClientHistory(raw: unknown, championsByKey: Map<number, Cha
     const patch = patchOf(g.gameVersion);
     const stats = pickStats(st);
     const position = modeFromGameMode(g.gameMode ?? "") === "sr" ? lcuPosition(p.timeline?.lane, p.timeline?.role) : undefined;
-    out.push({
+    const record: MatchRecord = {
       id: `lcu-${g.gameId}`,
       gameId: g.gameId,
       date: new Date(created.getTime() + n(g.gameDuration) * 1000).toISOString(),
@@ -90,9 +91,9 @@ export function parseClientHistory(raw: unknown, championsByKey: Map<number, Cha
       ...(cs > 0 ? { cs } : {}),
       ...(patch ? { patch } : {}),
       ...(n(g.queueId) > 0 ? { queue: n(g.queueId) } : {}),
-      ...(position ? { role: roleOf(position) } : {}),
       ...(stats ? { stats } : {}),
-    });
+    };
+    out.push(position ? { ...record, role: playedRole(record, champ, roleOf(position)) } : record);
   }
   return out;
 }

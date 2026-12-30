@@ -1884,7 +1884,7 @@ const words: Words = {
   "See the whole game": "Ver la partida completa",
   "Fix this before you play": "Arregla esto antes de jugar",
   "Typical {n}": "Típico {n}",
-  "your average {n}": "tu media {n}",
+  "Your average {n}": "Tu media {n}",
   "The yardsticks are Runespike's own, not Riot's.": "Los baremos son de Runespike, no de Riot.",
   "Graded as {role}, against players from your own games": "Evaluado como {role}, frente a jugadores de tus propias partidas",
   "Graded as {role}": "Evaluado como {role}",

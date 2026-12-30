@@ -62,11 +62,11 @@ export function ReportCard({ record, history, data }: { record: MatchRecord; his
   const noteOf = ({ area, typical }: Mark) =>
     [
       tf("Typical {n}", { n: figure(area, typical) }),
-      usual[area] !== undefined && tf("your average {n}", { n: figure(area, usual[area]!) }),
+      usual[area] !== undefined && tf("Your average {n}", { n: figure(area, usual[area]!) }),
       foeName && foe[area] !== undefined && `${foeName} ${figure(area, foe[area]!)}`,
     ]
       .flatMap((x) => (x ? [x.replace(/ /g, "\u00a0")] : []))
-      .join(" · ");
+      .join("\n");
   return (
     <section className="section rc" aria-labelledby="report-card">
       <header className="rc-head">

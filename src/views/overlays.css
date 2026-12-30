@@ -313,26 +313,6 @@
 .ov-card.is-bottom .nl-lt {
   bottom: calc(100% + 5px);
 }
-.ov-prev.is-discord {
-  height: auto;
-  margin-top: 8px;
-}
-.ov-discord {
-  display: flex;
-  gap: 12px;
-  width: 100%;
-  padding: 14px;
-  border-radius: 8px;
-  background: #23262b;
-}
-.ov-discord > span {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.4;
-}
-.ov-discord b {
-  font-weight: 600;
-}
 .ov-prev small {
   color: #a7b3b8;
   font-size: 12px;

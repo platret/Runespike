@@ -4,7 +4,7 @@ import { scoutTags, type PlayerProfile } from "../engine/sources/opggProfile";
 import type { ChampionTierRow } from "../engine/sources/tierlists";
 import { findChampion } from "../engine/staticData";
 import type { MatchRecord } from "../engine/types";
-import { fitSentence, lockedChampion, yourChampions } from "./draftModel";
+import { fitSentence, lockedChampion, pickNote, yourChampions } from "./draftModel";
 
 const data = makeFixtureStaticData();
 const champ = (id: string) => findChampion(data, id)!;
@@ -19,6 +19,31 @@ describe("fitSentence", () => {
     expect(fitSentence("+Late game · −Peel")).toBe("Adds late-game power, less peel");
     expect(fitSentence("−Frontline")).toBe("Costs you frontline");
     expect(fitSentence("")).toBe("");
+  });
+});
+
+describe("pickNote", () => {
+  const warn = (key: string, text: string) => ({ key, tone: "warn" as const, text });
+  const impact = { deltas: [{ axis: "waveclear" as const, delta: 0.2 }], fixes: [], adds: [], summary: "+Waveclear" };
+  it("stays quiet when a pick only fills the empty slot", () => {
+    expect(pickNote(impact)).toBe("");
+  });
+  it("says which gap a pick closes and which one it opens", () => {
+    const fixes = [warn("dmg-ad", "All physical damage. Enemies can stack armor."), warn("engage", "Low engage. You rely on the enemy walking in.")];
+    const adds = [warn("early", "Weak early game. Expect early pressure.")];
+    expect(pickNote({ ...impact, fixes, balance: "adds magic damage" })).toBe("Adds magic damage and engage");
+    expect(pickNote({ ...impact, fixes: adds })).toBe("Adds early-game power");
+    expect(pickNote({ ...impact, adds })).toBe("Weak early game");
+    expect(pickNote({ ...impact, fixes: [fixes[1]!], adds })).toBe("Adds engage. Weak early game");
+  });
+});
+
+describe("pickNote and peel", () => {
+  const warn = { key: "peel", tone: "warn" as const, text: "Little peel. Your carries are on their own." };
+  const base = { fixes: [warn], adds: [], summary: "" };
+  it("credits peel only when the pick brings some", () => {
+    expect(pickNote({ ...base, deltas: [{ axis: "peel", delta: -0.1 }] })).toBe("");
+    expect(pickNote({ ...base, deltas: [{ axis: "peel", delta: 0.3 }] })).toBe("Adds peel");
   });
 });
 

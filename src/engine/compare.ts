@@ -2,7 +2,7 @@ import { inventoryValue } from "./intel";
 import type { RecentGame } from "./sources/opggProfile";
 import type { GameSnapshot, PlayerState, StaticData } from "./types";
 
-export type CompareKey = "gold" | "csm" | "kp" | "kda" | "vis" | "level";
+export type CompareKey = "csm" | "kp" | "kda" | "vis" | "level";
 
 export interface CompareRow {
   key: CompareKey;
@@ -15,6 +15,7 @@ export interface CompareRow {
 export interface Comparison {
   rows: CompareRow[];
   rankGames: number;
+  lead?: number;
 }
 
 const STARTED = 120;
@@ -27,8 +28,12 @@ const total = (list: RecentGame[], of: (g: RecentGame) => number) => list.reduce
 const kda = (p: { kills: number; deaths: number; assists: number }) => (p.kills + p.assists) / Math.max(1, p.deaths);
 const killsOf = (team: PlayerState[]) => team.reduce((sum, p) => sum + p.kills, 0);
 
+const onRift = (list: RecentGame[]) => list.filter((g) => RIFT.has(g.queue) && g.result !== "REMAKE" && (g.durationSec ?? 0) >= FULL_GAME);
+
+export const roleGames = (list: RecentGame[], position: string) => onRift(list).filter((g) => g.position === position);
+
 function atYourRank(peers: RecentGame[][], position?: string): Partial<Record<CompareKey, number>> & { games: number } {
-  const rift = peers.flat().filter((g) => RIFT.has(g.queue) && g.result !== "REMAKE" && (g.durationSec ?? 0) >= FULL_GAME);
+  const rift = onRift(peers.flat());
   const role = position ? rift.filter((g) => g.position === position) : [];
   const list = role.length >= ENOUGH ? role : rift;
   if (list.length < ENOUGH) return { games: 0 };
@@ -61,11 +66,10 @@ export function comparison(o: { game: GameSnapshot; data: StaticData; laner?: Pl
     const match = mean(others.map(of).filter((v): v is number => v !== undefined));
     rows.push({ key, you, ...(theirs !== undefined ? { laner: theirs } : {}), ...(match !== undefined ? { match } : {}), ...(rank[key] !== undefined ? { rank: rank[key] } : {}) });
   };
-  add("gold", (p) => inventoryValue(p, data));
   if (gameTime >= STARTED) add("csm", (p) => (p.creepScore === undefined ? undefined : p.creepScore / minutes));
   add("kp", share);
   add("kda", kda);
   if (gameTime >= STARTED) add("vis", (p) => (p.visionScore === undefined ? undefined : p.visionScore / minutes));
   add("level", (p) => p.level);
-  return { rows, rankGames: rank.games };
+  return { rows, rankGames: rank.games, ...(laner ? { lead: inventoryValue(me, data) - inventoryValue(laner, data) } : {}) };
 }

@@ -87,3 +87,18 @@ describe("your fights", () => {
     expect(fights).toEqual({ deaths: [{ t: 200, by }, { t: 600 }], takedowns: [300, 400] });
   });
 });
+
+describe("Arena copies of items", () => {
+  const owned = (...itemIDs: number[]) => {
+    const raw = structuredClone(scenarioPayload("even")) as AllGameDataRaw;
+    raw.gameData!.gameMode = "CHERRY";
+    raw.allPlayers![0]!.items = itemIDs.map((itemID) => ({ itemID, displayName: "" }));
+    const snap = parseLiveGame(raw, riftData())!;
+    return [snap.me, ...snap.allies].find((p) => p.riotId === raw.allPlayers![0]!.riotId)!.items.map((i) => i.name);
+  };
+
+  it("are the regular item, also once a tear item has transformed", () => {
+    expect(owned(223003, 223040, 223042, 223121, 222530)).toEqual(["Archangel's Staff", "Archangel's Staff", "Manamune", "Winter's Approach", "Whispering Circlet"]);
+    expect(owned(223031, 222422, 323042)).toEqual(["Infinity Edge", "Boots", "Manamune"]);
+  });
+});

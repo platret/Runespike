@@ -1,12 +1,9 @@
-import { BUILD, REPO_URL, actions, useApp } from "../app/store";
+import { REPO_URL, actions, useApp } from "../app/store";
 import { openUrl, restartApp, type UpdateStatus } from "../bridge";
 import { t, tf } from "../i18n";
 import { Icon } from "./icons";
 
-const SHORT: Record<UpdateStatus["stage"], string> = {
-  idle: "Version {version}",
-  checking: "Version {version}",
-  current: "Up to date · {version}",
+const SHORT: Partial<Record<UpdateStatus["stage"], string>> = {
   downloading: "Version {version}",
   ready: "{version} is ready",
   manual: "{version} is out",
@@ -36,7 +33,9 @@ export function useUpdate() {
 
 export function UpdateButton() {
   const { stage, version, label, busy, run } = useUpdate();
-  const text = tf(SHORT[stage], { version: version || BUILD.version });
+  const short = SHORT[stage];
+  if (!short) return null;
+  const text = tf(short, { version });
   return (
     <button type="button" className="side-update" data-stage={stage} onClick={run} disabled={busy} title={`${t(label)} (${text})`}>
       <Icon name={stage === "manual" ? "external" : "refresh"} size={16} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compactRows, type TierSnapshot } from "./movers";
 import type { ChampionTierRow, Tier, TierPosition } from "./sources/tierlists";
-import { championRoles, defaultSortDesc, filterTierEntries, nextSort, sortTierEntries, winRateDeltas, type TierEntry } from "./tierView";
+import { championRoles, defaultSortDesc, filterChampions, nextSort, sortTierEntries, winRateDeltas, type TierEntry } from "./tierView";
 
 const row = (championKey: string, tier: Tier, winRate: number, extra: Partial<ChampionTierRow> = {}): ChampionTierRow => ({ championKey, tier, winRate, ...extra });
 const entry = (name: string, tags: string[], r: ChampionTierRow, wrDelta?: number): TierEntry => ({ row: r, name, tags, ...(wrDelta !== undefined ? { wrDelta } : {}) });
@@ -14,20 +14,22 @@ const ENTRIES: TierEntry[] = [
 ];
 const ids = (list: TierEntry[]) => list.map((e) => e.row.championKey);
 
-describe("filterTierEntries", () => {
-  it("keeps every entry without filters", () => {
-    expect(ids(filterTierEntries(ENTRIES, {}))).toEqual(["Jinx", "Ahri", "Malphite", "Zed"]);
-    expect(filterTierEntries(ENTRIES, { tag: "all", query: "  " })).toHaveLength(4);
+describe("filterChampions", () => {
+  const champions = ENTRIES.map((e) => ({ id: e.row.championKey, name: e.name, tags: e.tags }));
+  const found = (opts: Parameters<typeof filterChampions>[1]) => filterChampions(champions, opts).map((c) => c.id);
+  it("keeps every champion without filters", () => {
+    expect(found({})).toEqual(["Jinx", "Ahri", "Malphite", "Zed"]);
+    expect(found({ tag: "all", query: "  " })).toHaveLength(4);
   });
   it("filters by Riot class tag (any of a champion's tags)", () => {
-    expect(ids(filterTierEntries(ENTRIES, { tag: "Assassin" }))).toEqual(["Ahri", "Zed"]);
-    expect(ids(filterTierEntries(ENTRIES, { tag: "Tank" }))).toEqual(["Malphite"]);
-    expect(filterTierEntries(ENTRIES, { tag: "Support" })).toEqual([]);
+    expect(found({ tag: "Assassin" })).toEqual(["Ahri", "Zed"]);
+    expect(found({ tag: "Tank" })).toEqual(["Malphite"]);
+    expect(found({ tag: "Support" })).toEqual([]);
   });
   it("searches names forgivingly and combines with the class", () => {
-    expect(ids(filterTierEntries(ENTRIES, { query: "malph" }))).toEqual(["Malphite"]);
-    expect(ids(filterTierEntries(ENTRIES, { query: "jinx", tag: "Marksman" }))).toEqual(["Jinx"]);
-    expect(filterTierEntries(ENTRIES, { query: "jinx", tag: "Mage" })).toEqual([]);
+    expect(found({ query: "malph" })).toEqual(["Malphite"]);
+    expect(found({ query: "jinx", tag: "Marksman" })).toEqual(["Jinx"]);
+    expect(found({ query: "jinx", tag: "Mage" })).toEqual([]);
   });
 });
 

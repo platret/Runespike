@@ -222,7 +222,16 @@ const EOG_WINDOW_MS = 60 * 60_000;
  * champion, about as long. `-1` when none (or a remake, or you aren't in the block).
  */
 export function eogRecordIndex(history: MatchRecord[], eog: EogGame, now = Date.now()): number {
-  if (eog.remake || !eog.myChampion) return -1;
+  return eog.remake ? -1 : recordIndex(history, eog, now);
+}
+
+export function remakeRecordIndex(history: MatchRecord[], eog: EogGame, now = Date.now()): number {
+  const i = eog.remake && eog.durationSec > 0 ? recordIndex(history, eog, now) : -1;
+  return history[i]?.durationSec ? i : -1;
+}
+
+function recordIndex(history: MatchRecord[], eog: EogGame, now: number): number {
+  if (!eog.myChampion) return -1;
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i];
     if (now - Date.parse(m.date) > EOG_WINDOW_MS) break;

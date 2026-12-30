@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useMemo, useState, type CSSProperties } from "react";
 import { tf, t as tx } from "../i18n";
 import { te } from "../i18nText";
 import { actions, useChampionDetail, useChampionSpells, useDerived, type Derived } from "../app/store";
@@ -15,11 +15,8 @@ import { ARCHETYPE_LABEL } from "../ui/format";
 import { AbilityTip } from "../ui/GameTips";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon, type IconName } from "../ui/icons";
-import { ChampionHero } from "./ChampionHero";
 import { About, Abilities, EnemySummary, PowerCurve, QuickFacts, Tips, Traits } from "./GuidePanels";
 import "./guide.css";
-
-const GuideStart = lazy(() => import("./GuideStart").then((m) => ({ default: m.GuideStart })));
 
 type FightKind = keyof NonNullable<ChampionGuide["fights"]>;
 type MechSection = NonNullable<ChampionGuide["mechanics"]>[number];
@@ -478,7 +475,7 @@ function HowToPlay({ d, g, points, profile }: { d: Derived; g?: ChampionGuide; p
   );
 }
 
-export default function Guide({ embedded = false }: { embedded?: boolean }) {
+export default function Guide() {
   const d = useDerived();
   const base = d.baseChampion;
   const champ = d.champion ?? base;
@@ -486,16 +483,7 @@ export default function Guide({ embedded = false }: { embedded?: boolean }) {
   const spells = useChampionSpells(base?.id);
   const detail = useChampionDetail(base?.id);
   const profile = useMemo(() => (champ ? championProfile(champ) : undefined), [champ]);
-  useEffect(() => {
-    void actions.loadTierList(mode);
-  }, [mode]);
-
-  if (!base || !champ || !profile)
-    return (
-      <Suspense fallback={null}>
-        <GuideStart d={d} />
-      </Suspense>
-    );
+  if (!base || !champ || !profile) return null;
 
   const g = d.guide;
   const own = (g?.tips ?? []).map((t) => forMode(t, mode)).filter(Boolean);
@@ -503,8 +491,7 @@ export default function Guide({ embedded = false }: { embedded?: boolean }) {
   const advice = [...own, ...(detail?.allyTips ?? [])];
   const points = [...advice, ...basics].slice(0, 3);
   return (
-    <div className={`view view-guide ${embedded ? "view-guide-embedded" : ""}`}>
-      {!embedded && <ChampionHero d={d} section="guide" />}
+    <div className="view view-guide">
       <HowToPlay key={base.id} d={d} g={g} points={points} profile={profile} />
       <QuickFacts d={d} />
       <Coach d={d} />

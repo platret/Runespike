@@ -6,6 +6,7 @@ import {
   REPO_URL,
   THEME_PRESETS,
   actions,
+  effectiveMode,
   getState,
   useApp,
   type Settings,
@@ -18,6 +19,7 @@ import { LANGUAGES, t, tf, type Lang } from "../i18n";
 import { DemoStages } from "../ui/DemoStages";
 import { Dropdown } from "../ui/Dropdown";
 import { useLeagueClientConnected } from "../ui/ImportToLeague";
+import { ModeSelect } from "../ui/ModeSelect";
 import { PageHeader } from "../ui/PageHeader";
 import { toast } from "../ui/Toasts";
 import { LogoMark } from "../ui/LogoMark";
@@ -30,7 +32,8 @@ import LICENSE_TEXT from "../../LICENSE?raw";
 import { DetectionTest, DiagnosticsSection, GamePreviewToggle } from "./Diagnostics";
 import { hudOf } from "./hudSettings";
 import { pct0, update, updateBadges } from "./overlaySettings";
-import { OVERLAYS } from "./overlaysModel";
+import { OVERLAYS, PICK_DETECTION, SHOP_DETECTION } from "./overlaysModel";
+import { DiscordRows } from "./settingsDiscord";
 import { ShortcutsSection } from "./settingsShortcuts";
 import { ActionRow, Advanced, Block, Group, RangeRow, Row, SearchingCtx, SectionHead, ToggleRow, onSettingsSection, takePendingSection, useDebounced, type SettingsSection } from "./settingsUi";
 import "./settings.css";
@@ -113,6 +116,7 @@ function UpdatesGroup() {
 
 function GeneralSection() {
   const s = useApp((st) => st.settings);
+  const mode = useApp(effectiveMode);
   const [startGold, setStartGold] = useDebounced(s.startGold, (v) => update({ startGold: v }));
   return (
     <>
@@ -140,6 +144,9 @@ function GeneralSection() {
       </Group>
       <UpdatesGroup />
       <Group title="Builds">
+        <Row title="Game mode" hint={s.mode === "auto" ? "Automatic. Follows the queue you're in." : "Stays on this mode. Pick Automatic to follow your queue."}>
+          <ModeSelect mode={mode} />
+        </Row>
         <Row title="Play style" hint={`${t(PLAYSTYLES.find((p) => p.value === s.playstyle)?.hint ?? "")}.`}>
           <Dropdown<Playstyle> label="Play style" value={s.playstyle} align="right" options={PLAYSTYLES} onChange={(playstyle) => update({ playstyle })} />
         </Row>
@@ -177,9 +184,7 @@ function GeneralSection() {
           title="Hide from recordings"
           hint="Screenshots, clips and streams leave out this window and the overlay. Needs Windows 10 version 2004 or newer."
         />
-      </Group>
-      <Group title="Overlay">
-        <ActionRow title="Overlay, pick bar and game summary" hint="What shows in game, where and how big. It has its own page." label="Open Overlay" onClick={openOverlayPage} />
+        <DiscordRows />
       </Group>
     </>
   );
@@ -408,25 +413,12 @@ function ReadingSection() {
         title="What it reads"
         note="It takes a picture of part of the game, reads the text on this PC with Windows' own text recognition, and throws the picture away. Nothing is saved or sent. It never reads game memory and never clicks or types for you."
       >
-        <ToggleRow
-          checked={s.autoDetectAugments}
-          onChange={(v) => update({ autoDetectAugments: v })}
-          title="Augment cards"
-          hint="Looks at the middle of the game about twice a second, and more often while cards are up. ARAM: Mayhem and Arena only."
+        <ActionRow
+          title="Augment cards and the shop"
+          hint="Looks for augment cards about twice a second in ARAM: Mayhem and Arena. Checks for the shop once a second if the item panel fades. The switches are on the Overlay page."
+          label="Open Overlay"
+          onClick={openOverlayPage}
         />
-        <ToggleRow
-          checked={s.detectPicks}
-          onChange={(v) => update({ detectPicks: v })}
-          title="The augment you take"
-          hint="Notices which card is left on screen, so your build follows it. It never watches your mouse."
-        />
-        <ToggleRow
-          checked={s.shopDetect}
-          onChange={(v) => update({ shopDetect: v })}
-          title="The shop"
-          hint="Notices when the shop is open, once a second. Only used if you let the overlay fade while you play."
-        />
-        <ActionRow title="How the grades look" hint="Their size and place are on the Overlay page." label="Open Overlay" onClick={openOverlayPage} />
       </Group>
       <Group title="Try it">
         <Block search="Test augment detection">
@@ -695,8 +687,8 @@ function AboutSection() {
 function OverlayLinks() {
   return (
     <Group>
-      {OVERLAYS.map((o) => (
-        <ActionRow key={o.id} title={o.title} hint={o.desc} label="Open Overlay" onClick={openOverlayPage} />
+      {[...OVERLAYS, SHOP_DETECTION, PICK_DETECTION].map((o) => (
+        <ActionRow key={o.title} title={o.title} hint={o.desc} label="Open Overlay" onClick={openOverlayPage} />
       ))}
     </Group>
   );

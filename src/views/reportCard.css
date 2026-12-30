@@ -111,3 +111,6 @@
 .rc-phases td .row-note {
   display: block;
 }
+.rc-tile .row-note {
+  white-space: pre-line;
+}

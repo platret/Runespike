@@ -80,6 +80,26 @@ describe("boots with the Magical Footwear rune", () => {
     expect(withQuestBoots(at(live([BOOTS], []), "BOTTOM", 1500), at(without, "BOTTOM", 5), data).bootsFrom).toBeUndefined();
   });
 
+  it("doesn't take an undo or a sale of boots for the quest", () => {
+    const core = riftItem("Kraken Slayer").id;
+    const swift = riftItem("Boots of Swiftness");
+    const at = (itemIds: number[], gold: number, gameTime = 700) => {
+      const snap = live(itemIds, []);
+      return { ...snap, me: { ...snap.me, position: "BOTTOM" }, gold, gameTime };
+    };
+    const source = (from: GameSnapshot, to: GameSnapshot) => withQuestBoots(from, { ...to, gameTime: 703 }, data).bootsFrom;
+    const worn = at([core, swift.id], 200);
+    expect(source(worn, at([core], 200 + swift.cost))).toBeUndefined();
+    expect(source(worn, at([core], 200 + swift.cost * 0.7))).toBeUndefined();
+    expect(source(worn, at([core, 1038], 200 + swift.cost - 1300 + 300))).toBeUndefined();
+    expect(source(at([core, BOOTS], 100), at([core], 400))).toBeUndefined();
+    expect(source(at([core, BOOTS], 100), at([core], 310))).toBeUndefined();
+    expect(source(worn, at([core], 206))).toBe("quest");
+    expect(source(worn, at([core], 550))).toBe("quest");
+    expect(source(at([core, BOOTS], 100), at([core], 160))).toBe("quest");
+    expect(source(at([core, swift.id], 1500), at([core, 1038], 200))).toBe("quest");
+  });
+
   it("still tells everyone else to buy boots", () => {
     const { picks, plan } = advice(live([1055, riftItem("Kraken Slayer").id], []), 1100);
     expect(picks.some((p) => isBoots(p.id))).toBe(true);

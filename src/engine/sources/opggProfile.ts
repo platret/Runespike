@@ -8,6 +8,8 @@
 // Everything here is pure (no I/O) except `loadProfile`, which takes the fetcher as an argument
 // so the desktop app can route it through its native HTTP + cache layer.
 
+import { notFound } from "./pages";
+
 export const OPGG = "https://op.gg";
 
 // ---------------------------------------------------------------- regions
@@ -441,7 +443,7 @@ export function parseProfileHtml(html: string): PlayerProfile | undefined {
 /**
  * Fetch + parse one profile: ai.json first, the HTML page as fallback.
  * `get` should throw on HTTP errors (404 = unknown summoner / no snapshot). Returns undefined
- * when neither source yields data.
+ * when the player isn't there, throws when the site couldn't be read.
  */
 export async function loadProfile(riotId: string, region: string, get: (url: string) => Promise<string>): Promise<PlayerProfile | undefined> {
   try {
@@ -452,8 +454,9 @@ export async function loadProfile(riotId: string, region: string, get: (url: str
   }
   try {
     return parseProfileHtml(await get(profileUrl(riotId, region)));
-  } catch {
-    return undefined;
+  } catch (e) {
+    if (notFound(e)) return undefined;
+    throw e;
   }
 }
 

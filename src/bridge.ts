@@ -37,8 +37,14 @@ export async function loadStore<T>(name: string): Promise<T | null> {
   }
 }
 
+const saves = new Map<string, Promise<void>>();
+
 export async function saveStore(name: string, value: unknown): Promise<void> {
-  if (isTauri) return tauriInvoke("save_store", { name, value });
+  if (isTauri) {
+    const save = (saves.get(name) ?? Promise.resolve()).catch(() => {}).then(() => tauriInvoke<void>("save_store", { name, value }));
+    saves.set(name, save);
+    return save;
+  }
   try {
     localStorage.setItem(`nexis:${name}`, JSON.stringify(value));
   } catch {

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DerivedModeProvider, MODE_LABEL, actions, hasAugments, useApp, useDerived, useLookup, type Derived } from "../app/store";
+import { MODE_LABEL, actions, championsMode, hasAugments, useApp, useDerived, useLookup, type Derived } from "../app/store";
 import type { AugmentScore } from "../engine/augments";
 import { statRuns } from "../engine/statWords";
 import type { AugmentRarity, Champion } from "../engine/types";
@@ -7,14 +7,14 @@ import { tf, t as tx } from "../i18n";
 import { te } from "../i18nText";
 import { AugmentIcon } from "../ui/AugmentIcon";
 import { gamesText, rateWord } from "../ui/OptionRow";
-import { TurnOnStats, useStatsState } from "../ui/championControls";
+import { ModeScope, TurnOnStats, useStatsState } from "../ui/championControls";
 import { Empty, Section, SkeletonCard } from "../ui/controls";
 import { RARITY_LABEL, pct } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { Tip } from "../ui/Tip";
 import { BuildSections } from "./Build";
-import { ChampionGrid } from "./ChampionGrid";
+import { ChampionList } from "./ChampionList";
 import { ChampionHero, useTierRow } from "./ChampionHero";
 import { CounterPanel } from "./CounterPanel";
 import { laneOpponent, resolveRows, type MatchupRow } from "./Matchups";
@@ -23,15 +23,15 @@ import "./champion.css";
 
 const GuideSection = lazy(() => import("./Guide"));
 
-export function ChampionPage({ d }: { d: Derived }) {
-  const appMode = d.gameMode;
-  const mode = useApp((s) => (s.champView && s.champView.base === appMode ? s.champView.mode : appMode));
+export function ChampionPage() {
+  const list = useApp((s) => s.tab === "champions");
+  const mode = useApp(championsMode);
   const lookup = useLookup();
-  if (mode === appMode && !lookup) return <ChampionPageBody />;
+  if (list) return <ChampionList />;
   return (
-    <DerivedModeProvider mode={mode} lookup={lookup}>
+    <ModeScope mode={mode} lookup={lookup}>
       <ChampionPageBody />
-    </DerivedModeProvider>
+    </ModeScope>
   );
 }
 
@@ -55,18 +55,14 @@ function ChampionPageBody() {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]")) return;
       e.preventDefault();
       actions.setExploreChampion("");
+      actions.setTab("champions");
       requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".ch-find input")?.focus());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [base, d.mode]);
 
-  if (!base)
-    return (
-      <div ref={root}>
-        <ChampionGrid d={d} />
-      </div>
-    );
+  if (!base) return <ChampionList />;
   return (
     <div className="view" data-section={section} ref={root}>
       <ChampionHero d={d} section={section} />
@@ -76,7 +72,7 @@ function ChampionPageBody() {
         <CountersSection key={`${base.id}-${d.mode}`} d={d} />
       ) : section === "guide" ? (
         <Suspense fallback={<SkeletonCard title="Guide" rows={4} label="" />}>
-          <GuideSection embedded />
+          <GuideSection />
         </Suspense>
       ) : (
         <BuildSections d={d} />

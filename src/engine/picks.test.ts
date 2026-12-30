@@ -198,6 +198,30 @@ describe("what you own", () => {
     expect(all(restarted).filter((x) => x.kind === "boots")).toHaveLength(0);
   });
 
+  it("offers boots again after an undo or a sale, but not to a bot laner whose quest took them", () => {
+    const garen = as({ ...play("even"), position: "TOP", gameTime: 800, gold: 1300 }, "Garen", "Stridebreaker");
+    const input = { ...garen, me: { ...garen.me, position: "TOP" } };
+    const bought = settlePicks(undefined, own({ ...input, gold: 200 }, "Stridebreaker", "Plated Steelcaps"));
+    expect(all(bought.advice).some((x) => x.kind === "boots")).toBe(false);
+    const undone = settlePicks(bought, { ...input, gameTime: 806 });
+    expect(undone.advice).toEqual(settlePicks(undefined, { ...input, gameTime: 806 }).advice);
+    expect(undone.advice.top[0].kind).toBe("boots");
+    const jinx = as({ ...play("even"), gold: 200, gameTime: 700 }, "Jinx", "Kraken Slayer", "Berserker's Greaves");
+    const boots = (gold: number) => {
+      const then = settlePicks(settlePicks(undefined, jinx), { ...own(jinx, "Kraken Slayer"), gameTime: 702, gold });
+      return [then, settlePicks(then, { ...own(jinx, "Kraken Slayer"), gameTime: 704, gold })].map((s) => all(s.advice).some((x) => x.kind === "boots"));
+    };
+    expect(boots(1300)).toEqual([true, true]);
+    expect(boots(970)).toEqual([true, true]);
+    expect(boots(230)).toEqual([false, false]);
+    expect(all(recommendPicks({ ...play("even"), gameTime: 700, bootsFrom: "quest" })).some((x) => x.kind === "boots")).toBe(false);
+  });
+
+  it.each([880, 905, 1200])("tells a bot laner who still holds Boots at %i seconds to upgrade them", (gameTime) => {
+    const input = { ...as(play("even"), "Jinx", "Kraken Slayer", "Boots"), gameTime, gold: 1200 };
+    expect(recommendPicks(input).top[0]).toMatchObject({ kind: "boots", affordable: true });
+  });
+
   it.each(ADCS)("%s gets boots right after the first item, and only one pair", (id) => {
     const input = as(play("even"), id);
     const [first] = recommendPicks({ ...input, gameTime: 120 }).top;
@@ -215,6 +239,44 @@ describe("what you own", () => {
   it("says when the build is complete", () => {
     const six = ["Blade of The Ruined King", "Guinsoo's Rageblade", "Wit's End", "Guardian Angel", "Bloodthirster", "Mortal Reminder"];
     expect(recommendPicks(own(play("even"), ...six))).toMatchObject({ status: "full", top: [] });
+  });
+
+  it("counts the support item as a taken slot, and only that one of the small items", () => {
+    const at = (id: string, position: string, ...items: string[]) => {
+      const input = as({ ...play("even"), gold: 3000, gameTime: 2400 }, id, ...items);
+      return recommendPicks({ ...input, me: { ...input.me, position } }).status;
+    };
+    const lulu = ["Ionian Boots of Lucidity", "Ardent Censer", "Staff of Flowing Water", "Redemption"];
+    expect(at("Lulu", "UTILITY", "Dream Maker", ...lulu, "Mikael's Blessing")).toBe("full");
+    expect(at("Lulu", "UTILITY", "World Atlas", ...lulu, "Mikael's Blessing")).toBe("full");
+    expect(at("Lulu", "UTILITY", "Dream Maker", ...lulu)).toBe("ok");
+    expect(at("Lulu", "UTILITY", "Doran's Ring", ...lulu, "Mikael's Blessing")).toBe("ok");
+    const senna = ["The Collector", "Infinity Edge", "Rapid Firecannon", "Lord Dominik's Regards"];
+    expect(at("Senna", "UTILITY", "Bloodsong", "Boots of Swiftness", ...senna)).toBe("full");
+    expect(at("Senna", "BOTTOM", "Bloodsong", "Boots of Swiftness", ...senna)).toBe("ok");
+    expect(at("Senna", "BOTTOM", "Bloodsong", ...senna, "Bloodthirster")).toBe("full");
+    expect(at("Ahri", "MIDDLE", "Stormsurge", "Sorcerer's Shoes", "Luden's Echo", "Shadowflame", "Rabadon's Deathcap")).toBe("ok");
+  });
+});
+
+describe("the first buy", () => {
+  const start = (id: string, position: string, style?: PickInput["style"]) => {
+    const input = as(play("even"), id);
+    return settlePicks(undefined, { ...input, me: { ...input.me, position }, style }).start.map((it) => it.name);
+  };
+
+  it("is a pet for a jungler and World Atlas for a support, whatever they play", () => {
+    for (const id of ["Vi", "LeeSin", "Diana", "Rammus"]) expect(start(id, "JUNGLE")).toEqual(["Scorchclaw Pup", "Health Potion"]);
+    for (const id of ["Lux", "Brand", "Pyke", "Senna", "Lulu", "Leona"]) expect(start(id, "UTILITY")).toEqual(["World Atlas", "Health Potion"]);
+    const diana = champion("Diana");
+    for (const style of variantsFor(diana)) expect(start("Diana", "JUNGLE", style)[0]).toBe("Scorchclaw Pup");
+  });
+
+  it("stays a Doran's item in a lane, also for an enchanter", () => {
+    expect(start("Garen", "TOP")[0]).toBe("Doran's Blade");
+    expect(start("Ahri", "MIDDLE")[0]).toBe("Doran's Ring");
+    expect(start("Lulu", "MIDDLE")[0]).toBe("Doran's Ring");
+    expect(start("Jinx", "BOTTOM")[0]).toBe("Doran's Bow");
   });
 });
 

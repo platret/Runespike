@@ -2,9 +2,11 @@
 
 import { championMatchScore } from "../engine/championSearch";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { MODE_LABEL, THEME_PRESETS, actions, liveTabAvailable, useApp, type ChampSection, type GameModeKind, type Tab, type ThemePreset } from "../app/store";
+import { MODE_LABEL, THEME_PRESETS, actions, getState, liveTabAvailable, useApp, type ChampSection, type GameModeKind, type Tab, type ThemePreset } from "../app/store";
+import { openBuild } from "../views/Home";
 import { openSettingsSection, type SettingsSection } from "../views/settingsUi";
 import { openShortcuts } from "./Shortcuts";
+import { toast } from "./Toasts";
 import { norm } from "../engine/text";
 import { GameIcon } from "./GameIcon";
 import { Icon, type IconName } from "./icons";
@@ -27,27 +29,30 @@ export function openPalette() {
   window.dispatchEvent(new Event(OPEN_EVENT));
 }
 
-const TABS: Array<{ tab: Tab; label: string; icon: IconName; keywords?: string }> = [
-  { tab: "live", label: "Current game", icon: "play", keywords: "Live game Champ select Play" },
+function openSection(section: ChampSection) {
+  const { live, champSelect, demo, explore, recentPicks } = getState();
+  if (!live && !champSelect && !demo && !explore.champion && recentPicks[0]) actions.setExploreChampion(recentPicks[0].id);
+  actions.setChampSection(section);
+}
+
+const TABS: Array<{ tab: Tab; label: string; icon: IconName; keywords?: string; before?: () => void }> = [
+  { tab: "live", label: "Current game", icon: "play", keywords: "Live game Champ select Play Players" },
   { tab: "home", label: "Play", icon: "play", keywords: "Play Home" },
   { tab: "build", label: "Champions", icon: "user", keywords: "Champions Build" },
   { tab: "augments", label: "Augments", icon: "augments" },
-  { tab: "guide", label: "How to play", icon: "book", keywords: "Guide" },
-  { tab: "tiers", label: "Tier list", icon: "tiers" },
-  { tab: "enemies", label: "Players", icon: "enemies" },
+  { tab: "build", label: "How to play", icon: "book", keywords: "Champions Guide", before: () => openSection("guide") },
+  { tab: "champions", label: "Tier list", icon: "tiers", before: () => actions.setChampList("tiers") },
+  { tab: "pool", label: "Champion pool", icon: "enemies", keywords: "Your pool Matchups Counters" },
   { tab: "history", label: "Matches", icon: "history", keywords: "Matches Profile History" },
-  { tab: "overlays", label: "Overlay", icon: "layers", keywords: "Overlay HUD in-game badges pick bar Discord" },
+  { tab: "overlays", label: "Overlay", icon: "layers", keywords: "Overlay HUD in-game badges pick bar" },
   { tab: "settings", label: "Settings", icon: "settings" },
 ];
-
-const IN_PLAY = new Set<Tab>(["live", "enemies"]);
 
 /** Sections inside pages: Champions, Profile and Settings. */
 const CHAMP_SECTIONS: Array<{ id: ChampSection; label: string; icon: IconName }> = [
   { id: "build", label: "Build", icon: "build" },
   { id: "augments", label: "Augments", icon: "augments" },
   { id: "counters", label: "Counters", icon: "enemies" },
-  { id: "guide", label: "How to play", icon: "book" },
 ];
 const PROFILE_TABS: Array<{ id: string; label: string }> = [
   { id: "overview", label: "Overview" },
@@ -55,7 +60,7 @@ const PROFILE_TABS: Array<{ id: string; label: string }> = [
   { id: "form", label: "Form" },
 ];
 const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName; keywords?: string }> = [
-  { id: "general", label: "General", icon: "settings", keywords: "language startup tray streamer" },
+  { id: "general", label: "General", icon: "settings", keywords: "language startup tray streamer game mode updates Discord" },
   { id: "hotkeys", label: "Shortcuts", icon: "keyboard", keywords: "keybind hotkeys" },
   { id: "appearance", label: "Look", icon: "spark", keywords: "appearance theme color scale" },
   { id: "client", label: "League client", icon: "window", keywords: "import runes item sets borderless" },
@@ -138,7 +143,18 @@ export function CommandPalette() {
       setOpen(false);
     };
     const out: Command[] = [];
-    for (const t of TABS) if (inPlay || !IN_PLAY.has(t.tab)) out.push({ id: `tab:${t.tab}`, group: "Go to", label: tx(t.label), keywords: t.keywords ?? t.label, icon: t.icon, run: close(() => actions.setTab(t.tab)) });
+    for (const t of TABS) if (inPlay || t.tab !== "live")
+        out.push({
+          id: `tab:${t.label}`,
+          group: "Go to",
+          label: tx(t.label),
+          keywords: t.keywords ?? t.label,
+          icon: t.icon,
+          run: close(() => {
+            t.before?.();
+            actions.setTab(t.tab);
+          }),
+        });
     for (const c of CHAMP_SECTIONS)
       out.push({
         id: `champ-section:${c.id}`,
@@ -147,7 +163,7 @@ export function CommandPalette() {
         keywords: `Champions ${c.id} Champions ${c.label}`,
         icon: c.icon,
         run: close(() => {
-          actions.setChampSection(c.id);
+          openSection(c.id);
           actions.setTab("build");
         }),
       });
@@ -191,7 +207,7 @@ export function CommandPalette() {
     const act = (id: string, label: string, icon: IconName, keywords: string, run: () => void) =>
       out.push({ id, group: "Actions", label: tx(label), icon, keywords: `${keywords} ${label}`, run: close(run) });
     act("act:refresh", "Refresh stats now", "history", "update data reload", () => void actions.refreshData());
-    act("act:update", "Check for updates", "refresh", "new version install", () => void actions.checkForUpdate());
+    act("act:update", "Check for updates", "refresh", "new version install", () => void actions.checkForUpdate().then(() => getState().update?.stage === "current" && toast(tx("You have the newest version."), "good", { id: "update" })));
     act("act:demo", demo ? "Stop the sample game" : "Try a sample game", "play", "demo example preview", () => actions.setDemo(!demo));
     act("act:scan", "Scan screen for augments", "augments", "ocr detect", () => void actions.scan());
     act("act:lastgame", "Last game stats", "history", "post-game summary", actions.openLastGame);
@@ -214,11 +230,7 @@ export function CommandPalette() {
         image: c.icon,
         keywords: c.id,
         hint: tx("Show build"),
-        run: close(() => {
-          actions.setDemo(false);
-          actions.setExploreChampion(c.id);
-          actions.setTab("build");
-        }),
+        run: close(() => openBuild(c.id)),
       });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `lang` re-runs tx() on a language change
@@ -284,7 +296,7 @@ export function CommandPalette() {
                   aria-selected={i === sel}
                   data-i={i}
                   className={`cp-item ${i === sel ? "is-sel" : ""}`}
-                  onMouseEnter={() => setSel(i)}
+                  onMouseMove={() => setSel(i)}
                   onClick={c.run}
                 >
                   {c.image ? <GameIcon src={c.image} name={c.label} size={24} round /> : <span className="cp-ico">{c.icon && <Icon name={c.icon} size={15} />}</span>}

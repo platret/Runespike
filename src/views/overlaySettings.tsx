@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { t, tf } from "../i18n";
 import { MODE_LABEL, actions, effectiveMode, getState, useApp, type Settings } from "../app/store";
 import { isTauri, setHudPreview, setMatchWindow } from "../bridge";
@@ -24,7 +23,7 @@ import {
   type HudSettings,
   type HudWidget,
 } from "./hudSettings";
-import { validDiscordAppId } from "./overlaysModel";
+import { PICK_DETECTION, SHOP_DETECTION } from "./overlaysModel";
 import { ActionRow, RangeRow, Row, ToggleRow, openSettingsSection, useDebounced, type SettingsSection } from "./settingsUi";
 import "./settings.css";
 
@@ -243,20 +242,17 @@ export function PanelContents() {
   );
 }
 
-export function FadeRow() {
-  const on = useHud().idleDim;
-  return <ToggleRow checked={on} onChange={(v) => updateHud({ idleDim: v })} title="Fade during play" hint="Back in full when you can buy, or while you're dead" />;
-}
-
 function HudFadeRows() {
   const hud = useHud();
+  const shopDetect = useApp((s) => s.settings.shopDetect);
   const [hoverOpacity, setHoverOpacity] = useDebounced(hud.hoverOpacity, (v) => updateHud({ hoverOpacity: v }), 150);
   const [idleOpacity, setIdleOpacity] = useDebounced(hud.idleOpacity, (v) => updateHud({ idleOpacity: v }), 150);
   return (
     <>
-      <FadeRow />
+      <ToggleRow checked={hud.idleDim} onChange={(v) => updateHud({ idleDim: v })} title="Fade during play" hint="Back in full when you can buy, or while you're dead" />
       {hud.idleDim && <RangeRow sub title="Faded to" value={idleOpacity} min={HUD_IDLE_OPACITY.min} max={HUD_IDLE_OPACITY.max} step={0.05} format={pct0} onChange={setIdleOpacity} />}
       {hud.idleDim && <ToggleRow sub checked={hud.hoverWake} onChange={(v) => updateHud({ hoverWake: v })} title="Show when pointed at" />}
+      {hud.idleDim && <ToggleRow sub checked={shopDetect} onChange={(v) => update({ shopDetect: v })} title={SHOP_DETECTION.title} hint={SHOP_DETECTION.desc} />}
       <Row title="Mouse over the panel" stack>
         <Segmented<HudSettings["hoverMode"]>
           label={t("Mouse over the panel")}
@@ -274,17 +270,13 @@ function HudFadeRows() {
   );
 }
 
-export function DeathShopRow() {
-  const hud = useHud();
-  return <ToggleRow checked={hud.deathShop} onChange={(v) => updateHud({ deathShop: v })} title="Items first while you're dead" hint="Opens in full until you respawn" />;
-}
-
 export function PanelBehavior() {
+  const { deathShop } = useHud();
   const perMode = useApp((s) => s.settings.hudPerMode);
   return (
     <>
       <HudFadeRows />
-      <DeathShopRow />
+      <ToggleRow checked={deathShop} onChange={(v) => updateHud({ deathShop: v })} title="Items first while you're dead" hint="Opens in full until you respawn" />
       <ToggleRow
         checked={perMode}
         onChange={(v) => update({ hudPerMode: v, ...(v ? {} : { hudByMode: {} }) })}
@@ -296,9 +288,16 @@ export function PanelBehavior() {
   );
 }
 
-export function PickReminderRow() {
-  const hud = useHud();
-  return <ToggleRow checked={hud.pickReminder} onChange={(v) => updateHud({ pickReminder: v })} title="Remind me to mark my pick" hint="A short note at the top when augment cards show up" />;
+export function PickRows() {
+  const { pickReminder } = useHud();
+  const detectPicks = useApp((s) => s.settings.detectPicks);
+  const grades = useApp((s) => s.settings.autoDetectAugments);
+  return (
+    <>
+      <ToggleRow checked={detectPicks} onChange={(v) => update({ detectPicks: v })} title={PICK_DETECTION.title} hint={grades ? PICK_DETECTION.desc : "Only works together with augment grades."} />
+      <ToggleRow checked={pickReminder} onChange={(v) => updateHud({ pickReminder: v })} title="Remind me to mark my pick" hint="A short note at the top when augment cards show up" />
+    </>
+  );
 }
 
 export function BadgeRows() {
@@ -366,30 +365,5 @@ export function MatchWindowRows() {
       <ToggleRow checked={inGame} onChange={(v) => update({ matchWindowInGame: v })} title="Keep it open in game" hint="Everything about the game goes there. The main window stays free for looking things up." />
       <ActionRow title="Open it now" hint={key ? <>{t("Turn it on and off with")} <Kbd>{key}</Kbd></> : "Opens by itself when you have two or more monitors"} label="Open" disabled={!isTauri} onClick={() => void setMatchWindow(true)} />
     </>
-  );
-}
-
-export function DiscordIdRow() {
-  const { appId } = useApp((s) => s.settings.discord);
-  const [id, setId] = useState(appId);
-  const valid = validDiscordAppId(id);
-  return (
-    <Row
-      title="Discord application ID"
-      hint={id && !valid ? <span className="sg-warn">{t("That doesn't look like an application ID (15 to 22 digits).")}</span> : "Free: make an application at discord.com/developers and copy its ID"}
-      tip="One-time setup: open discord.com/developers/applications, click New Application, name it “Runespike”, then copy its Application ID here. Runespike only talks to the Discord app on this PC."
-      stack
-    >
-      <input
-        className="input"
-        value={id}
-        onChange={(e) => setId(e.target.value)}
-        onBlur={() => update({ discord: { ...getState().settings.discord, appId: id.trim() } })}
-        placeholder={`${t("e.g.")} 1234567890123456789`}
-        aria-label="Discord application ID"
-        inputMode="numeric"
-        spellCheck={false}
-      />
-    </Row>
   );
 }

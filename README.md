@@ -118,13 +118,27 @@ One small goal per game, your deaths with a button that opens League's replay ri
 <td valign="top">
 
 **A report card for your games**<br>
-Farming, team fights, staying alive, damage and vision, graded from S to D for your role. Over time it shows your strengths, your weak spots and the phase where you die most. The yardsticks are Runespike's own.
+Farming, team fights, staying alive, damage and vision, graded from S to D for your role, with your lane opponent's numbers next to yours. The more you play, the more it measures you against real players from your own games. Over time it shows your strengths, your weak spots and the phase where you die most.
 
 </td>
 <td valign="top">
 
 **Your team against theirs**<br>
 Who is stronger early, in the middle and late, and which team has the frontline, the engage and the peel. An estimate from the champions, not a win chance. In game you also see your CS and gold next to your own usual pace.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Your champion pool**<br>
+Pick up to three champions for your lane. You see how many of the enemies you meet lose to one of them, who you have no answer to, and the one swap that helps most.
+
+</td>
+<td valign="top">
+
+**Was the advice any good?**<br>
+After a Rift game, your finished items say whether Runespike suggested them or they were your own pick. Over time you see your win rate when you followed the advice and when you didn't.
 
 </td>
 </tr>
@@ -245,6 +259,10 @@ Tanks and bruisers add 15 points, up to 70%.
 
 **Counters** in champ select come from OP.GG's matchups for that lane, with at least 100 games. A big win rate over few games counts less when the three are chosen.
 
+**Your champion pool** uses the same matchups. A champion counts as an answer from a 50.5% win rate. Matchups with few games are pulled toward the champion's usual win rate, and common enemies count more than rare ones.
+
+**The report card** starts with Runespike's own yardsticks for your role. For farming, deaths and vision, it mixes in the recent games of the other players in your lobbies who played your role, and older lobbies slowly fade. Only the averages are saved, no names. Kill participation and damage keep the fixed yardsticks, because League doesn't share enough about other players' games.
+
 **Who queued together** is worked out from games they recently played on the same team. The League client only gives the last 20 games of other players, so a new duo can be missed.
 
 **Champ select picks** use each champion's win rate in your role, then the win rate against your lane opponent (up to 70% of the score), then a few fixed rules for the rest of their team, for bot lane champions only.
@@ -264,14 +282,14 @@ Runespike has no server. It never reads game memory, never injects anything, nev
 | Player lookup | Sends the Riot IDs and region of the players in your game to op.gg | Settings > Data |
 | Champion and item data | Downloads data and pictures from Riot's Data Dragon and CommunityDragon | Needed |
 | Updates | Asks GitHub for the newest release when the app starts | Settings > General |
-| Shop and augment detection | Reads part of the screen on your PC. The picture is never saved or sent | Settings > Screen reading |
+| Shop and augment detection | Reads part of the screen on your PC. The picture is never saved or sent | Overlay page |
 | Gold on the scoreboard | Looks for the scoreboard on your screen while you hold Tab. The picture is never saved or sent | Overlay page |
 | League client | Reads your profile, champ select and match history, and the level, rank, mastery and recent games of the players in your game. They stay on your PC, except for the player lookup | Close the app |
 | Set runes and items | Writes rune pages and item sets to your client. The introduction turns it on unless you say no | Settings > League client |
 | Camp timers | Turns on League's own timers for jungle camps in its settings. The introduction turns it on unless you say no | Overlay page |
 | Replay of a death | Opens the replay through your League client and jumps to the moment. The first time, it turns on League's own replay controls (`EnableReplayApi`) in `game.cfg` | Only when you press Watch |
 | Launch with Windows | Adds an autostart entry for your Windows user. The introduction turns it on unless you say no | Settings > General |
-| Discord status | Tells Discord on your PC what you play. Off by default | Overlay page |
+| Discord status | Tells Discord on your PC what you play. Off by default | Settings > General |
 
 Updates are checked against the SHA-256 checksum GitHub lists for the release. [SECURITY.md](SECURITY.md) has the full list of what the app touches.
 

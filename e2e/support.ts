@@ -16,6 +16,7 @@ const fixture = (name: string) => {
   if (!b) cache.set(name, (b = readFileSync(join(FIX, name))));
   return b;
 };
+export const fixtureText = (name: string) => fixture(name).toString("utf8");
 export const fixtureJson = <T = unknown>(name: string): T => JSON.parse(fixture(name).toString("utf8")) as T;
 
 // 1×1 transparent PNG for every icon / splash / augment image.
@@ -212,6 +213,8 @@ export async function sampleStage(page: Page, name: string) {
   await openSettings(page, "Diagnostics");
   await choose(page, "Stage", name);
 }
+
+export const showView = (page: Page, name: "Cards" | "Tiers" | "Table") => page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name }).click();
 
 export async function runCommand(page: Page, query: string) {
   await page.keyboard.press("Control+k");

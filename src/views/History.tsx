@@ -2,12 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import { createPortal } from "react-dom";
 import { MODE_LABEL, actions, getState, myOpggLink, useApp, type GameModeKind } from "../app/store";
 import * as bridge from "../bridge";
-import { gameCsPerMin } from "../engine/farm";
 import { parseHistoryImport } from "../engine/history";
 import { historyCsv, historyTsv } from "../engine/historyExport";
 import { matchMode } from "../engine/mode";
-import { queueShort } from "../engine/queues";
-import { MODE_ORDER, groupByDay, matchAwards, profileTotals, type DayGroup } from "../engine/profile";
+import { MODE_ORDER, groupByDay, profileTotals, type DayGroup } from "../engine/profile";
 import type { MatchRecord, StaticData } from "../engine/types";
 import { tf, t as tx } from "../i18n";
 import { ActionMenu, type MenuGroup } from "../ui/ActionMenu";
@@ -17,16 +15,15 @@ import { PageHeader } from "../ui/PageHeader";
 import { SectionTabs } from "../ui/SectionTabs";
 import { toast } from "../ui/Toasts";
 import { Empty } from "../ui/controls";
-import { clock, relativeDate, winRate } from "../ui/format";
+import { winRate } from "../ui/format";
 import { Icon } from "../ui/icons";
 import { copyOpggLink } from "../ui/opggLink";
 import { useDialogFocus } from "../ui/useDialogFocus";
-import { PostGameSummary } from "./PostGame";
 import { PatchTable, ProfileForm } from "./ProfileForm";
-import { GradeBadge, PhaseTable, Strengths } from "./ReportCard";
+import { AdviceRecord, PhaseTable, Strengths } from "./ReportCard";
 import { ProfileMatch } from "./ProfileMatch";
 import { onProfileMatch, takeProfileMatch } from "./profileNav";
-import { AugIcons, AwardTally, Awards, BestAugments, BestItems, ChampionPool, Figures, ItemSlots, MODE_SHORT, champName, gamesWord, kdaText, modeLabel, ratioText, resultWord, uiLocale, wl, type Figure } from "./profileParts";
+import { MatchRow, AwardTally, BestAugments, BestItems, ChampionPool, Figures, champName, gamesWord, ratioText, uiLocale, wl, type Figure } from "./profileParts";
 import "./history.css";
 
 type ModeFilter = "all" | GameModeKind;
@@ -327,55 +324,6 @@ function dayLabel(g: DayGroup): string {
   });
 }
 
-function MatchRow({ m, data, history, today: isToday, onOpen }: { m: MatchRecord; data: StaticData; history: MatchRecord[]; today: boolean; onOpen: () => void }) {
-  const name = champName(data, m.champion);
-  const win = m.result === "Win";
-  const cs = gameCsPerMin(m);
-  const queue = queueShort(m.queue);
-  const awards = useMemo(() => matchAwards(m, history), [m, history]);
-  const date = new Date(m.date);
-  return (
-    <li>
-      <button
-        type="button"
-        className="row hi-match"
-        data-match={m.id}
-        data-result={win ? "win" : "loss"}
-        onClick={onOpen}
-        aria-label={tf("{result} on {champion}, {kda}. Open match", { result: resultWord(win), champion: name, kda: `${m.kills}/${m.deaths}/${m.assists}` })}
-      >
-        <GameIcon src={data.championsById.get(m.champion)?.icon} name={name} size={40} round />
-        <span className="row-main">
-          <span className="row-name">{name}</span>
-          <span className="row-note">
-            {queue ? tx(queue) : modeLabel(m, MODE_SHORT)} · {clock(m.durationSec)}
-          </span>
-        </span>
-        <span className="hi-result" title={date.toLocaleString(uiLocale(), { dateStyle: "medium", timeStyle: "short" })}>
-          <strong className={win ? "ok" : "bad"}>{win ? tx("Win") : tx("Loss")}</strong>
-          <span className="row-note">{isToday ? relativeDate(m.date) : date.toLocaleTimeString(uiLocale(), { hour: "numeric", minute: "2-digit" })}</span>
-        </span>
-        <span className="hi-kda tnum">
-          <strong>
-            {m.kills} / {m.deaths} / {m.assists}
-          </strong>
-          <span className="row-note">
-            {m.deaths === 0 ? tx("Perfect KDA") : tf("{kda} KDA", { kda: kdaText(m.kills, m.deaths, m.assists) })}
-            {cs !== undefined && ` · ${tf("{n} CS/min", { n: cs.toFixed(1) })}`}
-          </span>
-        </span>
-        <GradeBadge record={m} data={data} />
-        <ItemSlots data={data} ids={m.items} />
-        <span className="hi-extra">
-          <AugIcons names={m.augments} />
-          <Awards awards={awards} champion={name} />
-        </span>
-        <Icon name="chevron" size={16} className="hi-go" />
-      </button>
-    </li>
-  );
-}
-
 interface Filters {
   mode: ModeFilter;
   result: ResultFilter;
@@ -489,7 +437,7 @@ function Games({ history, all, data, filters, setFilters, limit, setLimit, onOpe
             </h2>
             <ul className="panel card-flush rows">
               {shown.map((m) => (
-                <MatchRow key={m.id} m={m} data={data} history={all} today={g.daysAgo === 0} onOpen={() => onOpen(m.id)} />
+                <MatchRow key={m.id} m={m} data={data} history={all} ago={g.daysAgo === 0} onOpen={() => onOpen(m.id)} />
               ))}
             </ul>
           </section>
@@ -510,13 +458,20 @@ function Stats({ games, data, onPick }: { games: MatchRecord[]; data: StaticData
       <Strengths games={games} data={data} />
       <ProfileForm games={games} data={data} />
       <PhaseTable games={games} />
+      <AdviceRecord games={games} data={data} />
       <ChampionPool games={games} data={data} onPick={onPick} />
-      <div className="pf-grid">
-        <BestItems games={games} data={data} />
-        <AwardTally games={games} />
-        <BestAugments games={games} />
-        <PatchTable games={games} />
-      </div>
+      <details className="pf-more">
+        <summary>
+          <Icon name="chevron" size={16} />
+          {tx("Items, awards and patches")}
+        </summary>
+        <div className="pf-grid">
+          <BestItems games={games} data={data} />
+          <AwardTally games={games} />
+          <BestAugments games={games} />
+          <PatchTable games={games} />
+        </div>
+      </details>
     </>
   );
 }
@@ -537,7 +492,6 @@ export function HistoryView() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [limit, setLimit] = useState(MATCH_PAGE);
   const [openId, setOpenId] = useState<string | null>(() => takeProfileMatch());
-  const [summary, setSummary] = useState<MatchRecord | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<{ top: number; id: string } | null>(null);
   const scroller = () => root.current?.closest<HTMLElement>(".content") ?? null;
@@ -546,7 +500,6 @@ export function HistoryView() {
     () =>
       onProfileMatch((id) => {
         back.current = null;
-        setSummary(null);
         setOpenId(id);
       }),
     [],
@@ -583,7 +536,6 @@ export function HistoryView() {
     if (!back.current && openId) back.current = { top: 0, id: openId };
     setOpenId(null);
   };
-  const summaryModal = summary && <PostGameSummary record={summary} onClose={() => setSummary(null)} onOpenHistory={() => setSummary(null)} />;
 
   if (!all.length)
     return (
@@ -596,8 +548,7 @@ export function HistoryView() {
   if (open)
     return (
       <div className="view view-matches" ref={root}>
-        <ProfileMatch record={open} history={all} data={data} onBack={closeMatch} onSummary={() => setSummary(open)} />
-        {summaryModal}
+        <ProfileMatch record={open} history={all} data={data} onBack={closeMatch} />
       </div>
     );
 
@@ -607,7 +558,7 @@ export function HistoryView() {
       <PageHeader title="Matches" sub={<Who />}>
         <HistoryMenu />
       </PageHeader>
-      {history.length > 0 && <Totals games={history} data={data} onForm={() => actions.setProfileTab("form")} />}
+      {tab === "games" && history.length > 0 && <Totals games={history} data={data} onForm={() => actions.setProfileTab("form")} />}
       <div className="hi-bar">
         <SectionTabs<SubTab> label="Matches" idPrefix="matches" sections={TABS} value={tab} onChange={(t) => actions.setProfileTab(t === "stats" ? "form" : "overview")} />
         <FilterBar history={history} clientCount={clientCount} data={data} filters={filters} setFilters={setFilters} all={tab === "games" && history.length > 0} />
@@ -638,7 +589,6 @@ export function HistoryView() {
           }}
         />
       )}
-      {summaryModal}
     </div>
   );
 }

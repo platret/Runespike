@@ -149,6 +149,9 @@
   color: var(--muted);
   font-size: var(--fs-small);
 }
+.gtl-item-note:is([data-followed="first"], [data-followed="listed"]) {
+  color: var(--gold-text);
+}
 .gtl-item.is-sold .gicon {
   opacity: 0.45;
 }

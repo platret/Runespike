@@ -53,7 +53,6 @@ export interface BoardNeed {
 const BEST = 8;
 const YOURS = 4;
 const TEAM = 5;
-const TAGS = 5;
 const ANSWERS = 3;
 const BOT_LANE_ENDS = 14 * 60;
 const MIN_PAIR_GAMES = 100;
@@ -93,7 +92,7 @@ function profileOf(o: BoardInput, id: string | undefined, champion?: Champion, q
     mains: mainsOf(p, o.data).map((m) => ({ ...m, champion: face(m.champion) })),
     ...(role ? { role } : {}),
     ...latelyOf(p.recent, o.now ?? Date.now()),
-    tags: scoutTags(p, champion, queue, { position }).slice(0, TAGS),
+    tags: scoutTags(p, champion, queue, { position }),
   };
   return out;
 }
@@ -312,12 +311,13 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
   const enemyChamps = known(foes.map((f) => f.champion));
   const laner = laneOpponent(foes, role);
   const table = laner && role ? o.matchups[matchupKey(laner.id, role)] : undefined;
-  const hopeful = role ? (cs?.hover ?? mine ?? known(settings.favorites.map((id) => data.championsById.get(id))).find((c) => rows.some((r) => r.championKey === c.id && r.position === role))) : undefined;
+  const favorites = [...new Set([...((role && settings.pools[role]) || []), ...settings.favorites])];
+  const hopeful = role ? (cs?.hover ?? mine ?? known(favorites.map((id) => data.championsById.get(id))).find((c) => rows.some((r) => r.championKey === c.id && r.position === role))) : undefined;
   const wantsBans = !!cs && !!role && !!hopeful && !enemyChamps.length;
   const banTable = wantsBans ? o.matchups[matchupKey(hopeful.id, role)] : undefined;
   const banned = cs?.bans ?? { ally: [], enemy: [] };
 
-  const stars = new Set(settings.favorites);
+  const stars = new Set(favorites);
   const toPick = (p: CounterPick): BoardPick => ({ champion: face(p.champion), grade: p.row.tier, winRate: p.row.winRate, ...(p.lane ? { lane: p.lane } : {}), reasons: p.reasons, favorite: stars.has(p.champion.id) });
   const taken = cs ? [...cs.team.filter((c) => c.id !== cs.me?.id), ...banned.ally, ...banned.enemy] : [];
   const ranked = !cs || !rows.length ? [] : role ? counterPicks({ data, rows, position: role, enemies: enemyChamps, taken, laner, matchups: table?.rows }) : mode === "arena" ? strongest(rows, taken, data) : [];

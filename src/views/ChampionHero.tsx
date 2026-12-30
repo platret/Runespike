@@ -5,7 +5,7 @@ import { tf, t as tx } from "../i18n";
 import { FavStar } from "../ui/FavStar";
 import { SectionTabs, type SectionTab } from "../ui/SectionTabs";
 import { ArenaPlacement, rateName } from "../ui/arenaText";
-import { PageMode, RoleSelect, setChampionsMode, useRoleOfThisChampion, useStatsState, type StatsState } from "../ui/championControls";
+import { PageMode, RoleSelect, useRoleOfThisChampion, useStatsState, type StatsState } from "../ui/championControls";
 import { displayPatch, relativeDate } from "../ui/format";
 import { Icon } from "../ui/icons";
 import { TIER_SOURCE, fmtPct, wrTone } from "./TierList";
@@ -91,7 +91,11 @@ export function ChampionHero({ d, section }: { d: Derived; section: ChampSection
     void actions.loadTierList(mode);
   }, [mode]);
   if (!base) return null;
-  const canLeave = d.mode === "explore" || (d.mode === "champselect" && picked);
+  const preview = d.mode === "champselect" && picked ? mine : undefined;
+  const back = () => {
+    if (d.mode === "explore" || (d.mode === "champselect" && picked)) actions.setExploreChampion("");
+    if (!preview) actions.setTab("champions");
+  };
   const tabs: Array<SectionTab<ChampSection>> = [
     { id: "build", label: "Build" },
     ...(mode === "sr" || section === "counters" ? [{ id: "counters" as const, label: "Counters" }] : []),
@@ -103,17 +107,10 @@ export function ChampionHero({ d, section }: { d: Derived; section: ChampSection
       <header className="ch-hero" aria-label={tf("{name} champion page", { name: base.name })}>
         <img key={base.id} className="ch-splash" src={championArt("centered", base.id)} alt="" width={1280} height={720} draggable={false} onError={(e) => (e.currentTarget.hidden = true)} />
         <div className="ch-hero-in">
-          {canLeave ? (
-            <button type="button" className="btn btn-ghost btn-sm ch-back" onClick={() => actions.setExploreChampion("")}>
-              <Icon name="chevron" size={14} />
-              {d.mode === "champselect" && mine ? tf("Back to {name}", { name: mine.name }) : tx("All champions")}
-            </button>
-          ) : (
-            <button type="button" className="btn btn-ghost btn-sm ch-back" onClick={() => actions.setTab("tiers")}>
-              <Icon name="chevron" size={14} />
-              {tx("Tier list")}
-            </button>
-          )}
+          <button type="button" className="btn btn-ghost btn-sm ch-back" onClick={back}>
+            <Icon name="chevron" size={14} />
+            {preview ? tf("Back to {name}", { name: preview.name }) : tx("All champions")}
+          </button>
           <div className="ch-id">
             <h1 className="ch-name">
               {base.name}
@@ -131,7 +128,7 @@ export function ChampionHero({ d, section }: { d: Derived; section: ChampSection
           <PageMode
             mode={mode}
             onChange={(m) => {
-              setChampionsMode(m);
+              actions.setChampViewMode(m);
               openSection(section);
             }}
           />

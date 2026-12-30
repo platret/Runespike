@@ -1,5 +1,6 @@
 // Shared domain types for the recommendation engine and UI.
 
+import type { Peers } from "./peers";
 import type { ItemTraits } from "./itemTraits";
 import type { DDSpellLike } from "./tooltipText";
 import type { Goal } from "./goals";
@@ -279,6 +280,7 @@ export interface ChampionStats extends WinStat {
   /** Arena: average placement (1..6) and share of 1st places (0..1). */
   avgPlace?: number;
   firstRate?: number;
+  partial?: boolean;
 }
 
 export interface MatchRecord {
@@ -307,6 +309,8 @@ export interface MatchRecord {
   gameId?: number;
   goal?: Goal;
   role?: Role;
+  foe?: string;
+  peers?: Peers;
   /** Kills by your whole team (you included), for kill participation; absent when unknown. */
   teamKills?: number;
   /** Your end-of-game stats from the League client (damage, gold, vision…): client imports, and

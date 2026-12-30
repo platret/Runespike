@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { act, emit, expect, liveGame, nav, openHud, openSettings, riftGame, storeValue, test } from "./support";
+import { act, emit, expect, liveGame, nav, openHud, openSettings, riftGame, showView, storeValue, test } from "./support";
 
 const buyNext = (page: Page) => page.getByRole("region", { name: "Buy next" });
 const names = (page: Page) => buyNext(page).getByRole("heading", { level: 3 });
@@ -25,7 +25,7 @@ test("a Rift game shows three items to buy with score, price and reason, and mor
   await expect(picks.first()).toContainText("Buy it now");
 });
 
-test("the steps go from the starting items to the first part, the finished item and on, and follow your gold", async ({ start, context }) => {
+test("the steps go from the starting items to the first part and end with the finished item, and follow your gold", async ({ start, context }) => {
   const page = await start();
   const hud = await openHud(context);
   const game = riftGame();
@@ -41,6 +41,7 @@ test("the steps go from the starting items to the first part, the finished item 
   await shop(500, 5, []);
   await expect(steps.first()).toContainText(/Doran's|Boots|Tear|Potion/);
   await expect(steps.first()).toContainText("Buy now");
+  await expect(steps.last().locator("strong")).toHaveText(await names(page).first().innerText());
   await expect(hud.locator(".nl-hud .nl-steps li")).toHaveCount(4);
 
   await shop(0, 300, []);
@@ -52,7 +53,8 @@ test("the steps go from the starting items to the first part, the finished item 
   await shop(1300, 320, []);
   await expect(steps.first()).toContainText("Buy now");
   await shop(5000, 340, []);
-  await expect(steps.first().locator("strong")).toHaveText(await names(page).first().innerText());
+  await expect(steps).toHaveCount(1);
+  await expect(steps.locator("strong")).toHaveText(await names(page).first().innerText());
 });
 
 test("the overlay shows the same three items, and the full view only while the key is held", async ({ start, context }) => {
@@ -143,7 +145,7 @@ test("a new install starts with Tab as the key, games not recorded, and Bot as t
   await expect(bot).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("button", { name: /^Jinx,/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Thresh,/ })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Tier list" }).click();
+  await showView(page, "Tiers");
   await expect(bot).toHaveAttribute("aria-checked", "true");
 });
 

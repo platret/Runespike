@@ -68,9 +68,9 @@ test("another champion can be looked up during a game without touching the game"
   await nav(page, "Champions").click();
   await expect(heading(page)).toHaveText("Ahri");
   await page.getByRole("button", { name: "All champions" }).click();
-  await expect(page.getByRole("tab", { name: "Tier list" })).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "View" })).toBeVisible();
 
-  await act(page, "setExploreChampion", "Jinx");
+  await page.getByRole("button", { name: /^Jinx,/ }).click();
   await expect(heading(page)).toHaveText("Jinx");
   await page.getByRole("button", { name: "Role" }).or(page.getByRole("combobox", { name: "Role" })).first().click();
   await page.getByRole("option", { name: "Support" }).click();

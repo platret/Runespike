@@ -3,7 +3,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { encodeBuild } from "../src/engine/shareCode";
-import { PLAYERS_FIRST, act, champSelect, emit, expect, expectPage, liveGame, nav, openHud, openSettings, pickOption, ready, riftGame, runCommand, sampleStage, storeValue, test } from "./support";
+import { PLAYERS_FIRST, act, champSelect, emit, expect, expectPage, liveGame, nav, openHud, openSettings, pickOption, ready, riftGame, runCommand, sampleStage, showView, storeValue, test } from "./support";
 
 const OFFER = ["Back To Basics", "Clown College", "Draw Your Sword"];
 const augmentScan = (names: string[]) => ({ ok: true, scan: { millis: 40, lines: names.map((text, i) => ({ text, x: 200 + i * 300, y: 300, w: 180, h: 24 })) } });
@@ -91,7 +91,7 @@ test("a narrow window shrinks the sidebar to icons and nothing spills sideways",
   const side = page.getByRole("complementary");
   const buttons = side.getByRole("navigation").getByRole("button");
   await expect(buttons).toHaveCount(5);
-  await expect(side.getByRole("button", { name: "Sem sessão" })).toBeInViewport({ ratio: 1 });
+  await expect(side.getByRole("button", { name: /Seleção/ })).toBeInViewport({ ratio: 1 });
   expect((await side.boundingBox())!.width).toBeLessThan(100);
   const spill = () => page.evaluate(() => Math.max(...["html", ".content"].map((s) => document.querySelector(s)!).map((el) => el.scrollWidth - el.clientWidth)));
   for (const name of ["Jogar", "Campeões", "Partidas", "Sobreposição", "Configurações"]) {
@@ -419,7 +419,6 @@ test("game end shows the post-game summary with timeline", async ({ start }) => 
   const dialog = page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("#pg-title")).toBeVisible();
-  await expect(dialog.locator(".gtl-plot svg[role=img]")).toBeVisible();
   const samples = await storeValue<number>(page, "(s) => s.history.at(-1)?.timeline?.samples.length ?? 0");
   expect(samples).toBeGreaterThan(5);
   // A lost poll, then the end screen answering again: the game isn't recorded twice.
@@ -453,6 +452,8 @@ test("game end shows the post-game summary with timeline", async ({ start }) => 
   await nav(page, "Matches").click();
   await expect(page.locator(".hi-totals")).toContainText("CS / min3.0");
   await expect(page.locator(".hi-kda").first()).toContainText("3.0 CS/m");
+  await page.locator(".hi-match").first().click();
+  await expect(page.locator(".pf-match .gtl-plot svg[role=img]")).toBeVisible();
 });
 
 test("settings sections render, including mocked diagnostics", async ({ start }) => {
@@ -476,7 +477,7 @@ test("settings sections render, including mocked diagnostics", async ({ start })
 test("tier list renders for each mode", async ({ start }) => {
   const page = await start();
   await nav(page, "Champions").click();
-  await page.getByRole("tab", { name: "Tier list" }).click();
+  await showView(page, "Tiers");
   for (const [mode, name] of [["mayhem", "ARAM: Mayhem"], ["aram", "ARAM"], ["sr", "Summoner's Rift"], ["arena", "Arena"]]) {
     await pickOption(page, "Game mode", name);
     await expect(page.getByRole("region", { name: /^[SABCD] tier$/ }).first().getByRole("button").first(), mode).toBeVisible();
@@ -816,53 +817,10 @@ test("Summoner's Rift role picker loads that role's build", async ({ start }) =>
   await expect(role).toHaveCount(0);
 });
 
-test("Guide: search opens a champion's guide, All champions goes back", async ({ start }) => {
-  const page = await start();
-  await act(page, "setTab", "guide");
-  const search = page.getByRole("combobox", { name: "Search champions for a guide" });
-  await search.fill("jinx");
-  await page.keyboard.press("Enter");
-  const name = page.getByRole("heading", { level: 1 });
-  await expect(name).toHaveText("Jinx");
-  await expect(page.getByRole("tab", { name: "How to play" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "All champions" }).click();
-  await expect(name).toHaveText("Champion guides");
-  await search.fill("ahri");
-  await page.keyboard.press("Enter");
-  await expect(name).toHaveText("Ahri");
-});
-
-test("Guide start page: full champion grid with class filter, typed filter and tiers", async ({ start }) => {
-  const page = await start();
-  await act(page, "setTab", "guide");
-  const grid = page.getByRole("list", { name: "Champions" });
-  const tiles = grid.getByRole("button");
-  const total = await storeValue<number>(page, "(s) => s.data.champions.length");
-  await expect(tiles).toHaveCount(total);
-  await expect(tiles.filter({ hasText: /[SABCD] \d+\.\d%/ }).first()).toBeVisible();
-  await pickOption(page, "Class", "Marksman");
-  const marksmen = await storeValue<number>(page, "(s) => s.data.champions.filter((c) => c.tags.includes('Marksman')).length");
-  await expect(tiles).toHaveCount(marksmen);
-  await expect(grid.getByRole("button", { name: "Jinx guide" })).toBeVisible();
-  await expect(grid.getByRole("button", { name: "Malphite guide" })).toHaveCount(0);
-  await pickOption(page, "Class", "All classes");
-  const search = page.getByRole("combobox", { name: "Search champions for a guide" });
-  await search.fill("jinx");
-  await expect(tiles.first()).toHaveAccessibleName("Jinx guide");
-  await expect.poll(() => tiles.count()).toBeLessThan(total);
-  await search.fill("");
-  await page.getByRole("radiogroup", { name: "Sort champions" }).getByRole("radio", { name: "Name" }).click();
-  await expect(tiles.first()).toHaveAccessibleName("Aatrox guide");
-  const names = await tiles.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")!.replace(/ guide$/, "")));
-  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
-  await grid.getByRole("button", { name: "Ahri guide" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Ahri" })).toBeVisible();
-});
-
 test("Guide champion page: strengths, abilities, tips, best augments and the way to the build", async ({ start }) => {
   const page = await start({ settings: { mode: "mayhem" } });
   await act(page, "setExploreChampion", "Ahri");
-  await act(page, "setTab", "guide");
+  await runCommand(page, "how to play");
   await expect(page.getByRole("heading", { level: 1, name: "Ahri" })).toBeVisible();
   await expect(page.getByText("the Nine-Tailed Fox")).toBeVisible();
   await expect(page.locator(".ch-facts")).toContainText(/[SABCD] tier/);
@@ -1067,6 +1025,9 @@ test("sample game: each stage through the real paths, and Off leaves nothing beh
   await expect(me).toContainText("Picking…");
   const picks = page.getByRole("region", { name: "Suggested picks" });
   await expect(picks).toBeVisible();
+  await expect(picks.locator(".draft-lane")).toContainText(["vs Jinx"]);
+  await expect(picks.locator(".draft-row").first()).toContainText(/Picked in [\d.]+% of games/);
+  await expect(picks.locator(".row-note").filter({ hasText: "Adds" })).toHaveCount(0);
   const build = page.getByRole("region", { name: "Your build" });
   await expect(build).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Your teammates" }).getByRole("listitem")).toHaveCount(5);
@@ -1255,17 +1216,34 @@ test("language: Spanish translates the menus and settings", async ({ start }) =>
 
 test("Discord status settings: off by default, app ID validated", async ({ start }) => {
   const page = await start();
-  await act(page, "setTab", "overlays");
-  const discord = page.locator('.ov-item[data-overlay="discord"]');
-  await discord.locator("button[aria-expanded]").click();
-  const id = discord.getByRole("textbox", { name: "Discord application ID" });
-  await expect(id).toHaveValue("");
+  await openSettings(page, "General");
+  const general = page.locator(".sx-page.settings-general");
+  const id = general.getByRole("textbox", { name: "Discord application ID" });
+  await expect(id).toHaveCount(0);
   expect(await storeValue<boolean>(page, "(s) => s.settings.discord.enabled")).toBe(false);
+  const status = general.getByRole("switch", { name: "Discord status" });
+  await status.click();
+  await expect(status).toHaveAccessibleDescription("Needs your Discord application ID below.");
+  await expect(id).toHaveValue("");
   await id.fill("abc");
-  await expect(discord).toContainText("doesn't look like an application ID");
+  await expect(general).toContainText("doesn't look like an application ID");
   await id.fill("123456789012345678");
   await id.blur();
-  await expect.poll(() => storeValue<string>(page, "(s) => s.settings.discord.appId")).toBe("123456789012345678");
+  await expect.poll(() => storeValue<unknown>(page, "(s) => s.settings.discord")).toEqual({ enabled: true, appId: "123456789012345678" });
+  await expect(status).toHaveAccessibleDescription("Shows your champion and mode on your Discord profile.");
+});
+
+test("the game mode can be fixed in Settings, and set back to Automatic", async ({ start }) => {
+  const page = await start();
+  await openSettings(page, "General");
+  const row = page.locator(".settings-general .sg-row", { hasText: "Game mode" });
+  await expect(row).toContainText("Follows the queue you're in.");
+  await pickOption(page, "Game mode", "ARAM");
+  expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe("aram");
+  await expect(row).toContainText("Pick Automatic to follow your queue.");
+  await row.getByRole("button", { name: /^Game mode:/ }).click();
+  await page.getByRole("option", { name: "Automatic" }).click();
+  await expect.poll(() => storeValue<string>(page, "(s) => s.settings.mode")).toBe("auto");
 });
 
 test("About: version, where it comes from and the legal notice", async ({ start }) => {
@@ -1338,7 +1316,7 @@ test("Settings search finds settings across sections", async ({ start }) => {
   await expect(page.locator('[data-section="general"]')).toHaveAttribute("aria-selected", "true");
 });
 
-test("Screen reading: switches, a test and the area in one section", async ({ start }) => {
+test("Screen reading: what it reads, a test and the area; the switches are on the Overlay page", async ({ start }) => {
   const page = await start({ path: "/?settings=detection" });
   await act(page, "setTab", "settings");
   await expect(page.locator('[data-section="detection"]')).toHaveAttribute("aria-selected", "true");
@@ -1351,10 +1329,7 @@ test("Screen reading: switches, a test and the area in one section", async ({ st
   await adjust.click();
   await expect(body.getByText("Left edge", { exact: true })).toBeVisible();
   await expect(body.getByText("Move the grades up or down", { exact: true })).toBeVisible();
-  for (const [name, key] of [["Augment cards", "autoDetectAugments"], ["The augment you take", "detectPicks"], ["The shop", "shopDetect"]]) {
-    await body.getByRole("switch", { name, exact: true }).click();
-    expect(await storeValue<boolean>(page, `(s) => s.settings.${key}`), name).toBe(false);
-  }
+  await expect(body.getByRole("switch")).toHaveCount(1);
   await body.getByRole("button", { name: "Open Overlay" }).click();
   await expect.poll(() => storeValue<string>(page, "(s) => s.tab")).toBe("overlays");
 });
@@ -1366,11 +1341,17 @@ test("Settings search opens folded rows, jumps to their section and points at th
   const results = page.locator(".sx-results");
   await search.fill("left edge");
   await expect(results.getByText("Left edge", { exact: true })).toBeVisible();
-  await expect(results.getByText("Augment cards", { exact: true })).toBeHidden();
+  await expect(results.getByText("Augment cards and the shop", { exact: true })).toBeHidden();
   await results.getByRole("button", { name: "Screen reading", exact: true }).click();
   await expect(search).toHaveValue("");
   await expect(page.locator('[data-section="detection"]')).toHaveAttribute("aria-selected", "true");
   await search.fill("discord");
+  await expect(results.getByRole("switch", { name: "Discord status" })).toBeVisible();
+  await search.fill("game mode");
+  await expect(results.getByRole("button", { name: /^Game mode:/ })).toBeVisible();
+  await search.fill("pick detection");
+  await expect(results.locator(".sg-row:visible")).toHaveCount(1);
+  await search.fill("shop detection");
   await results.getByRole("button", { name: "Open Overlay" }).click();
   await expect.poll(() => storeValue<string>(page, "(s) => s.tab")).toBe("overlays");
 });
@@ -1482,36 +1463,36 @@ const oneGame = (id: string) => ({ id, date: "2026-11-20T21:05:00Z", champion: "
 
 test("keyboard: a dropdown opens with ↓, moves with arrows, Enter picks, Esc closes back to its button", async ({ start }) => {
   const page = await start();
-  await runCommand(page, "augments");
+  await act(page, "setTab", "champions");
   const hides = await countHides(page);
   const trigger = page.getByRole("button", { name: /^Game mode:/ });
   const list = page.getByRole("listbox", { name: "Game mode" });
+  const picked = () => storeValue<string>(page, "(s) => s.champView?.mode");
   const option = (name: string) => list.getByRole("option").filter({ has: page.getByText(name, { exact: true }) });
 
   await trigger.focus();
   await page.keyboard.press("ArrowDown");
   await expect(list).toBeVisible();
-  await expect(option("Automatic")).toBeFocused();
+  await expect(option("Summoner's Rift")).toBeFocused();
   expect(await list.evaluate((el) => parseFloat(getComputedStyle(el).animationDuration))).toBeLessThan(0.01);
-  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(option("ARAM: Mayhem")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(list).toBeHidden();
   await expect(trigger).toBeFocused();
-  expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe("mayhem");
+  expect(await picked()).toBe("mayhem");
 
   await page.keyboard.press("Enter");
   await expect(option("ARAM: Mayhem")).toBeFocused();
   await page.keyboard.press("End");
   await expect(option("Arena")).toBeFocused();
   await page.keyboard.press("Home");
-  await expect(option("Automatic")).toBeFocused();
+  await expect(option("Summoner's Rift")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(list).toBeHidden();
   await expect(trigger).toBeFocused();
-  expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe("mayhem");
+  expect(await picked()).toBe("mayhem");
   expect(await hides()).toBe(0);
 });
 
@@ -1706,9 +1687,10 @@ test("tier list: clicking an augment offers 'I picked this' right next to it", a
 
 test("back-to-top button appears after scrolling down and scrolls the page up", async ({ start }) => {
   const page = await start();
-  await act(page, "setTab", "guide");
+  await act(page, "setTab", "champions");
+  await page.getByRole("radiogroup", { name: "Role" }).getByRole("radio", { name: "All" }).click();
   const btn = page.getByRole("button", { name: "Back to top" });
-  await expect(page.getByRole("list", { name: "Champions" }).getByRole("button", { name: "Zed guide" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Zed,/ })).toBeVisible();
   await expect(btn).toHaveCount(0);
   const content = page.getByRole("main");
   await content.evaluate((el) => el.scrollTo({ top: 1200 }));

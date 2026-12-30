@@ -1,30 +1,24 @@
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MODE_LABEL, actions, useApp, type Derived, type GameModeKind } from "../app/store";
-import { isTauri, setHudEdit } from "../bridge";
 import { DATA_SOURCE_LABEL, defaultWebSource } from "../engine/dataSource";
-import { gameCsPerMin } from "../engine/farm";
 import { recentChampions } from "../engine/home";
 import { insights, type Insight } from "../engine/insights";
-import { queueName } from "../engine/queues";
 import { findChampion } from "../engine/staticData";
 import type { MatchRecord, StaticData } from "../engine/types";
 import { t, tf } from "../i18n";
 import { ChampionPicker } from "../ui/ChampionPicker";
-import { ChampionSearch } from "../ui/ChampionSearch";
 import { FavStar } from "../ui/FavStar";
 import { GameIcon } from "../ui/GameIcon";
-import { ModeSelect } from "../ui/ModeSelect";
 import { NextGoal } from "../ui/NextGoal";
-import { CheckRow, QuickToggles, useWindowCheck, type Check } from "../ui/QuickSetup";
-import { toast } from "../ui/Toasts";
-import { clock, displayPatch, pct, relativeDate } from "../ui/format";
+import { CheckRow, useWindowCheck, type Check } from "../ui/QuickSetup";
+import { displayPatch, pct, relativeDate } from "../ui/format";
 import { Icon } from "../ui/icons";
 import { RowsSkeleton } from "../ui/PageSkeleton";
 import { keyLabel } from "../ui/keyLabel";
 import { HomeProfile } from "./HomeProfile";
-import { ItemSlots, champName, gamesWord, modeLabel, ratioText } from "./profileParts";
+import { MatchRow, champName, gamesWord } from "./profileParts";
 import { openProfileMatch } from "./profileNav";
-import { GradeBadge, PHASE_NAME } from "./ReportCard";
+import { PHASE_NAME } from "./ReportCard";
 import "./home.css";
 
 function openChampion(id: string, section: "build" | "guide", mode?: GameModeKind) {
@@ -37,16 +31,8 @@ function openChampion(id: string, section: "build" | "guide", mode?: GameModeKin
 
 export const openBuild = (id: string, mode?: GameModeKind) => openChampion(id, "build", mode);
 
-function moveOverlay() {
-  void setHudEdit(true, true);
-  if (!isTauri) toast("Moving the overlay needs the desktop app", "info");
-}
-
-const loadSample = () => import("./OverlaySample");
-const OverlaySample = lazy(loadSample);
-
 const SHOWN_CHAMPIONS = 6;
-const SHOWN_MATCHES = 12;
+const SHOWN_MATCHES = 8;
 
 function Card({ id, title, extra, children }: { id: string; title: string; extra?: ReactNode; children: ReactNode }) {
   return (
@@ -88,7 +74,6 @@ function Champions({ data, history, favorites }: { data: StaticData; history: Ma
         </button>
       }
     >
-      <ChampionSearch champions={data.champions} onPick={(c) => openChampion(c.id, "guide")} placeholder="Look up any champion" label="Look up any champion" />
       <ul className="home-champs">
         {list.map((c) => {
           const own = played.get(c.id);
@@ -109,6 +94,9 @@ function Champions({ data, history, favorites }: { data: StaticData; history: Ma
           );
         })}
       </ul>
+      <button type="button" className="btn btn-sm" onClick={() => actions.setTab("pool")}>
+        {t("Check your champion pool")}
+      </button>
       {adding && (
         <ChampionPicker
           title={t("Add a champion")}
@@ -120,42 +108,6 @@ function Champions({ data, history, favorites }: { data: StaticData; history: Ma
             void actions.toggleFavorite(c.id);
           }}
         />
-      )}
-    </Card>
-  );
-}
-
-function Preferences({ d }: { d: Derived }) {
-  const [sample, setSample] = useState(false);
-  return (
-    <Card
-      id="home-preferences"
-      title="Preferences"
-      extra={
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.setTab("settings")}>
-          {t("All settings")}
-        </button>
-      }
-    >
-      <div className="home-prefs">
-        <QuickToggles />
-        <div className="toggle-row">
-          <span className="toggle-label">{t("Game mode")}</span>
-          <ModeSelect mode={d.gameMode} />
-        </div>
-      </div>
-      <div className="home-overlay">
-        <button type="button" className="btn btn-sm" onPointerEnter={loadSample} onClick={() => setSample((on) => !on)}>
-          {t(sample ? "Hide preview" : "Preview overlay")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={moveOverlay}>
-          {t("Move it")}
-        </button>
-      </div>
-      {sample && (
-        <Suspense fallback={null}>
-          <OverlaySample />
-        </Suspense>
       )}
     </Card>
   );
@@ -191,18 +143,12 @@ function useChecks(mode: GameModeKind): Check[] {
 }
 
 function Readiness({ mode, played }: { mode: GameModeKind; played: boolean }) {
-  const checks = useChecks(mode);
-  if (checks.every((c) => c.state === "ok"))
-    return (
-      <p className="play-ready">
-        <Icon name="check" size={16} />
-        <span>{checks.map((c) => c.short ?? t(c.title)).join(" · ")}</span>
-      </p>
-    );
+  const open = useChecks(mode).filter((c) => c.state === "todo" || (!played && c.state !== "ok"));
+  if (!open.length) return null;
   return (
-    <Card id="play-checks" title={played ? "Ready to play" : "Before your first game"}>
+    <Card id="play-checks" title={played ? "Fix this before you play" : "Before your first game"}>
       <ul className="rows home-checks">
-        {checks.map((c) => (
+        {open.map((c) => (
           <CheckRow key={c.id} check={c} />
         ))}
       </ul>
@@ -256,38 +202,6 @@ function StandsOut({ data, history }: { data: StaticData; history: MatchRecord[]
   );
 }
 
-function MatchRow({ m, data }: { m: MatchRecord; data: StaticData }) {
-  const name = champName(data, m.champion);
-  const won = m.result === "Win";
-  const cs = gameCsPerMin(m);
-  const queue = queueName(m.queue);
-  return (
-    <li>
-      <button type="button" className="row home-match" data-win={won} onClick={() => openProfileMatch(m.id)}>
-        <GameIcon src={findChampion(data, m.champion)?.icon} name={name} size={40} round />
-        <span className="row-main">
-          <span className="row-name">{name}</span>
-          <span className="row-note">{queue ? t(queue) : modeLabel(m)}</span>
-        </span>
-        <span className="home-kda tnum">
-          <strong>
-            {m.kills} / {m.deaths} / {m.assists}
-          </strong>
-          <span className="row-note">{[m.deaths ? tf("{kda} KDA", { kda: ratioText((m.kills + m.assists) / m.deaths) }) : t("No deaths"), cs !== undefined && tf("{n} CS/min", { n: ratioText(cs) })].filter(Boolean).join(" · ")}</span>
-        </span>
-        <GradeBadge record={m} data={data} />
-        <ItemSlots data={data} ids={m.items} />
-        <span className="home-result">
-          <strong className={won ? "ok" : "bad"}>{t(won ? "Win" : "Loss")}</strong>
-          <span className="row-note tnum" title={clock(m.durationSec)}>
-            {relativeDate(m.date)}
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
 function Matches({ data, history }: { data: StaticData; history: MatchRecord[] }) {
   const syncing = useApp((s) => s.syncing);
   return (
@@ -305,7 +219,7 @@ function Matches({ data, history }: { data: StaticData; history: MatchRecord[] }
       {history.length ? (
         <ul className="panel card-flush rows">
           {history.slice(0, SHOWN_MATCHES).map((m) => (
-            <MatchRow key={m.id} m={m} data={data} />
+            <MatchRow key={m.id} m={m} data={data} ago onOpen={() => openProfileMatch(m.id)} />
           ))}
         </ul>
       ) : syncing ? (
@@ -333,14 +247,13 @@ export function HomeView({ d }: { d: Derived }) {
       <HomeProfile champion={featured?.id ?? "Vayne"} games={newest} />
       <div className="home-cols">
         <div className="home-main">
+          <Readiness mode={d.gameMode} played={history.length > 0} />
           <NextGoal history={newest} />
           <StandsOut data={data} history={newest} />
           <Matches data={data} history={newest} />
         </div>
         <div className="home-side">
           <Champions data={data} history={newest} favorites={favorites} />
-          <Preferences d={d} />
-          <Readiness mode={d.gameMode} played={history.length > 0} />
         </div>
       </div>
     </div>

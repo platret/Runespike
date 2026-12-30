@@ -203,68 +203,11 @@
   display: block;
 }
 
-.home-match {
-  position: relative;
-  min-height: 60px;
-  background-image: var(--loss-row);
-}
-.home-match[data-win="true"] {
-  background-image: var(--win-row);
-}
-.home-match::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 0;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--bad);
-}
-.home-match[data-win="true"]::before {
-  background: var(--good);
-}
-.home-kda {
-  flex: none;
-  width: 138px;
-  white-space: nowrap;
-}
-.home-match .row-note {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-kda strong,
-.home-result strong {
-  display: block;
-}
-.home-match .hi-items {
-  display: flex;
-  flex: none;
-  gap: 2px;
-  width: 154px;
-}
-.home-match .hi-items > :nth-child(n + 7) {
-  display: none;
-}
-.home-match .hi-items .gicon {
-  width: 24px !important;
-  height: 24px !important;
-}
-.home-result {
-  flex: none;
-  width: 64px;
-  text-align: right;
-}
 .home-empty {
   margin: 0;
   color: var(--muted);
 }
 
-.home-card .csearch {
-  flex: none;
-  max-width: none;
-}
 .home-champs {
   display: flex;
   flex-direction: column;
@@ -294,23 +237,6 @@
   background: var(--raised);
 }
 
-.home-prefs {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.home-overlay {
-  display: flex;
-  gap: 8px;
-}
-.home-overlay .btn {
-  flex: 1;
-}
-.play-sample {
-  align-self: center;
-  animation: nx-fade-in 120ms ease-out;
-}
-
 .home-checks .row {
   min-height: 0;
   padding: 10px 0;
@@ -325,19 +251,6 @@
 [data-state="todo"] > .play-check {
   color: var(--ad);
 }
-.play-ready {
-  display: flex;
-  gap: 10px;
-  margin: 4px 4px 0;
-  color: var(--muted);
-  font-size: var(--fs-small);
-}
-.play-ready svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--good);
-}
-
 @container (max-width: 860px) {
   .home-cols {
     grid-template-columns: minmax(0, 1fr);
@@ -350,7 +263,7 @@
 }
 @container (max-width: 760px) {
   .hp-form,
-  .home-match .hi-items {
+  .hi-match.is-compact .hi-items {
     display: none;
   }
 }

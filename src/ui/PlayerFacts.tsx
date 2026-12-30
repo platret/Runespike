@@ -1,5 +1,7 @@
 import { shortGold } from "../engine/goldText";
+import type { ScoutTag } from "../engine/sources/opggProfile";
 import { t, tf } from "../i18n";
+import { te } from "../i18nText";
 import { gold } from "./format";
 import { GameIcon } from "./GameIcon";
 import { Icon } from "./icons";
@@ -52,6 +54,27 @@ export function PartyChip({ games, mates }: { games: number; mates: string[] }) 
       <span className="badge pf-party" tabIndex={0}>
         <Icon name="link" size={13} />
         {t(GROUP_NAME[mates.length + 1] ?? "Group of 5")} · {mates.join(", ")}
+      </span>
+    </Tip>
+  );
+}
+
+export function MoreTags({ tags, className = "badge sc-tag" }: { tags: ScoutTag[]; className?: string }) {
+  if (!tags.length) return null;
+  return (
+    <Tip
+      content={
+        <div className="tt">
+          {tags.map((x) => (
+            <span key={x.label}>
+              <strong>{te(x.label)}.</strong> {te(x.detail)}
+            </span>
+          ))}
+        </div>
+      }
+    >
+      <span className={className} tabIndex={0} aria-label={tf("{n} more", { n: tags.length })}>
+        +{tags.length}
       </span>
     </Tip>
   );

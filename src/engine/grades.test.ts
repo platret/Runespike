@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { makeFixtureStaticData } from "../dev/fixture";
-import { gradeForm, gradeGame, letterOf } from "./grades";
+import { gradeForm, gradeGame, letterOf, usualMarks } from "./grades";
 import type { MatchPlayer, MatchRecord } from "./types";
 
 const data = makeFixtureStaticData();
@@ -86,5 +86,14 @@ describe("strengths and weak spots", () => {
     const old = days(10, { cs: 60 });
     const recent = Array.from({ length: 20 }, (_, i) => game({ id: `n${i}`, date: `2026-02-${String(i + 1).padStart(2, "0")}T00:00:00Z`, cs: 258 }));
     expect(gradeForm([...old, ...recent], data)?.areas.find((a) => a.area === "farm")?.score).toBe(90);
+  });
+});
+
+describe("usualMarks by role", () => {
+  it("leaves out games of the same champion in another role", () => {
+    const before = (role: MatchRecord["role"]) => [1, 2, 3].map((d) => game({ id: `${role}${d}`, date: `2025-12-0${d}T00:00:00Z`, role, stats: { visionScore: 70 } }));
+    const now = game({ role: "mid", stats: { visionScore: 21 } });
+    expect(usualMarks(now, before("support"), null)).toEqual({});
+    expect(usualMarks(now, before("mid"), null).vision).toBeCloseTo(70 / 30);
   });
 });

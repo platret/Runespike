@@ -77,6 +77,12 @@ describe("match window in champ select", () => {
     expect(view.picks.best.map((p) => [p.champion.id, p.favorite])).toEqual([["Jinx", true]]);
   });
 
+  it("stars the champions of your pool for that role", () => {
+    const starred = (pools: BoardInput["settings"]["pools"]) => draft(raw(), { settings: { ...DEFAULT_SETTINGS, favorites: [], pools } }).view.picks.best.filter((p) => p.favorite).map((p) => p.champion.id);
+    expect(starred({ adc: ["Jinx"] })).toEqual(["Jinx"]);
+    expect(starred({ top: ["Jinx"] })).toEqual([]);
+  });
+
   it("adds the lane numbers once they have loaded, for your pick as well", () => {
     const table = { status: "ok" as const, at: 0, rows: parseOpggMatchups(readFileSync(new URL("../../e2e/fixtures/opgg-sr-caitlyn-counters.html", import.meta.url), "utf8")) };
     const { view } = draft(raw({ myTeam: [ally(1, "Jinx", "bottom")] }), { matchups: { [matchupKey("Ezreal", "adc")]: table } });

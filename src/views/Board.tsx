@@ -21,10 +21,10 @@ import { Tip } from "../ui/Tip";
 import { BoardBotLane } from "./BoardBotLane";
 import { BoardCompare } from "./BoardCompare";
 import { BoardDraft } from "./BoardDraft";
-import { BoardGraph } from "./BoardGraph";
-import { Face, OBJECTIVE, games, pct1, roleName, signed, tone } from "./boardParts";
+import { BoardGold } from "./BoardGold";
+import { Face, OBJECTIVE, games, pct1, roleName, tone } from "./boardParts";
 import { Team } from "./BoardTeam";
-import { IMPORT_BUILD_EVENT, IMPORTED_EVENT, PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardGoal, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardSwap, type BoardView } from "./boardView";
+import { IMPORT_BUILD_EVENT, IMPORTED_EVENT, PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardGoal, type BoardItem, type BoardPage, type BoardPick, type BoardSwap, type BoardView } from "./boardView";
 import "./board.css";
 
 export { initBoard };
@@ -148,7 +148,7 @@ function ImportButton() {
   );
 }
 
-function Builds({ builds, picking = false }: { builds?: BoardBuilds; picking?: boolean }) {
+function Builds({ builds, picking = false, playing = false }: { builds?: BoardBuilds; picking?: boolean; playing?: boolean }) {
   if (!builds) return null;
   const k = builds.kit;
   return (
@@ -157,9 +157,13 @@ function Builds({ builds, picking = false }: { builds?: BoardBuilds; picking?: b
       {picking && builds.canImport && <ImportButton />}
       {k && (
         <dl className="bd-kit">
-          <KitRow title="Runes" items={k.runes} />
-          <KitRow title="Spells" items={k.spells} />
-          <KitRow title="Start with" items={k.starter} />
+          {!playing && (
+            <>
+              <KitRow title="Runes" items={k.runes} />
+              <KitRow title="Spells" items={k.spells} />
+              <KitRow title="Start with" items={k.starter} />
+            </>
+          )}
           <KitRow title="Boots" items={k.boots && [k.boots]} />
           <KitRow title={builds.list.length ? "After the core" : "Items"} items={k.later} />
           <KitRow title="Max first">{k.skills.length > 0 && <b>{k.skills.join(" › ")}</b>}</KitRow>
@@ -337,43 +341,8 @@ function Picks({ v }: { v: BoardView }) {
   );
 }
 
-function Lanes({ lanes }: { lanes: BoardLane[] }) {
-  if (!lanes.length) return null;
-  const top = Math.max(1000, ...lanes.map((l) => Math.abs(l.gold)));
-  return (
-    <table className="bd-lanes">
-      <thead>
-        <tr>
-          <th>{t("Lane")}</th>
-          <th>{t("Item gold lead")}</th>
-          <th className="tnum">{t("Gold")}</th>
-          <th className="tnum">CS</th>
-          <th className="tnum">{t("Level")}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {lanes.map((l) => (
-          <tr key={l.role} className={l.mine ? "is-mine" : ""}>
-            <td>
-              <RoleTag position={l.role}>{roleName(l.role)}</RoleTag>
-            </td>
-            <td>
-              <span className="bd-diff">
-                <i className={l.gold >= 0 ? "is-ahead" : "is-behind"} style={{ width: `${(Math.abs(l.gold) / top) * 50}%` }} />
-              </span>
-            </td>
-            <td className="tnum">{signed(l.gold, gold(Math.abs(l.gold)))}</td>
-            <td className="tnum">{l.cs === undefined ? "–" : signed(l.cs, String(Math.abs(l.cs)))}</td>
-            <td className="tnum">{signed(l.level, String(Math.abs(l.level)))}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function LaneRate({ v: { lane, laner } }: { v: BoardView }) {
-  if (!lane || !laner) return null;
+function LaneRate({ v: { lane, laner, botLane } }: { v: BoardView }) {
+  if (!lane || !laner || botLane) return null;
   return (
     <p className="bd-lane">
       <Face c={lane.me} size={28} />
@@ -467,17 +436,18 @@ function Status({ v }: { v: BoardView }) {
 function ChampSelect({ v }: { v: BoardView }) {
   const hidden = v.allies.some((p) => !p.isMe && !p.named);
   const locked = v.allies.some((p) => p.isMe && p.locked);
+  const choosing = !locked || !!v.swaps;
   const build = <Builds builds={v.builds} picking />;
   return (
     <div className="bd-teams">
       <Team title={t("Your team")} players={v.allies} bans={v.bans.ally} damage={v.damage?.ally} note={hidden ? t("League hides names in this queue. Their stats show on the loading screen.") : undefined} />
       <Team title={enemyTitle(v)} players={v.enemies} bans={v.bans.enemy} damage={v.damage?.enemy} enemy />
       {locked && build}
-      <div className="bd-now">
-        {(!locked || v.swaps) && <Picks key="picks" v={v} />}
-        <div className="bd-stack">
+      {locked && <LaneRate v={v} />}
+      <div className={choosing ? "bd-now" : ""}>
+        {choosing && <Picks v={v} />}
+        <div className={choosing ? "bd-stack" : "bd-now"}>
           {!locked && build}
-          {locked && <LaneRate v={v} />}
           {v.botLane && <BoardBotLane lane={v.botLane} />}
           <Counters key={v.laner?.id ?? "none"} v={v} />
         </div>
@@ -488,25 +458,25 @@ function ChampSelect({ v }: { v: BoardView }) {
 }
 
 function Match({ v }: { v: BoardView }) {
+  const playing = v.stage === "game";
   return (
     <div className="bd-game">
-      {v.stage === "game" ? <Status v={v} /> : <LaneRate v={v} />}
-      {v.stage === "game" && (
+      {playing ? <Status v={v} /> : <LaneRate v={v} />}
+      {(v.buy || v.compare) && (
         <div className="bd-now">
           {v.buy && <BuyNext advice={v.buy} title={t("Buy next")} />}
-          {(v.compare || v.lanes.length > 0) && (
-            <div className="bd-stack">
-              {v.compare && <BoardCompare data={v.compare} laner={v.laner} />}
-              <Lanes lanes={v.lanes} />
-            </div>
-          )}
+          {v.compare && <BoardCompare data={v.compare} laner={v.laner} />}
         </div>
       )}
-      {v.stage === "game" && <BoardGraph v={v} />}
-      {v.botLane && <BoardBotLane lane={v.botLane} />}
-      <Counters key={v.laner?.id} v={v} />
-      {v.stage === "loading" && v.draft && <BoardDraft draft={v.draft} />}
-      <Builds builds={v.builds} />
+      {(v.botLane || v.counters.length > 0) && (
+        <div className="bd-now">
+          {v.botLane && <BoardBotLane lane={v.botLane} />}
+          <Counters key={v.laner?.id} v={v} />
+        </div>
+      )}
+      <BoardGold v={v} />
+      {!playing && v.draft && <BoardDraft draft={v.draft} />}
+      <Builds builds={v.builds} playing={playing} />
     </div>
   );
 }

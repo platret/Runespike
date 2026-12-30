@@ -187,6 +187,11 @@ export function useLayerView(): LayerView {
   useEffect(() => {
     if (coach && !demo) actions.logCoach(coach);
   }, [coach, demo]);
+  const advised = derived.picks?.top;
+  const now = derived.game?.gameTime;
+  useEffect(() => {
+    if (advised && now !== undefined && !demo) actions.logAdvice(advised.map((p) => p.id), now);
+  }, [advised, now, demo]);
   const spoken = useRef(NOTHING_SAID);
   const [pick] = model.picks?.top ?? [];
   const item = pick ? (pick.affordable ? pick.name : undefined) : model.next?.affordable ? model.next.item.name : undefined;

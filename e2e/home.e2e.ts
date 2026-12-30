@@ -17,9 +17,9 @@ test("the home page shows who is signed in, their rank and their matches without
   await expect(profile.getByRole("group", { name: "Ranked Flex" })).toContainText("Unranked");
   await expect(profile.getByRole("group", { name: "Last 20 games" })).toContainText("12W 8L");
   const matches = page.getByRole("region", { name: "Match history" }).getByRole("listitem");
-  await expect(matches).toHaveCount(12);
+  await expect(matches).toHaveCount(8);
   await expect(matches.first()).toContainText("Vayne");
-  await expect(matches.first()).toContainText("Ranked Solo/Duo");
+  await expect(matches.first()).toContainText("Solo/Duo");
   await expect(matches.first()).toContainText("9 / 3 / 6");
   await expect(page.getByRole("region", { name: "What stands out" }).getByRole("listitem").first()).toBeVisible();
 
@@ -27,6 +27,7 @@ test("the home page shows who is signed in, their rank and their matches without
   const side = page.getByRole("complementary");
   await expect(side).toContainText("Test Player");
   await expect(side).toContainText("Gold II · 45 LP");
+  await expect(side).toContainText("League open");
   await side.getByRole("button", { name: /Test Player/ }).click();
   await expect(profile).toBeVisible();
 });
@@ -41,14 +42,9 @@ test("the home page keeps the shape of your profile while it loads", async ({ st
   await expect(matches.getByRole("status")).toHaveCount(0);
 });
 
-test("looking up a champion from the home page opens how to play it", async ({ start, context }) => {
+test("your champions show their games and open how to play them", async ({ start, context }) => {
   const page = await signedIn(start, context);
   const mine = page.getByRole("region", { name: "Your champions" });
-  await mine.getByRole("combobox", { name: "Look up any champion" }).fill("jinx");
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { level: 1, name: "Jinx" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "How to play" })).toHaveAttribute("aria-selected", "true");
-  await nav(page, "Play").click();
   await expect(mine.getByRole("button", { name: "Vayne: open build" })).toContainText("10 games");
   await mine.getByRole("button", { name: "Vayne: how to play" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Vayne" })).toBeVisible();
@@ -81,17 +77,12 @@ test("another account's games stay out of your home page", async ({ start, conte
   await expect(matches).toHaveCount(3);
   await mock(page, { name: "Test Player" });
   await sync(page);
-  await expect(matches).toHaveCount(12);
+  await expect(matches).toHaveCount(8);
   await expect(page.getByRole("group", { name: "Last 20 games" })).toContainText("12W 8L");
 });
 
-test("preferences on the home page change the settings, and streamer mode hides the name", async ({ start, context }) => {
+test("streamer mode hides the name on the home page", async ({ start, context }) => {
   const page = await signedIn(start, context);
-  const card = page.getByRole("region", { name: "Preferences" });
-  await card.getByRole("switch", { name: /Overlay in game/ }).click();
-  expect(await storeValue<boolean>(page, "(s) => s.settings.hudEnabled")).toBe(false);
-  await card.getByRole("switch", { name: /Set runes and items for me/ }).click();
-  expect(await storeValue<unknown>(page, "(s) => s.settings.leagueImport")).toEqual({ runes: true, itemSets: true, auto: true });
   await act(page, "updateSettings", { streamerMode: true });
   await expect(page.getByText("Test Player")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Name hidden");
@@ -115,7 +106,7 @@ test("how to play is written for the champion, and melee carries get no ranged t
   await expect(text).toContainText("Melee carry");
   for (const id of ["Nilah", "Tryndamere", "MasterYi"]) {
     await show(id);
-    await expect(page.locator(".view-guide-embedded")).toBeVisible();
+    await expect(page.locator(".view-guide")).toBeVisible();
     await expect(text).not.toContainText(/max range|Kite back/);
   }
   await show("Vayne");

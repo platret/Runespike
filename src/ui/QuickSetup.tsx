@@ -1,26 +1,6 @@
-import { importChoice, importsByItself } from "../app/setup";
-import { actions, useApp } from "../app/store";
-import { t, tf } from "../i18n";
-import { Toggle } from "./controls";
+import { t } from "../i18n";
 import { Icon, type IconName } from "./icons";
-import { keyLabel } from "./keyLabel";
 import { useLeagueWindowMode } from "./WindowControls";
-
-export function QuickToggles() {
-  const s = useApp((st) => st.settings);
-  return (
-    <>
-      <Toggle checked={s.hudEnabled} onChange={(hudEnabled) => void actions.updateSettings({ hudEnabled })} label="Overlay in game" sub={s.hotkeyHud ? tf("{key} opens and closes it", { key: keyLabel(s.hotkeyHud) }) : undefined} />
-      <Toggle checked={s.matchWindow} onChange={(matchWindow) => void actions.updateSettings({ matchWindow })} label="Match window" sub="Both teams on your second monitor" />
-      <Toggle
-        checked={importsByItself(s.leagueImport)}
-        onChange={(on) => void actions.updateSettings({ leagueImport: importChoice(on, s.leagueImport) })}
-        label="Set runes and items for me"
-        sub="When you lock in a champion"
-      />
-    </>
-  );
-}
 
 export type CheckState = "ok" | "todo" | "wait";
 export interface Check {

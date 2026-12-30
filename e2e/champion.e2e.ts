@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { act, emit, expect, nav, pickOption, riftGame, storeValue, test } from "./support";
+import { act, emit, expect, nav, pickOption, riftGame, runCommand, showView, storeValue, test } from "./support";
 
 const sections = (page: Page) => page.getByRole("tablist", { name: "Champion sections" });
 const mode = (page: Page) => page.getByRole("button", { name: "Game mode" });
@@ -45,7 +45,7 @@ test("Champions page: header, one tab row and a mode of its own", async ({ start
   expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe(appMode);
 
   await sections(page).getByRole("tab", { name: "How to play" }).click();
-  await expect(page.locator(".view-guide-embedded")).toBeVisible();
+  await expect(page.locator(".view-guide")).toBeVisible();
   const against = page.getByRole("region", { name: "Playing against Ahri" });
   await expect(against.getByRole("heading", { name: "Avoid" })).toBeVisible();
   await expect(against).toContainText("Charm makes you walk to them");
@@ -146,7 +146,8 @@ test("Champions page: a tier list click lands on Build in the tier list's mode",
   const page = await start();
   await openChampion(page, "Ahri");
   await sections(page).getByRole("tab", { name: "How to play" }).click();
-  await act(page, "setTab", "tiers");
+  await act(page, "setTab", "champions");
+  await showView(page, "Tiers");
   await pickOption(page, "Game mode", "Arena");
   const chip = page.locator(".tl-row .tl-champ").first();
   const id = await chip.getAttribute("data-champion");
@@ -156,4 +157,44 @@ test("Champions page: a tier list click lands on Build in the tier list's mode",
   await expect(sections(page).getByRole("tab", { name: "Build" })).toHaveAttribute("aria-selected", "true");
   await expect(sections(page).getByRole("tab", { name: "Augments" })).toBeVisible();
   await expect(mode(page)).toContainText("Arena");
+});
+
+test("Champions page: Back returns to the view the champion was opened from", async ({ start }) => {
+  const page = await start();
+  await openChampion(page, "Ahri");
+  await runCommand(page, "tier list");
+  await expect(page.locator(".tl-row").first()).toBeVisible();
+  await showView(page, "Table");
+  await page.locator(".tl-table tbody tr").first().click();
+  await expect(page.locator(".ch-hero")).toBeVisible();
+  await page.getByRole("button", { name: "All champions" }).click();
+  await expect(page.locator(".tl-table")).toBeVisible();
+});
+
+test("Champions page: your own champion stays yours while you look at the list in a game", async ({ start }) => {
+  const page = await start();
+  await emit(page, "live-game", riftGame());
+  await nav(page, "Champions").click();
+  await expect(page.locator(".ch-name")).toHaveText("Ahri");
+  await page.getByRole("button", { name: "All champions" }).click();
+  await showView(page, "Tiers");
+  await page.locator('.tl-champ[data-champion="Jinx"]').click();
+  await expect(page.locator(".ch-name")).toHaveText("Jinx");
+  await expect(page.getByRole("button", { name: "Role" })).toContainText("Bot");
+  expect(await storeValue<string>(page, "(s) => s.live.me.champion.id")).toBe("Ahri");
+});
+
+test("Champions page: Ctrl+K opens a champion's build, and How to play without a champion shows the last one", async ({ start }) => {
+  const page = await start();
+  await openChampion(page, "Ahri");
+  await sections(page).getByRole("tab", { name: "How to play" }).click();
+  await runCommand(page, "jinx");
+  await expect(page.locator(".ch-name")).toHaveText("Jinx");
+  await expect(sections(page).getByRole("tab", { name: "Build" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "All champions" }).click();
+  await runCommand(page, "how to play");
+  await expect(page.locator(".ch-name")).toHaveText("Jinx");
+  await expect(sections(page).getByRole("tab", { name: "How to play" })).toHaveAttribute("aria-selected", "true");
+  await runCommand(page, "champion pool");
+  await expect(page.getByRole("heading", { level: 1, name: "Champion pool" })).toBeVisible();
 });

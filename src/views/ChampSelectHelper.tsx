@@ -1,6 +1,7 @@
 import { useMemo } from "react";
-import { actions, useApp, type ChampSelectState, type Derived } from "../app/store";
+import { actions, matchupKey, useApp, type ChampSelectState, type Derived } from "../app/store";
 import { pickImpact } from "../engine/comp";
+import { laneResult } from "../engine/counterPicks";
 import { historyForMode } from "../engine/mode";
 import { EVEN, pickOptions, pickVerdict, signedPct, type PickOption } from "../engine/pickOptions";
 import { opggPosition } from "../engine/sources/opgg";
@@ -12,13 +13,14 @@ import { Empty, Skeleton, friendlyError } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
 import { SwapAdvice } from "../ui/SwapAdvice";
 import { Tip } from "../ui/Tip";
-import { fitSentence, yourChampions } from "./draftModel";
+import { pickNote, yourChampions } from "./draftModel";
 import { ChampTierTip, TIER_SOURCE, TierBadge, fmtPct } from "./TierList";
 import "./champ-select.css";
 
 interface Row extends PickOption {
   record?: string;
   fit: string;
+  lane?: number;
 }
 
 interface Column {
@@ -44,7 +46,7 @@ export function useDraft(d: Derived, cs: ChampSelectState, team: Champion[], me:
 
 export type Draft = ReturnType<typeof useDraft>;
 
-function PickRow({ o, d, best, onPick, onHover }: { o: Row; d: Derived; best: boolean; onPick: (id: string) => void; onHover: (c?: Champion) => void }) {
+function PickRow({ o, d, laner, best, onPick, onHover }: { o: Row; d: Derived; laner?: string; best: boolean; onPick: (id: string) => void; onHover: (c?: Champion) => void }) {
   const pending = useStatsPending(d.gameMode);
   const verdict = pickVerdict(o, d.gameMode === "arena");
   const played = o.row?.pickRate !== undefined ? tf("Picked in {pct} of games", { pct: fmtPct(o.row.pickRate) }) : "";
@@ -63,6 +65,12 @@ function PickRow({ o, d, best, onPick, onHover }: { o: Row; d: Derived; best: bo
           </span>
           {note && <span className="row-note">{note}</span>}
         </span>
+        {o.lane !== undefined && laner && (
+          <span className="draft-lane tnum">
+            <b className={o.lane >= 0.51 ? "ok" : o.lane <= 0.49 ? "bad" : ""}>{fmtPct(o.lane)}</b>
+            <span>{tf("vs {laner}", { laner })}</span>
+          </span>
+        )}
         {o.row ? (
           <Tip content={<ChampTierTip e={{ row: o.row, name: o.name }} mode={d.gameMode} />}>
             <span className="draft-stat tnum">
@@ -142,6 +150,8 @@ export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: {
   const favorites = useApp((s) => s.settings.favorites);
   const rows = useApp((s) => s.tierLists[mode]?.rows);
   const { position, role, options, mine, upgrade } = draft;
+  const lane = mode === "sr" ? opggPosition(position) : undefined;
+  const against = useApp((s) => (lane && d.laner ? s.matchups[matchupKey(d.laner.id, lane)]?.rows : undefined));
   const openPool = mode === "sr" || mode === "arena";
 
   const yours = useMemo(
@@ -151,7 +161,12 @@ export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: {
 
   const columns = useMemo<Column[]>(() => {
     const record = new Map(yours.map((y) => [y.champion.id, y.record]));
-    const full = (o: PickOption): Row => ({ ...o, record: record.get(o.id), fit: o.champ && o.source !== "team" ? fitSentence(pickImpact(team, me, o.champ, mode).summary) : "" });
+    const full = (o: PickOption): Row => ({
+      ...o,
+      record: record.get(o.id),
+      fit: o.champ && o.source !== "team" ? pickNote(pickImpact(team, me, o.champ, mode)) : "",
+      ...(data ? { lane: laneResult(against, o.id, data)?.winRate } : {}),
+    });
     const from = (source: PickOption["source"]) => options.filter((o) => o.source === source).map(full);
     const rate = tx(rateName(mode));
     const ranked = tf("Ranked by {source}", { source: TIER_SOURCE[mode].name });
@@ -166,7 +181,7 @@ export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: {
       id: "yours",
       title: tx("Your champions"),
       hint: role ? tf("{rate} as {role}", { rate, role }) : rate,
-      rows: yours.map((y) => ({ id: y.champion.id, name: y.champion.name, champ: y.champion, source: "pool", row: y.row, record: y.record, fit: fitSentence(y.fit), delta: y.row && mine ? y.row.winRate - mine.winRate : undefined })),
+      rows: yours.map((y) => full({ id: y.champion.id, name: y.champion.name, champ: y.champion, source: "pool", row: y.row, delta: y.row && mine ? y.row.winRate - mine.winRate : undefined })),
       empty: role ? tf("None of your favourites is played {role}. Star a champion to see it here.", { role }) : tx("Star a champion to see it here."),
     };
     return [
@@ -175,7 +190,7 @@ export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: {
         ? { id: "team", title: tx("Your team"), hint: source, rows: from("team"), empty: tx("Your teammates' champions show up here.") }
         : { id: "best", title: role ? tf("Best {role} picks", { role }) : tx("Best picks"), hint: source, rows: from("pool"), empty: tx("No tier data for this role yet."), needsStats: true },
     ];
-  }, [yours, options, team, me, mine, mode, role, openPool, cs.offers]);
+  }, [yours, options, team, me, mine, mode, role, openPool, cs.offers, data, against]);
 
   const keep = !columns.some((c) => c.rows.some((o) => (o.delta ?? 0) >= EVEN));
 
@@ -197,7 +212,7 @@ export function ChampSelectHelper({ d, cs, draft, team, me, onPick, onHover }: {
               {c.rows.length ? (
                 <ul className="rows">
                   {c.rows.map((o) => (
-                    <PickRow key={o.id} o={o} d={d} best={upgrade?.id === o.id} onPick={onPick} onHover={onHover} />
+                    <PickRow key={o.id} o={o} d={d} laner={d.laner?.name} best={upgrade?.id === o.id} onPick={onPick} onHover={onHover} />
                   ))}
                 </ul>
               ) : c.needsStats && !rows ? (

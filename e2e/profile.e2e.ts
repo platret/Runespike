@@ -158,7 +158,7 @@ test("Match page: overview and stats; Back returns to the same place with focus 
   await expect(match.getByRole("heading", { level: 1 })).toHaveText("Jinx Victory");
   await expect(match).toContainText("Patch 26.22");
   await expect(match.locator(".pf-award-triple")).toBeVisible();
-  await expect(match.getByRole("heading", { name: "Final build" })).toBeVisible();
+  await expect(match.getByRole("heading", { name: "Your build" })).toBeVisible();
   await expect(match.getByRole("region", { name: "Compared with your usual" })).toBeVisible();
   // Stats: only what the client recorded, grouped.
   await match.getByRole("tab", { name: "Stats" }).click();
@@ -171,19 +171,6 @@ test("Match page: overview and stats; Back returns to the same place with focus 
   expect(Math.abs((await scroller.evaluate((el) => el.scrollTop)) - before)).toBeLessThan(4);
 });
 
-test("Match page opens the post-game summary", async ({ start }) => {
-  const page = await start();
-  await openProfile(page);
-  await page.locator('[data-match="g1"]').click();
-  await page.getByRole("button", { name: "Open game summary" }).click();
-  const dialog = page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator(".pf-award-perfect")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(page.locator(".pf-match")).toBeVisible();
-});
-
 test("Champion pool: grouped by mode, sorted by games; a tile filters the overview", async ({ start }) => {
   const page = await start();
   await openProfile(page);
@@ -191,6 +178,7 @@ test("Champion pool: grouped by mode, sorted by games; a tile filters the overvi
   const cards = page.locator(".pf-pool");
   await expect(cards.locator(".pf-pool-mode")).toHaveText([/^ARAM: Mayhem/, /^Summoner's Rift/, /^ARAM/]);
   await expect(cards.first().locator(".pf-tile .row-name")).toHaveText(["Ahri", "Lux"]);
+  await page.getByText("Items, awards and patches").click();
   await expect(page.getByRole("heading", { name: "Your best augments" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your best items" })).toBeVisible();
   await choose(page, "Game mode", /^Summoner's Rift/);
@@ -229,14 +217,14 @@ test("Form: win rate or KDA chart with patch marks, and a by-patch table", async
   await expect(page.locator(".pf-patch-table tbody tr").first()).toContainText("26.23");
 });
 
-test("post-game summary shows awards, and Open in Matches opens that match", async ({ start }) => {
+test("post-game summary shows awards and leads to the whole game", async ({ start }) => {
   const page = await start();
   await act(page, "importHistory", sample());
   const g1 = await storeValue<Rec>(page, "(s) => s.history.find((m) => m.id === 'g1')");
   await page.evaluate((r) => (window as unknown as { __nexis: { devHooks: { set: (p: unknown) => void } } }).__nexis.devHooks.set({ postGame: r }), g1);
   const dialog = page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
   await expect(dialog.locator(".pf-award-perfect")).toHaveText("Perfect game");
-  await dialog.getByRole("button", { name: "Open in Matches" }).click();
+  await dialog.getByRole("button", { name: "See the whole game" }).click();
   await expect(dialog).toBeHidden();
   await expect(nav(page, "Matches")).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".pf-match h1")).toHaveText("Ahri Victory");

@@ -2,9 +2,11 @@ import { useMemo, useState, type ReactNode } from "react";
 import { MODE_LABEL, type GameModeKind } from "../app/store";
 import { findAugment } from "../engine/augments";
 import { gameCsPerMin } from "../engine/farm";
+import { gradeGame } from "../engine/grades";
 import { compareToUsual, type ReportRow } from "../engine/gameReport";
 import { augmentStats, itemStats } from "../engine/history";
 import { matchMode } from "../engine/mode";
+import { queueShort } from "../engine/queues";
 import { championPool, killParticipation, matchAwards, type Award } from "../engine/profile";
 import type { Item, MatchRecord, StaticData, WinStat } from "../engine/types";
 import { getLanguage, tf, t as tx } from "../i18n";
@@ -12,8 +14,9 @@ import { AugmentIcon } from "../ui/AugmentIcon";
 import { GameIcon } from "../ui/GameIcon";
 import { AugmentTip } from "../ui/GameTips";
 import { ItemIcon } from "../ui/ItemIcon";
-import { RARITY_LABEL, kda, winRate } from "../ui/format";
+import { RARITY_LABEL, clock, relativeDate, winRate } from "../ui/format";
 import { Icon } from "../ui/icons";
+import { GradeBadge } from "./ReportCard";
 import "./profile.css";
 
 export const MODE_SHORT: Record<GameModeKind, string> = { mayhem: "Mayhem", aram: "ARAM", sr: "Rift", arena: "Arena" };
@@ -30,8 +33,7 @@ export function modeLabel(m: Pick<MatchRecord, "gameMode" | "augments">, labels:
 export const resultWord = (win: boolean) => (win ? tx("Victory") : tx("Defeat"));
 
 export function kdaText(k: number, d: number, a: number): string {
-  const r = kda(k, d, a);
-  return r === "Perfect" ? tx("Perfect") : r;
+  return d ? ratioText((k + a) / d) : tx("Perfect");
 }
 
 export function uiLocale(): string {
@@ -81,8 +83,9 @@ export function Figures({ items, className = "" }: { items: Figure[]; className?
 
 export function GameFigures({ record: m, history, data }: { record: MatchRecord; history: MatchRecord[]; data: StaticData | null | undefined }) {
   const usual = useMemo(() => new Map(compareToUsual(m, history, data).map((r) => [r.key, r])), [m, history, data]);
-  const cs = gameCsPerMin(m);
-  const kp = killParticipation(m);
+  const graded = useMemo(() => !!gradeGame(m, data), [m, data]);
+  const cs = graded ? undefined : gameCsPerMin(m);
+  const kp = graded ? undefined : killParticipation(m);
   const figure = (key: ReportRow["key"], value: string, label: string): Figure => {
     const row = usual.get(key);
     return { key, value, label, change: row && <Change row={row} />, note: row && `${tx("usually")} ${row.avg}` };
@@ -218,6 +221,57 @@ export function Awards({ awards, champion }: { awards: Award[]; champion: string
   );
 }
 
+export function MatchRow({ m, data, history, ago, onOpen }: { m: MatchRecord; data: StaticData; history?: MatchRecord[]; ago: boolean; onOpen: () => void }) {
+  const name = champName(data, m.champion);
+  const win = m.result === "Win";
+  const cs = gameCsPerMin(m);
+  const queue = queueShort(m.queue);
+  const awards = useMemo(() => (history ? matchAwards(m, history) : []), [m, history]);
+  const date = new Date(m.date);
+  return (
+    <li>
+      <button
+        type="button"
+        className={`row hi-match ${history ? "" : "is-compact"}`}
+        data-match={m.id}
+        data-result={win ? "win" : "loss"}
+        onClick={onOpen}
+        aria-label={tf("{result} on {champion}, {kda}. Open match", { result: resultWord(win), champion: name, kda: `${m.kills}/${m.deaths}/${m.assists}` })}
+      >
+        <GameIcon src={data.championsById.get(m.champion)?.icon} name={name} size={40} round />
+        <span className="row-main">
+          <span className="row-name">{name}</span>
+          <span className="row-note">
+            {queue ? tx(queue) : modeLabel(m, MODE_SHORT)} · {clock(m.durationSec)}
+          </span>
+        </span>
+        <span className="hi-result" title={date.toLocaleString(uiLocale(), { dateStyle: "medium", timeStyle: "short" })}>
+          <strong className={win ? "ok" : "bad"}>{win ? tx("Win") : tx("Loss")}</strong>
+          <span className="row-note">{ago ? relativeDate(m.date) : date.toLocaleTimeString(uiLocale(), { hour: "numeric", minute: "2-digit" })}</span>
+        </span>
+        <span className="hi-kda tnum">
+          <strong>
+            {m.kills} / {m.deaths} / {m.assists}
+          </strong>
+          <span className="row-note">
+            {m.deaths === 0 ? tx("Perfect KDA") : tf("{kda} KDA", { kda: kdaText(m.kills, m.deaths, m.assists) })}
+            {cs !== undefined && ` · ${tf("{n} CS/min", { n: cs.toFixed(1) })}`}
+          </span>
+        </span>
+        <GradeBadge record={m} data={data} />
+        <ItemSlots data={data} ids={m.items} />
+        {history && (
+          <span className="hi-extra">
+            <AugIcons names={m.augments} />
+            <Awards awards={awards} champion={name} />
+          </span>
+        )}
+        <Icon name="chevron" size={16} className="hi-go" />
+      </button>
+    </li>
+  );
+}
+
 const AWARD_RULE: Record<Award["id"], string> = {
   penta: "Five kills in a row",
   quadra: "Four kills in a row",
@@ -333,6 +387,7 @@ function SmallList({ id, title, empty, children }: { id: string; title: string; 
 
 const BEST_SHOWN = 6;
 const BEST_MIN_GAMES = 2;
+const ALWAYS_BUILT = 0.8;
 
 function best<T extends WinStat>(rows: T[]): Array<T & { rate: number }> {
   return rows
@@ -353,7 +408,13 @@ function BestNumbers({ stat }: { stat: WinStat & { rate: number } }) {
 
 export function BestItems({ games, data }: { games: MatchRecord[]; data: StaticData }) {
   const rows = useMemo(
-    () => best(Object.entries(itemStats(games)).flatMap(([id, s]) => { const it = data.items.get(Number(id)); return rankableItem(it) ? { ...s, it } : []; })),
+    () =>
+      best(
+        Object.entries(itemStats(games)).flatMap(([id, s]) => {
+          const it = data.items.get(Number(id));
+          return rankableItem(it) && s.games < games.length * ALWAYS_BUILT ? { ...s, it } : [];
+        }),
+      ),
     [games, data],
   );
   return (

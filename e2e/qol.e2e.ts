@@ -3,7 +3,7 @@
 // live stats say how to turn them on.
 
 import type { Page } from "@playwright/test";
-import { act, champSelect, emit, expect, expectPage, liveGame, nav, openSettings, ready, runCommand, storeValue, test } from "./support";
+import { act, champSelect, emit, expect, expectPage, liveGame, nav, openSettings, ready, runCommand, showView, storeValue, test } from "./support";
 
 /** Every external host fails as if the network were down (`keep` = still served from fixtures). */
 const goOffline = (page: Page, keep?: RegExp) =>
@@ -12,14 +12,14 @@ const goOffline = (page: Page, keep?: RegExp) =>
 test("the last page and sections come back after a restart", async ({ start }) => {
   const page = await start({ settings: { lastChampion: "Ahri", mode: "mayhem" } });
   const sections = page.getByRole("tablist", { name: "Champion sections" });
-  const tierList = page.getByRole("heading", { level: 1, name: "Tier list" });
+  const tierList = page.getByRole("region", { name: /^[SABCD] tier$/ }).first();
   await nav(page, "Champions").click();
   await sections.getByRole("tab", { name: "Augments" }).click();
   await openSettings(page, "Shortcuts");
   await act(page, "setProfileTab", "form");
   await runCommand(page, "tier list");
   await expect(tierList).toBeVisible();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexis:ui.json"))).toContain('"tab":"tiers"');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexis:ui.json"))).toContain('"tab":"champions"');
 
   await page.reload();
   await ready(page);
@@ -29,6 +29,28 @@ test("the last page and sections come back after a restart", async ({ start }) =
   await expect(sections.getByRole("tab", { name: "Augments" })).toHaveAttribute("aria-selected", "true");
   await nav(page, "Settings").click();
   await expect(page.getByRole("tab", { name: "Shortcuts" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("pages saved by an older version open the page that replaced them", async ({ start }) => {
+  const page = await start({ settings: { lastChampion: "Ahri", mode: "sr" } });
+  const reopen = async (tab: string) => {
+    await page.evaluate((saved) => localStorage.setItem("nexis:ui.json", JSON.stringify({ tab: saved })), tab);
+    await page.reload();
+    await ready(page);
+  };
+  await reopen("tiers");
+  await expect(page.getByRole("region", { name: /^[SABCD] tier$/ }).first()).toBeVisible();
+  await reopen("guide");
+  await expect(page.getByRole("heading", { level: 1, name: "Ahri" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "How to play" })).toHaveAttribute("aria-selected", "true");
+  await reopen("enemies");
+  await expectPage(page, "Play");
+  await reopen("augments");
+  await expect(page.getByRole("heading", { level: 1, name: "Augments" })).toBeVisible();
+  await expect(page.locator(".tier-chips .aug-chip").first()).toBeVisible();
+  await page.getByRole("tab", { name: "Champions", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Game mode/ })).toContainText("Summoner's Rift");
+  await expect(page.getByRole("tab", { name: "Augments" })).toHaveCount(0);
 });
 
 test("a restored page gives way to champ select; one picked this session doesn't", async ({ start }) => {
@@ -63,13 +85,14 @@ test("offline with saved game data: the app starts, says it's offline, and recov
   await start({ settings: { lastChampion: "Ahri" } });
   const note = page.locator(".offline-note");
   await expect(note).toContainText("You're offline");
-  await act(page, "setTab", "tiers");
+  await act(page, "setTab", "champions");
+  await showView(page, "Tiers");
   const empty = page.locator(".empty");
   await expect(empty).toContainText("Couldn't load the tier list");
   await expect(empty).toContainText("Check your internet connection");
   await expect(empty).not.toContainText("TypeError");
   await expect(page.getByLabel("Loading tier list")).toHaveCount(0);
-  for (const t of ["home", "build", "augments", "guide", "enemies", "history", "overlays", "settings"]) {
+  for (const t of ["home", "champions", "build", "augments", "pool", "history", "overlays", "settings"]) {
     await act(page, "setTab", t);
     await expect(page.getByRole("heading", { level: 1 }).first(), t).toBeVisible();
     await expect(page.locator("main .center-state .error-card"), t).toHaveCount(0);
@@ -77,7 +100,7 @@ test("offline with saved game data: the app starts, says it's offline, and recov
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await note.getByRole("button", { name: "Try again" }).click();
   await expect(note).toHaveCount(0);
-  await act(page, "setTab", "tiers");
+  await act(page, "setTab", "champions");
   await expect(page.getByRole("region", { name: /^[SABCD] tier$/ }).first()).toBeVisible();
 });
 
@@ -109,8 +132,7 @@ test("? lists the keyboard shortcuts; the search reaches every page section", as
 test("Tier list with live stats off: says so, and turns them on in one click", async ({ start }) => {
   const page = await start({ settings: { webStats: false } });
   await nav(page, "Champions").click();
-  await page.getByRole("tab", { name: "Tier list" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Tier list" })).toBeVisible();
+  await showView(page, "Tiers");
   await expect(page.locator(".empty")).toContainText("Live stats are off");
   await expect(page.getByLabel("Loading tier list")).toHaveCount(0);
   await page.getByRole("button", { name: "Turn on live stats" }).click();
@@ -138,4 +160,21 @@ test("section tabs stay at the top and cover the page while you scroll", async (
   expect(await tabs.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
   await main.evaluate((el) => el.scrollTo(0, 0));
   await expect.poll(below).toBeGreaterThan(40);
+});
+
+test("the search opens what was typed, wherever the mouse rests", async ({ start }) => {
+  const page = await start({ settings: { lastChampion: "Ahri" } });
+  await page.keyboard.press("Control+k");
+  const options = page.getByRole("dialog", { name: "Search" }).getByRole("option");
+  const spot = (await options.nth(2).boundingBox())!;
+  await page.keyboard.press("Escape");
+  await page.mouse.move(spot.x + 40, spot.y + 10);
+  await runCommand(page, "champion pool");
+  await expect(page.getByRole("heading", { level: 1, name: "Champion pool" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("textbox", { name: "Search commands" }).fill("champion");
+  await page.waitForTimeout(300);
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await page.mouse.move(spot.x + 60, spot.y + 12);
+  await expect(options.first()).toHaveAttribute("aria-selected", "false");
 });

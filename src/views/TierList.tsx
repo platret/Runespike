@@ -1,24 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { actions, getState, useApp, type Derived } from "../app/store";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { actions, useApp, type ChampList } from "../app/store";
 import { useTierHistory } from "../app/tierHistory";
 import { previousSnapshot } from "../engine/movers";
-import { opggPosition } from "../engine/sources/opgg";
-import { POSITION_LABEL, TIERS, compareTierRows, rowsForPosition, type ChampionTierRow, type Tier, type TierMode } from "../engine/sources/tierlists";
-import { TIER_CLASSES, championRoles, filterTierEntries, nextSort, sortTierEntries, winRateDeltas, type TierClass, type TierEntry, type TierSort, type TierSortKey } from "../engine/tierView";
+import { POSITION_LABEL, TIERS, compareTierRows, type ChampionTierRow, type Tier, type TierMode, type TierPosition } from "../engine/sources/tierlists";
+import { championRoles, nextSort, sortTierEntries, winRateDeltas, type TierEntry, type TierSort, type TierSortKey } from "../engine/tierView";
 import type { Champion } from "../engine/types";
 import { tf, t as tx } from "../i18n";
 import { rateLabel, rateName } from "../ui/arenaText";
-import { PageMode, ROLE_LABEL, RoleFilter, TurnOnStats, setRoleFor, useSlashFocus } from "../ui/championControls";
-import { Empty, Segmented, Spinner, friendlyError } from "../ui/controls";
-import { Dropdown } from "../ui/Dropdown";
+import { ROLE_LABEL, TurnOnStats } from "../ui/championControls";
+import { Empty, Spinner, friendlyError } from "../ui/controls";
 import { FavStar } from "../ui/FavStar";
 import { displayPatch, relativeDate } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { gamesText } from "../ui/OptionRow";
-import { PageHeader } from "../ui/PageHeader";
 import { Tip } from "../ui/Tip";
-import { openBuild } from "./Home";
 import { openSettingsSection } from "./settingsUi";
 import "./tierlist.css";
 
@@ -34,7 +30,7 @@ export const fmtPct = (x: number | undefined, digits = 1) => (x === undefined ? 
 export const wrTone = (wr: number) => (wr >= 0.515 ? "ok" : wr <= 0.485 ? "bad" : "");
 
 interface Entry extends TierEntry {
-  champ?: Champion;
+  champ: Champion;
 }
 
 export function TierBadge({ tier, size = "md" }: { tier: Tier; size?: "sm" | "md" }) {
@@ -149,54 +145,94 @@ function TierSkeleton() {
   );
 }
 
-export function TiersTab({ d }: { d: Derived }) {
-  const appMode = d.gameMode;
-  const mode = useApp((s) => (s.tierView && s.tierView.base === appMode ? s.tierView.mode : appMode));
+export function NoTiers({ mode, position }: { mode: TierMode; position?: TierPosition }) {
   const list = useApp((s) => s.tierLists[mode]);
-  const pos = useApp((s) => s.tierPosition ?? opggPosition(s.lastPosition) ?? "adc");
   const webOn = useApp((s) => s.settings.webStats);
-  const data = useApp((s) => s.data);
-  const history = useTierHistory();
-  const rows = list?.rows;
   const status = list?.status ?? "loading";
-  const prev = useMemo(() => previousSnapshot(history, mode, list?.patch), [history, mode, list?.patch]);
-  const deltas = useMemo(() => winRateDeltas(prev, rows), [prev, rows]);
-  const [layout, setLayout] = useState<"tiers" | "table">("tiers");
-  const [q, setQ] = useState("");
-  const [tag, setTag] = useState<TierClass | "all">("all");
-  const [sort, setSort] = useState<TierSort>({ key: "tier", desc: false });
+  if (!webOn) return <TiersOff />;
+  if (status === "loading" && !list?.rows?.length) return <TierSkeleton />;
+  const again = (
+    <button type="button" className="btn" onClick={() => void actions.loadTierList(mode, true)}>
+      <Icon name="refresh" size={16} />
+      {tx("Try again")}
+    </button>
+  );
+  return status === "error" && !list?.rows?.length ? (
+    <Empty icon="warning" tone="error" title="Couldn't load the tier list" action={again}>
+      {list?.error ? tx(friendlyError(list.error)) : tf("{site} didn't answer or changed its page.", { site: TIER_SOURCE[mode].name })}
+    </Empty>
+  ) : (
+    <Empty icon="info" title="No tier data yet" action={again}>
+      {position ? tf("Nothing for {role} on this page.", { role: tx(POSITION_LABEL[position]) }) : tx("The source page had no champion rows.")}
+    </Empty>
+  );
+}
+
+export function TierSource({ mode }: { mode: TierMode }) {
+  const list = useApp((s) => s.tierLists[mode]);
+  const webOn = useApp((s) => s.settings.webStats);
   const [, tick] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  useSlashFocus(input);
-  useEffect(() => {
-    void actions.loadTierList(mode);
-  }, [mode, webOn]);
   useEffect(() => {
     const id = window.setInterval(() => tick((n) => n + 1), 60_000);
     return () => window.clearInterval(id);
   }, []);
-
-  const isSr = mode === "sr" && !!rows?.some((r) => r.position);
-  const entries = useMemo<Entry[]>(
-    () =>
-      (isSr ? rowsForPosition(rows ?? [], pos) : (rows ?? [])).map((row) => {
-        const champ = data?.championsById.get(row.championKey);
-        return { row, champ, name: champ?.name ?? row.championKey, tags: champ?.tags ?? [], wrDelta: deltas.get(`${row.championKey}|${row.position ?? ""}`) };
-      }),
-    [rows, isSr, pos, data, deltas],
-  );
-  const shown = useMemo(() => filterTierEntries(entries, { query: q, tag }), [entries, q, tag]);
-  const sorted = useMemo(() => sortTierEntries(shown, sort), [shown, sort]);
-
+  if (!webOn || !list?.rows?.length) return null;
+  const { status, fetchedAt } = list;
   const src = TIER_SOURCE[mode];
-  const patch = displayPatch(list?.patch);
-  const mine = d.baseChampion?.id;
-  const refresh = () => void actions.loadTierList(mode, true);
-  const open = (e: Entry) => {
-    if (!getState().live && e.row.position && e.row.position !== opggPosition(d.position)) setRoleFor(e.row.championKey, e.row.position);
-    openBuild(e.row.championKey, mode);
-  };
-  const key = (e: Entry) => `${e.row.championKey}-${e.row.position ?? ""}`;
+  const patch = displayPatch(list.patch);
+  return (
+    <div className="tl-sub">
+      {[
+        `${src.name}, ${tx(src.note)}`,
+        patch && tf("Patch {patch}", { patch }),
+        fetchedAt && tf("Updated {t}", { t: relativeDate(new Date(fetchedAt).toISOString()) }),
+        status === "error" && tx("Showing cached data"),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void actions.loadTierList(mode, true)} disabled={status === "loading"} title={fetchedAt ? new Date(fetchedAt).toLocaleString() : undefined}>
+        {status === "loading" ? <Spinner size={14} /> : <Icon name="refresh" size={14} />}
+        {tx("Refresh")}
+      </button>
+    </div>
+  );
+}
+
+export function TierList({
+  mode,
+  view,
+  champions,
+  shown: found,
+  rowOf,
+  mine,
+  onOpen,
+}: {
+  mode: TierMode;
+  view: Exclude<ChampList, "cards">;
+  champions: Champion[];
+  shown: Champion[];
+  rowOf: (id: string) => ChampionTierRow | undefined;
+  mine?: string;
+  onOpen: (c: Champion) => void;
+}) {
+  const list = useApp((s) => s.tierLists[mode]);
+  const history = useTierHistory();
+  const prev = useMemo(() => previousSnapshot(history, mode, list?.patch), [history, mode, list?.patch]);
+  const deltas = useMemo(() => winRateDeltas(prev, list?.rows), [prev, list?.rows]);
+  const [sort, setSort] = useState<TierSort>({ key: "tier", desc: false });
+  const entries = useMemo(
+    () =>
+      champions.flatMap((champ): Entry[] => {
+        const row = rowOf(champ.id);
+        return row ? [{ row, champ, name: champ.name, tags: champ.tags, wrDelta: deltas.get(`${champ.id}|${row.position ?? ""}`) }] : [];
+      }),
+    [champions, rowOf, deltas],
+  );
+  const shown = useMemo(() => {
+    const ids = new Set(found.map((c) => c.id));
+    return entries.filter((e) => ids.has(e.champ.id));
+  }, [entries, found]);
+  const sorted = useMemo(() => sortTierEntries(shown, sort), [shown, sort]);
 
   const tiers = () => (
     <div className="panel card-flush">
@@ -212,21 +248,21 @@ export function TiersTab({ d }: { d: Derived }) {
             <div className="tl-chips">
               {inTier.map((e) => (
                 <Tip
-                  key={key(e)}
+                  key={e.champ.id}
                   className="tl-chip-wrap"
-                  content={<ChampTierTip e={e} mode={mode} roles={isSr ? championRoles(rows, e.row.championKey) : undefined} tags={e.tags} wrDelta={e.wrDelta} prevPatch={prev?.patch} hint="Click for the build" />}
+                  content={<ChampTierTip e={e} mode={mode} roles={championRoles(list?.rows, e.champ.id)} tags={e.tags} wrDelta={e.wrDelta} prevPatch={prev?.patch} hint="Click for the build" />}
                 >
                   <button
                     type="button"
-                    className={`tl-champ ${e.row.championKey === mine ? "tl-hl" : ""}`}
-                    onClick={() => open(e)}
+                    className={`tl-champ ${e.champ.id === mine ? "tl-hl" : ""}`}
+                    onClick={() => onOpen(e.champ)}
                     aria-label={`${e.name}, ${tf("{tier} tier", { tier: t })}, ${fmtPct(e.row.winRate)} ${tx(rateName(mode)).toLowerCase()}`}
-                    data-champion={e.row.championKey}
+                    data-champion={e.champ.id}
                   >
-                    <GameIcon src={e.champ?.icon} name={e.name} size={48} />
+                    <GameIcon src={e.champ.icon} name={e.name} size={48} />
                     <span>{fmtPct(e.row.winRate)}</span>
                   </button>
-                  <FavStar id={e.row.championKey} name={e.name} size={12} className="tl-fav" />
+                  <FavStar id={e.champ.id} name={e.name} size={12} className="tl-fav" />
                 </Tip>
               ))}
             </div>
@@ -282,16 +318,16 @@ export function TiersTab({ d }: { d: Derived }) {
           <tbody>
             {sorted.map((e) => (
               <tr
-                key={key(e)}
-                className={e.row.championKey === mine ? "tl-hl" : ""}
-                onClick={() => open(e)}
+                key={e.champ.id}
+                className={e.champ.id === mine ? "tl-hl" : ""}
+                onClick={() => onOpen(e.champ)}
                 tabIndex={0}
                 aria-label={tf("{name}: open build", { name: e.name })}
-                data-champion={e.row.championKey}
+                data-champion={e.champ.id}
                 onKeyDown={(ev) => {
                   if (ev.key !== "Enter" && ev.key !== " ") return;
                   ev.preventDefault();
-                  open(e);
+                  onOpen(e.champ);
                 }}
               >
                 <td className="tl-c-tier">
@@ -299,9 +335,9 @@ export function TiersTab({ d }: { d: Derived }) {
                 </td>
                 <td>
                   <span className="tl-cell-champ">
-                    <GameIcon src={e.champ?.icon} name={e.name} size={32} />
+                    <GameIcon src={e.champ.icon} name={e.name} size={32} />
                     <b>{e.name}</b>
-                    <FavStar id={e.row.championKey} name={e.name} size={14} className="tl-row-fav" />
+                    <FavStar id={e.champ.id} name={e.name} size={14} className="tl-row-fav" />
                   </span>
                 </td>
                 {visible.map((c) => (
@@ -317,108 +353,5 @@ export function TiersTab({ d }: { d: Derived }) {
     );
   };
 
-  const again = (
-    <button type="button" className="btn" onClick={refresh}>
-      <Icon name="refresh" size={16} />
-      {tx("Try again")}
-    </button>
-  );
-  const body = !webOn ? (
-    <TiersOff />
-  ) : status === "loading" && !rows?.length ? (
-    <TierSkeleton />
-  ) : status === "error" && !rows?.length ? (
-    <Empty icon="warning" tone="error" title="Couldn't load the tier list" action={again}>
-      {list?.error ? tx(friendlyError(list.error)) : tf("{site} didn't answer or changed its page.", { site: src.name })}
-    </Empty>
-  ) : !entries.length ? (
-    <Empty icon="info" title="No tier data yet" action={again}>
-      {isSr ? tf("Nothing for {role} on this page.", { role: tx(POSITION_LABEL[pos]) }) : tx("The source page had no champion rows.")}
-    </Empty>
-  ) : !shown.length ? (
-    <Empty
-      icon="search"
-      title={q ? tf("No champion matches “{q}”", { q }) : tx("No champion matches these filters")}
-      action={
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            setQ("");
-            setTag("all");
-          }}
-        >
-          {tx("Clear filters")}
-        </button>
-      }
-    >
-      {q ? tx("Check the spelling, or search by part of the name.") : tx("Try another class.")}
-    </Empty>
-  ) : layout === "tiers" ? (
-    tiers()
-  ) : (
-    table()
-  );
-
-  return (
-    <div className="view tl-view">
-      <PageHeader title="Tier list" sub={mode === "sr" ? tx("The strongest champions on Summoner's Rift this patch.") : tf("The strongest champions in {mode} this patch.", { mode: tx(TIER_MODE_LABEL[mode]) })}>
-        {webOn && (
-          <Segmented
-            label={tx("Layout")}
-            value={layout}
-            onChange={setLayout}
-            options={[
-              { value: "tiers", label: "Tiers" },
-              { value: "table", label: "Table" },
-            ]}
-          />
-        )}
-        <PageMode mode={mode} />
-      </PageHeader>
-      <section className="section" aria-label={tx("Champion tiers")}>
-        {webOn && (
-          <div className="ch-tools">
-            {isSr && <RoleFilter value={pos} onChange={actions.setTierPosition} />}
-            <label className="search ch-find">
-              <Icon name="search" size={16} />
-              <input ref={input} value={q} placeholder={tx("Search champions…")} onChange={(e) => setQ(e.target.value)} aria-label={tx("Search champions")} spellCheck={false} autoComplete="off" />
-              {q ? (
-                <button type="button" className="icon-btn icon-btn-sm" onClick={() => setQ("")} aria-label={tx("Clear search")}>
-                  <Icon name="close" size={14} />
-                </button>
-              ) : (
-                <kbd className="kbd">/</kbd>
-              )}
-            </label>
-            <Dropdown<TierClass | "all">
-              label="Class"
-              className="tl-class-filter"
-              value={tag}
-              options={[{ value: "all", label: "All classes" }, ...TIER_CLASSES.map((c) => ({ value: c, label: c }))]}
-              onChange={setTag}
-            />
-          </div>
-        )}
-        {body}
-        {webOn && !!rows?.length && (
-          <div className="tl-sub">
-            {[
-              q || tag !== "all" ? tf("{n} of {total}", { n: shown.length, total: entries.length }) : tf("{n} champions", { n: entries.length }),
-              `${src.name}, ${tx(src.note)}`,
-              patch && tf("Patch {patch}", { patch }),
-              list?.fetchedAt && tf("Updated {t}", { t: relativeDate(new Date(list.fetchedAt).toISOString()) }),
-              status === "error" && tx("Showing cached data"),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={refresh} disabled={status === "loading"} title={list?.fetchedAt ? new Date(list.fetchedAt).toLocaleString() : undefined}>
-              {status === "loading" ? <Spinner size={14} /> : <Icon name="refresh" size={14} />}
-              {tx("Refresh")}
-            </button>
-          </div>
-        )}
-      </section>
-    </div>
-  );
+  return view === "tiers" ? tiers() : table();
 }

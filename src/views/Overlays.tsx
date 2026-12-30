@@ -16,9 +16,6 @@ import {
   AbilityBarRows,
   BadgeRows,
   ChampSelectRow,
-  DeathShopRow,
-  DiscordIdRow,
-  FadeRow,
   FullViewRow,
   MatchWindowRows,
   PanelBehavior,
@@ -27,14 +24,14 @@ import {
   PanelOpacityRow,
   PanelSizeRow,
   PanelToggleRow,
-  PickReminderRow,
+  PickRows,
   openSettings,
   update,
   useHudOpacity,
 } from "./overlaySettings";
 import { CampTimersRow } from "../ui/CampTimers";
 import { CoachLearnsRow, VoiceRows } from "./voiceSettings";
-import { OVERLAYS, overlayOn, overlayPatch, overlayWarning, type OverlayDef, type OverlayId } from "./overlaysModel";
+import { OVERLAYS, OVERLAY_GROUPS, overlayOn, overlayPatch, overlayWarning, type OverlayDef, type OverlayId } from "./overlaysModel";
 import { ActionRow } from "./settingsUi";
 import "./overlays.css";
 
@@ -139,28 +136,19 @@ const OPTIONS: Partial<Record<OverlayId, { preview?: boolean; rows?: () => React
   scoreboard: { preview: true },
   loadingtags: { preview: true },
   levelup: { preview: true, rows: () => <AbilityBarRows /> },
-  shop: {
-    rows: () => (
-      <>
-        <FadeRow />
-        <DeathShopRow />
-      </>
-    ),
-  },
   augments: {
     preview: true,
     rows: () => (
       <>
+        <PickRows />
         <BadgeRows />
         <ActionRow title="Reading the cards" hint="The part of the screen it reads, and a test" label="Open Settings" onClick={() => openSettings("detection")} />
       </>
     ),
   },
-  picks: { preview: true, rows: () => <PickReminderRow /> },
   champselect: { preview: true, rows: () => <ChampSelectRow /> },
   matchwindow: { rows: () => <MatchWindowRows /> },
   postgame: { rows: () => <LastGameRow /> },
-  discord: { preview: true, rows: () => <DiscordIdRow /> },
 };
 
 function OverlayRow({ def, d, open, onOpen }: { def: OverlayDef; d: Derived; open: boolean; onOpen: () => void }) {
@@ -213,8 +201,6 @@ function OverlayRow({ def, d, open, onOpen }: { def: OverlayDef; d: Derived; ope
   );
 }
 
-const MORE = OVERLAYS.filter((o) => o.id !== "hud");
-
 export function OverlaysView({ d }: { d: Derived }) {
   const [open, setOpen] = useState<OverlayId | null>(null);
   const key = useApp((s) => (s.settings.hudBig ? s.settings.hotkeyBig : ""));
@@ -223,19 +209,17 @@ export function OverlaysView({ d }: { d: Derived }) {
     <div className="view">
       <PageHeader title="Overlay" sub={sub} />
       <PanelSetup />
-      <section className="section" aria-labelledby="ov-more">
-        <header className="section-head">
-          <h2 className="section-title" id="ov-more">
-            {t("More overlays")}
-          </h2>
-        </header>
-        <ul className="panel card-flush rows">
-          {MORE.map((o) => (
-            <OverlayRow key={o.id} def={o} d={d} open={open === o.id} onOpen={() => setOpen(open === o.id ? null : o.id)} />
-          ))}
-        </ul>
-        <p className="ov-safe">{t("Runespike reads your screen and Riot's own game data. It never reads game memory and never clicks or types for you.")}</p>
-      </section>
+      {OVERLAY_GROUPS.map((group) => (
+        <section key={group} className="section" aria-label={t(group)}>
+          <h2 className="section-title">{t(group)}</h2>
+          <ul className="panel card-flush rows">
+            {OVERLAYS.filter((o) => o.group === group).map((o) => (
+              <OverlayRow key={o.id} def={o} d={d} open={open === o.id} onOpen={() => setOpen(open === o.id ? null : o.id)} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p className="ov-safe">{t("Runespike reads your screen and Riot's own game data. It never reads game memory and never clicks or types for you.")}</p>
     </div>
   );
 }

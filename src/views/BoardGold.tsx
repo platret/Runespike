@@ -3,13 +3,16 @@ import { paceAt } from "../engine/pace";
 import { t, tf } from "../i18n";
 import { Segmented } from "../ui/controls";
 import { clock, gold } from "../ui/format";
-import { signed } from "./boardParts";
-import type { BoardPace, BoardView } from "./boardView";
+import { RoleTag } from "../ui/RoleIcon";
+import { roleName, signed } from "./boardParts";
+import type { BoardLane, BoardPace, BoardView } from "./boardView";
 
 type Tab = "lead" | "cs" | "gold";
 
 const MIN_POINTS = 3;
 const AHEAD_OF_NOW = 180;
+
+const paced = (pace?: BoardPace) => !!pace && pace.yours.length >= MIN_POINTS;
 
 const useNearest = <T extends { t: number }>(list: T[], end: number) => {
   const [at, setAt] = useState<number | null>(null);
@@ -100,12 +103,47 @@ function PacePlot({ pace: { usual, yours, games, champion }, of }: { pace: Board
   );
 }
 
-export function BoardGraph({ v: { gold: teams, goldHistory, pace } }: { v: BoardView }) {
+function Lanes({ lanes }: { lanes: BoardLane[] }) {
+  if (!lanes.length) return null;
+  const farmed = lanes.some((l) => l.cs !== undefined);
+  const top = Math.max(1000, ...lanes.map((l) => Math.abs(l.gold)));
+  return (
+    <table className="bd-lanes">
+      <thead>
+        <tr>
+          <th>{t("Lane")}</th>
+          <th>{t("Item gold lead")}</th>
+          <th className="tnum">{t("Gold")}</th>
+          {farmed && <th className="tnum">CS</th>}
+          <th className="tnum">{t("Level")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lanes.map((l) => (
+          <tr key={l.role} className={l.mine ? "is-mine" : ""}>
+            <td>
+              <RoleTag position={l.role}>{roleName(l.role)}</RoleTag>
+            </td>
+            <td>
+              <span className="bd-diff">
+                <i className={l.gold >= 0 ? "is-ahead" : "is-behind"} style={{ width: `${(Math.abs(l.gold) / top) * 50}%` }} />
+              </span>
+            </td>
+            <td className="tnum">{signed(l.gold, gold(Math.abs(l.gold)))}</td>
+            {farmed && <td className="tnum">{l.cs !== undefined && signed(l.cs, String(Math.abs(l.cs)))}</td>}
+            <td className="tnum">{signed(l.level, String(Math.abs(l.level)))}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Graph({ v: { gold: teams, goldHistory, pace } }: { v: BoardView }) {
   const [wanted, setWanted] = useState<Tab>("lead");
-  const paced = !!pace && pace.yours.length >= MIN_POINTS;
   const tabs: Array<{ value: Tab; label: string }> = [
     ...(teams ? [{ value: "lead" as const, label: "Item gold lead" }] : []),
-    ...(paced
+    ...(paced(pace)
       ? [
           { value: "cs" as const, label: "Your CS" },
           { value: "gold" as const, label: "Your item gold" },
@@ -127,5 +165,15 @@ export function BoardGraph({ v: { gold: teams, goldHistory, pace } }: { v: Board
         <LeadPlot history={goldHistory} />
       )}
     </figure>
+  );
+}
+
+export function BoardGold({ v }: { v: BoardView }) {
+  if (!v.lanes.length && !v.gold && !paced(v.pace)) return null;
+  return (
+    <section className="bd-gold" aria-label={t("Lanes and gold")}>
+      <Lanes lanes={v.lanes} />
+      <Graph v={v} />
+    </section>
   );
 }

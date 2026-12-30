@@ -3,8 +3,8 @@
 Play League in **Borderless**. Start with Practice Tool and a few bots, then a normal game. If something is wrong, open **Settings > Diagnostics > Copy diagnostics** and keep the text.
 
 ## Before the game
-- [ ] The Play page says in one line that League runs in Borderless, the overlay is on and the builds are up to date. If something is missing, it shows a list with what to do.
-- [ ] **Preview overlay** on the Play page shows the panel.
+- [ ] The Play page shows no list called "Before your first game" or "Fix this before you play". If it does, do what the list says.
+- [ ] The preview at the top of the **Overlay** page shows the panel.
 
 ## In champ select
 - [ ] The match window opens by itself. Every enemy pick shows up to three counters that are really played in its lane, and your own lane is outlined.

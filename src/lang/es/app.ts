@@ -1742,7 +1742,7 @@ const words: Words = {
   "Download": "Descargar",
   "{version} is ready": "{version} está lista",
   "{version} is out": "Ya salió la {version}",
-  "Weighs pushing against freezing from deaths, levels, items and objectives. It can't see the wave itself.": "Compara empujar y congelar según muertes, niveles, objetos y objetivos. No puede ver la oleada.",
+  "Push or freeze, and when Dragon, Baron and the others are worth it. It goes by deaths, levels, items and Smite. It can't see the map.": "Empujar o congelar, y cuándo valen la pena el Dragón, el Barón y los demás. Se basa en muertes, niveles, objetos y Aplastar. No puede ver el mapa.",
   "{n} CS a minute": "{n} CS por minuto",
   "At most {n} deaths": "Como mucho {n} muertes",
   "Part of {n} of your team's kills": "Participa en el {n} de los asesinatos de tu equipo",

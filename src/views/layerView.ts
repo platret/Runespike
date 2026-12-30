@@ -11,6 +11,7 @@ import { SCAN_REGION, normalizeHud, normalizeRegion, type HudSettings, type Scan
 import type { LoadingPlayerTags } from "./loadingTagSpot";
 import type { HeldBuff } from "../engine/buffHolders";
 import type { LaneCoach } from "../engine/laneCoach";
+import type { ObjectiveCall } from "../engine/objectiveCall";
 import type { DownBuilding, Objectives } from "../engine/objectives";
 
 /** Main → HUD: the view changed (only the changed top-level keys, unless `full`). */
@@ -116,6 +117,10 @@ export interface LayerCoach extends LaneCoach {
   started: number;
 }
 
+export interface LayerGoal extends ObjectiveCall {
+  started: number;
+}
+
 export interface LayerGold {
   lanes: Array<number | null>;
   mine: number;
@@ -150,5 +155,6 @@ export interface LayerView {
   loadingTags: LoadingPlayerTags[];
   timers: LayerTimers | null;
   coach: LayerCoach | null;
+  goal: LayerGoal | null;
   gold: LayerGold | null;
 }

@@ -281,10 +281,11 @@ test("lane coach: push against freeze under the timers, away while Tab is held",
   for (const p of players.filter((x) => x.team !== me.team && inLane(x.position))) Object.assign(p, { isDead: true, respawnTimer: 20 });
   await emit(page, "live-game", game);
   const card = hud.locator(".nl-coach");
-  await expect(card.locator(".nl-coach-head b")).toContainText("is dead");
-  await expect(card.locator(".nl-coach-head")).toContainText(/back ~0:[34]\d/);
-  await expect(card.locator(".nl-coach-odds .is-best")).toHaveText(/^Push (8|9)\d%$/);
-  await expect(card.locator("li").first()).toHaveText("No lane opponent to stop your wave");
+  const lane = card.locator(".is-lane");
+  await expect(lane.locator(".nl-coach-head b")).toContainText("is dead");
+  await expect(lane.locator(".nl-coach-head")).toContainText(/back ~0:[34]\d/);
+  await expect(lane.locator(".nl-coach-odds .is-best")).toHaveText(/^Push (8|9)\d%$/);
+  await expect(lane.locator("li").first()).toHaveText("No lane opponent to stop your wave");
 
   const timers = (await hud.locator(".nl-timers").boundingBox())!;
   const box = (await card.boundingBox())!;
@@ -312,6 +313,28 @@ test("lane coach: after laning it talks about any lane, not the one you started 
   await expect(card.locator(".nl-coach-head b")).toHaveText("Any lane");
   await expect(card.locator(".nl-coach-odds .is-best")).toHaveText(/^Stay safe \d\d%$/);
   await expect(card.locator("li").first()).toHaveText("They have Baron, so stay near your towers");
+});
+
+test("coach: calls Baron while enough of them are dead, and gone when they're back", async ({ start, context }) => {
+  const page = await start();
+  const hud = await openHud(context);
+  const game = riftGame();
+  game.gameData.gameTime = 1500;
+  const players = game.allPlayers as Array<(typeof game.allPlayers)[number] & { team: string }>;
+  const team = players.find((p) => p.riotId === game.activePlayer.riotId)!.team;
+  const dead = players.filter((p) => p.team !== team && ["TOP", "JUNGLE", "MIDDLE"].includes(p.position ?? ""));
+  dead.forEach((p) => Object.assign(p, { isDead: true, respawnTimer: 40 }));
+  await emit(page, "live-game", game);
+  const goal = hud.locator(".nl-coach .is-goal");
+  await expect(goal.locator(".nl-coach-head b")).toHaveText("Baron");
+  await expect(goal.locator(".nl-coach-head")).toContainText(/free ~(1:00|0:5\d)/);
+  await expect(goal.locator(".nl-coach-odds .is-best")).toHaveText(/^Go for it [89]\d%$/);
+  await expect(goal.locator("li")).toHaveText(["5 of you against 2 of them", "Their jungler can't Smite it in time"]);
+
+  dead.forEach((p) => Object.assign(p, { isDead: false, respawnTimer: 0 }));
+  game.gameData.gameTime = 1560;
+  await emit(page, "live-game", game);
+  await expect(goal).toHaveCount(0);
 });
 
 test("gold on the scoreboard: an arrow to the richer player in every lane while Tab is held", async ({ start, context }) => {

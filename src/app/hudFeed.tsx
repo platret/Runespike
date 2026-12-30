@@ -14,6 +14,7 @@ import type { HeldBuff } from "../engine/buffHolders";
 import { NOTHING_SAID, nextCallout } from "../engine/callouts";
 import { coachMemory, type Habits } from "../engine/coachLog";
 import { NO_WATCH, laneCoach, watchDeaths } from "../engine/laneCoach";
+import { objectiveCall } from "../engine/objectiveCall";
 import { objectives, respawns } from "../engine/objectives";
 import { LANES, type TeamPower } from "../engine/power";
 import type { GameSnapshot } from "../engine/types";
@@ -23,7 +24,7 @@ import { useHudModel, sampleHudModel } from "../views/hudModel";
 import type { HudModel } from "../views/MiniHud";
 import { hudOf, type HudSettings } from "../views/hudSettings";
 import { augmentBadge } from "../views/layerParts";
-import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerCoach, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
+import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerCoach, type LayerGoal, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
 import { useBuffs } from "./useBuffs";
 import { sayCallout } from "./voice";
 import { actions, useApp, useDerived, type Settings } from "./store";
@@ -84,15 +85,26 @@ function useTimers(game: GameSnapshot | null, on: boolean, started: number, held
   }, [game, on, started, held]);
 }
 
-function useCoach(game: GameSnapshot | null, on: boolean, started: number, held: HeldBuff[], power: TeamPower | undefined, canBuy: boolean, habits?: Habits): LayerCoach | null {
+interface Coaching {
+  coach: LayerCoach | null;
+  goal: LayerGoal | null;
+}
+
+const NO_COACHING: Coaching = { coach: null, goal: null };
+
+function useCoach(game: GameSnapshot | null, on: boolean, started: number, held: HeldBuff[], power: TeamPower | undefined, canBuy: boolean, habits?: Habits): Coaching {
   const watch = useRef(NO_WATCH);
   const lane = power?.myLane;
+  const teamLead = power?.teamsComparable ? power.ally.itemGold - power.enemy.itemGold : undefined;
   return useMemo(() => {
-    if (!game) return null;
+    if (!game) return NO_COACHING;
     watch.current = watchDeaths(watch.current, game);
-    const coach = on ? laneCoach(game, { watch: watch.current, canBuy, habits, buffs: held.filter((b) => b.mine || !b.ally), ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) }) : undefined;
-    return coach ? { ...coach, started } : null;
-  }, [game, on, started, held, lane, canBuy, habits]);
+    if (!on) return NO_COACHING;
+    const seen = { watch: watch.current, buffs: held.filter((b) => b.mine || !b.ally) };
+    const coach = laneCoach(game, { ...seen, canBuy, habits, ...(lane ? { lead: { gold: lane.itemGold, level: lane.level } } : {}) });
+    const goal = objectiveCall(game, { ...seen, teamLead });
+    return { coach: coach ? { ...coach, started } : null, goal: goal ? { ...goal, started } : null };
+  }, [game, on, started, held, lane, teamLead, canBuy, habits]);
 }
 
 export function laneGold(power: TeamPower | undefined): LayerGold | null {
@@ -183,7 +195,7 @@ export function useLayerView(): LayerView {
   const started = useStarted(game);
   const held = useBuffs(game);
   const timers = useTimers(game, settings.objectiveTimers && settings.hudEnabled, started, held);
-  const coach = useCoach(game, settings.laneCoach && settings.hudEnabled, started, held, derived.power, canBuy, habits);
+  const { coach, goal } = useCoach(game, settings.laneCoach && settings.hudEnabled, started, held, derived.power, canBuy, habits);
   useEffect(() => {
     if (coach && !demo) actions.logCoach(coach);
   }, [coach, demo]);
@@ -222,6 +234,7 @@ export function useLayerView(): LayerView {
     loadingTags,
     timers,
     coach,
+    goal,
     gold: lanes,
   };
 }
@@ -275,7 +288,7 @@ export function HudFeed() {
     return () => {
       alive = false;
       off?.();
-      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS, timers: null, coach: null, gold: null });
+      if (latest) sendView({ ...latest, live: null, game: null, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, loadingTags: NO_TAGS, timers: null, coach: null, goal: null, gold: null });
     };
   }, []);
   useEffect(() => {

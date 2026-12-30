@@ -3,7 +3,7 @@ import { actions, useApp, type ChampSelectState, type Derived } from "../app/sto
 import { te } from "../i18nText";
 import { OverlayScene } from "./OverlayStage";
 import { AbilityArrow, Badge } from "./layerParts";
-import { CoachCard, SAMPLE_COACH } from "./LaneCoach";
+import { CoachCard, SAMPLE_COACH, SAMPLE_GOAL } from "./LaneCoach";
 import { SAMPLE_TIMERS, TimerBar } from "./ObjectiveTimers";
 import { SAMPLE_GOLD, ScoreboardSample } from "./ScoreboardGold";
 import type { OverlayId } from "./overlaysModel";
@@ -76,7 +76,7 @@ function PickBarPreview({ d }: { d: Derived }) {
 
 const SCENES: Partial<Record<OverlayId, () => ReactNode>> = {
   timers: () => <TimerBar timers={SAMPLE_TIMERS} now={0} />,
-  coach: () => <CoachCard coach={SAMPLE_COACH} now={0} />,
+  coach: () => <CoachCard coach={SAMPLE_COACH} goal={SAMPLE_GOAL} now={0} />,
   scoreboard: () => <ScoreboardSample gold={SAMPLE_GOLD} />,
   levelup: () => <LevelPreview />,
   augments: () => <Badge name="Draw Your Sword" sample={{ grade: "S", line: "57.2% WR" }} best style={{}} />,

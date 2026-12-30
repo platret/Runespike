@@ -55,13 +55,13 @@ export interface CoachInput {
   habits?: Habits;
 }
 
-type Lane = "top" | "mid" | "bot";
+export type Lane = "top" | "mid" | "bot";
 
 export const NO_WATCH: LaneWatch = { time: 0, back: {} };
 
 const LANE: Record<string, Lane> = { TOP: "top", MIDDLE: "mid", BOTTOM: "bot", UTILITY: "bot" };
 const WALK: Record<Lane, number> = { top: 25, mid: 18, bot: 25 };
-const GOALS: Record<Lane, ObjectiveId[]> = { top: ["grubs", "herald"], mid: ["dragon", "grubs", "herald"], bot: ["dragon"] };
+export const GOALS: Record<Lane, ObjectiveId[]> = { top: ["grubs", "herald"], mid: ["dragon", "grubs", "herald"], bot: ["dragon"] };
 
 const SAME_DEATH = 1.5;
 const FORGET_AFTER = 60;
@@ -73,7 +73,7 @@ const JUST_BACK = 10;
 const STILL_DEAD = 10;
 const TEAM_DOWN = 2;
 const GOAL_SOON = 90;
-const LOW_HEALTH = 0.35;
+export const LOW_HEALTH = 0.35;
 const FED = 3;
 const FED_EXTRA = -0.5;
 const GOLD_PER_LEVEL = 500;
@@ -107,7 +107,7 @@ const HABIT_MAX = 0.9;
 
 export const isReason = (k: unknown): k is CoachReason => typeof k === "string" && Object.hasOwn(WEIGHT, k);
 
-const laneOf = (p: PlayerState): Lane | undefined => LANE[p.position?.toUpperCase() ?? ""];
+export const laneOf = (p: PlayerState): Lane | undefined => LANE[p.position?.toUpperCase() ?? ""];
 const nameOf = (p: PlayerState) => p.champion?.name ?? p.championName;
 const faceOf = (p: PlayerState) => ({ name: nameOf(p), icon: p.champion?.icon ?? "" });
 
@@ -125,12 +125,19 @@ export function watchDeaths(prev: LaneWatch, snap: Pick<GameSnapshot, "gameTime"
   return { time: now, back };
 }
 
-const percent = (sum: number) => Math.min(95, Math.max(5, Math.round(20 / (1 + Math.exp(-sum))) * 5));
+export const percent = (sum: number) => Math.min(95, Math.max(5, Math.round(20 / (1 + Math.exp(-sum))) * 5));
 
 const cannonInLane = (now: number) => {
   const since = (now - CANNON.first) % CANNON.every;
   return now >= CANNON.first && since >= CANNON.inLane[0] && since <= CANNON.inLane[1];
 };
+
+export function topNotes<T extends { side: string; weight: number }>(found: T[], best: T["side"]): Array<Omit<T, "weight">> {
+  const sorted = [...found].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
+  const lead = sorted.find((n) => n.side === best) ?? sorted[0]!;
+  const other = sorted.find((n) => n.side !== lead.side) ?? sorted.find((n) => n !== lead);
+  return [lead, ...(other ? [other] : [])].map(({ weight: _, ...note }) => note);
+}
 
 type Found = CoachNote & { weight: number };
 
@@ -149,17 +156,13 @@ function verdict(reasons: Found[], habits?: Habits): Pick<LaneCoach, "push" | "n
   else if (habit >= HABIT_COUNTS) add("strong", {}, habit);
 
   const push = percent(found.reduce((sum, n) => sum + n.weight, 0));
-  found.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight));
-  const best = push >= 50 ? "push" : "freeze";
-  const lead = found.find((n) => n.side === best) ?? found[0]!;
-  const other = found.find((n) => n.side !== lead.side) ?? found.find((n) => n !== lead);
-  return { push, notes: [lead, ...(other ? [other] : [])].map(({ weight: _, ...note }) => note) };
+  return { push, notes: topNotes(found, push >= 50 ? "push" : "freeze") };
 }
 
-const laningOver = (snap: GameSnapshot, lane: Lane) => snap.gameTime >= LANING_ENDS || (lane === "bot" && !!snap.events?.some((e) => e.kind === "tower" && e.lane === "bot"));
+export const laningOver = (snap: GameSnapshot, lane: Lane) => snap.gameTime >= LANING_ENDS || (lane === "bot" && !!snap.events?.some((e) => e.kind === "tower" && e.lane === "bot"));
 const isLow = (snap: GameSnapshot) => snap.health !== undefined && snap.health < LOW_HEALTH;
 const isDown = (p: PlayerState, { back, time }: LaneWatch) => !!p.dead && back[p.riotId]! - time > STILL_DEAD;
-const isJungler = (p: PlayerState) => p.position?.toUpperCase() === "JUNGLE";
+export const isJungler = (p: PlayerState) => p.position?.toUpperCase() === "JUNGLE";
 const hunts = (p: PlayerState) => isJungler(p) || (p.position?.toUpperCase() !== "UTILITY" && !!p.champion && dives(p.champion));
 const killLead = (p: PlayerState) => p.kills - p.deaths;
 

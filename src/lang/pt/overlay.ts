@@ -189,6 +189,21 @@ const words: Words = {
   "{n} of your team are dead, so stay near your towers": "{n} do seu time estão mortos: fique perto das suas torres",
   "You have {objective}, so push with your wave": "Vocês têm {objective}: empurre com a sua onda",
   "They have {objective}, so stay near your towers": "Eles têm {objective}: fique perto das suas torres",
+  "{ours} of you against {theirs} of them": "{ours} de vocês contra {theirs} deles",
+  "Their jungler can't Smite it in time": "O caçador deles não chega para o Golpear",
+  "Your jungler can't Smite it in time": "Seu caçador não chega para o Golpear",
+  "Your team has {gold} more in items": "Seu time tem {gold} a mais em itens",
+  "Their team has {gold} more in items": "O time deles tem {gold} a mais em itens",
+  "This one gives you the Dragon Soul": "Este dá a Alma do Dragão a vocês",
+  "They get the Dragon Soul if they take it": "Se eles pegarem, ganham a Alma do Dragão",
+  "You have {objective}, so you win the fight for it": "Vocês têm {objective}: ganham a luta por ele",
+  "They have {objective}, so don't fight them for it": "Eles têm {objective}: não lutem por ele",
+  "Low health: recall before you go": "Pouca vida: volte à base antes de ir",
+  "Even teams: only go together": "Times iguais: só vão juntos",
+  "in {time}": "em {time}",
+  "free ~{time}": "livre ~{time}",
+  "Go for it": "Vale ir",
+  "Leave it": "Deixe",
 };
 
 export default words;

@@ -1,11 +1,13 @@
-import type { CSSProperties, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { useLayer } from "../app/layerStore";
 import type { CoachNote } from "../engine/laneCoach";
+import type { CallNote } from "../engine/objectiveCall";
 import type { ObjectiveId } from "../engine/objectives";
 import { t, tf } from "../i18n";
+import { ObjectiveIcon } from "../ui/ObjectiveIcon";
 import { clock } from "../ui/format";
 import { Icon, topRowStyle } from "./layerParts";
-import type { LayerCoach } from "./layerView";
+import type { LayerCoach, LayerGoal } from "./layerView";
 import { useGameTime } from "./ObjectiveTimers";
 import "./laneCoach.css";
 
@@ -22,6 +24,48 @@ export const SAMPLE_COACH: LayerCoach = {
     { k: "jungler-dead", side: "push" },
   ],
 };
+
+export const SAMPLE_GOAL: LayerGoal = {
+  started: 0,
+  id: "dragon",
+  take: 85,
+  at: 0,
+  until: 38,
+  notes: [
+    { k: "no-smite", side: "take" },
+    { k: "numbers", side: "take", ours: 5, theirs: 4 },
+  ],
+};
+
+const goalName = (id?: ObjectiveId) => (id ? t(GOAL[id]) : "");
+const thousands = (gold: number) => `${(gold / 1000).toFixed(1)}k`;
+
+function callText({ k, ours = 0, theirs = 0, gold = 0, objective }: CallNote): string {
+  switch (k) {
+    case "numbers":
+      return tf("{ours} of you against {theirs} of them", { ours, theirs });
+    case "no-smite":
+      return t("Their jungler can't Smite it in time");
+    case "steal":
+      return t("Your jungler can't Smite it in time");
+    case "items-ahead":
+      return tf("Your team has {gold} more in items", { gold: thousands(gold) });
+    case "items-behind":
+      return tf("Their team has {gold} more in items", { gold: thousands(gold) });
+    case "our-soul":
+      return t("This one gives you the Dragon Soul");
+    case "their-soul":
+      return t("They get the Dragon Soul if they take it");
+    case "buff":
+      return tf("You have {objective}, so you win the fight for it", { objective: goalName(objective) });
+    case "their-buff":
+      return tf("They have {objective}, so don't fight them for it", { objective: goalName(objective) });
+    case "low-health":
+      return t("Low health: recall before you go");
+    case "even":
+      return t("Even teams: only go together");
+  }
+}
 
 function noteText({ k, name = "", objective, count = 0 }: CoachNote): string {
   switch (k) {
@@ -40,11 +84,11 @@ function noteText({ k, name = "", objective, count = 0 }: CoachNote): string {
     case "shorthanded":
       return tf("{n} of your team are dead, so stay near your towers", { n: count });
     case "buff":
-      return tf("You have {objective}, so push with your wave", { objective: objective ? t(GOAL[objective]) : "" });
+      return tf("You have {objective}, so push with your wave", { objective: goalName(objective) });
     case "their-buff":
-      return tf("They have {objective}, so stay near your towers", { objective: objective ? t(GOAL[objective]) : "" });
+      return tf("They have {objective}, so stay near your towers", { objective: goalName(objective) });
     case "objective":
-      return tf("{objective} soon: a pushed wave lets you move first", { objective: objective ? t(GOAL[objective]) : "" });
+      return tf("{objective} soon: a pushed wave lets you move first", { objective: goalName(objective) });
     case "spend":
       return t("You have gold to spend, so crash it and recall");
     case "cannon":
@@ -76,44 +120,98 @@ function title({ status, who: { name }, count = 0, until }: LayerCoach, waiting:
   return tf("Against {name}", { name });
 }
 
-export function CoachCard({ coach, now, style, cardRef }: { coach: LayerCoach; now: number; style?: CSSProperties; cardRef?: Ref<HTMLDivElement> }) {
-  const left = coach.until === undefined ? 0 : coach.until - now;
-  const push = coach.push >= 50;
+interface CallProps {
+  kind: string;
+  icon: ReactNode;
+  name: string;
+  time?: string;
+  share: number;
+  yes: string;
+  no: string;
+  notes: Array<{ text: string; good: boolean }>;
+}
+
+function Call({ kind, icon, name, time, share, yes, no, notes }: CallProps) {
+  const good = share >= 50;
   return (
-    <div className={`nl-coach is-${coach.status} tnum`} style={style} ref={cardRef}>
+    <section className={`nl-call ${kind}`}>
       <div className="nl-coach-head">
-        <Icon src={coach.who.icon} name={coach.who.name} />
-        <b>{title(coach, left > 0)}</b>
-        {left > 0 && <span>{tf("back ~{time}", { time: clock(left) })}</span>}
+        {icon}
+        <b>{name}</b>
+        {time && <span>{time}</span>}
       </div>
       <div className="nl-coach-odds">
-        <span className={push ? "is-best" : ""}>
-          {t("Push")} {coach.push}%
+        <span className={good ? "is-best" : ""}>
+          {yes} {share}%
         </span>
-        <span className={push ? "" : "is-best"}>
-          {t(coach.status === "map" || coach.status === "team" ? "Stay safe" : "Freeze")} {100 - coach.push}%
+        <span className={good ? "" : "is-best"}>
+          {no} {100 - share}%
         </span>
       </div>
       <div className="nl-coach-bar">
-        <i style={{ width: `${coach.push}%` }} />
+        <i style={{ width: `${share}%` }} />
       </div>
       <ul>
-        {coach.notes.map((n) => (
-          <li key={n.k} className={`is-${n.side}`}>
-            {noteText(n)}
+        {notes.map((n) => (
+          <li key={n.text} className={n.good ? "" : "is-against"}>
+            {n.text}
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+function LaneCall({ coach, now }: { coach: LayerCoach; now: number }) {
+  const left = coach.until === undefined ? 0 : coach.until - now;
+  return (
+    <Call
+      kind={`is-lane is-${coach.status}`}
+      icon={<Icon src={coach.who.icon} name={coach.who.name} />}
+      name={title(coach, left > 0)}
+      time={left > 0 ? tf("back ~{time}", { time: clock(left) }) : undefined}
+      share={coach.push}
+      yes={t("Push")}
+      no={t(coach.status === "map" || coach.status === "team" ? "Stay safe" : "Freeze")}
+      notes={coach.notes.map((n) => ({ text: noteText(n), good: n.side === "push" }))}
+    />
+  );
+}
+
+function GoalCall({ goal, now }: { goal: LayerGoal; now: number }) {
+  const spawns = goal.at - now;
+  const left = goal.until === undefined ? 0 : goal.until - now;
+  return (
+    <Call
+      kind="is-goal"
+      icon={<ObjectiveIcon id={goal.id} />}
+      name={goalName(goal.id)}
+      time={spawns > 0 ? tf("in {time}", { time: clock(spawns) }) : left > 0 ? tf("free ~{time}", { time: clock(left) }) : undefined}
+      share={goal.take}
+      yes={t("Go for it")}
+      no={t("Leave it")}
+      notes={goal.notes.map((n) => ({ text: callText(n), good: n.side === "take" }))}
+    />
+  );
+}
+
+export function CoachCard({ coach, goal, now, style, cardRef }: { coach?: LayerCoach | null; goal?: LayerGoal | null; now: number; style?: CSSProperties; cardRef?: Ref<HTMLDivElement> }) {
+  return (
+    <div className="nl-coach tnum" style={style} ref={cardRef}>
+      {coach && <LaneCall coach={coach} now={now} />}
+      {goal && <GoalCall goal={goal} now={now} />}
     </div>
   );
 }
 
-function RunningCoach({ view }: { view: LayerCoach }) {
+function RunningCoach({ coach, goal, started }: { coach?: LayerCoach | null; goal?: LayerGoal | null; started: number }) {
   const spot = useLayer((s) => s.settings.hud.layout.coach);
-  return <CoachCard coach={view} now={useGameTime(view.started)} style={topRowStyle(spot)} />;
+  return <CoachCard coach={coach} goal={goal} now={useGameTime(started)} style={topRowStyle(spot)} />;
 }
 
 export function LaneCoach() {
-  const view = useLayer((s) => s.view?.coach);
-  return view ? <RunningCoach view={view} /> : null;
+  const coach = useLayer((s) => s.view?.coach);
+  const goal = useLayer((s) => s.view?.goal);
+  const running = coach ?? goal;
+  return running ? <RunningCoach coach={coach} goal={goal} started={running.started} /> : null;
 }

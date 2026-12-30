@@ -27,8 +27,12 @@ const total = (list: RecentGame[], of: (g: RecentGame) => number) => list.reduce
 const kda = (p: { kills: number; deaths: number; assists: number }) => (p.kills + p.assists) / Math.max(1, p.deaths);
 const killsOf = (team: PlayerState[]) => team.reduce((sum, p) => sum + p.kills, 0);
 
+const onRift = (list: RecentGame[]) => list.filter((g) => RIFT.has(g.queue) && g.result !== "REMAKE" && (g.durationSec ?? 0) >= FULL_GAME);
+
+export const roleGames = (list: RecentGame[], position: string) => onRift(list).filter((g) => g.position === position);
+
 function atYourRank(peers: RecentGame[][], position?: string): Partial<Record<CompareKey, number>> & { games: number } {
-  const rift = peers.flat().filter((g) => RIFT.has(g.queue) && g.result !== "REMAKE" && (g.durationSec ?? 0) >= FULL_GAME);
+  const rift = onRift(peers.flat());
   const role = position ? rift.filter((g) => g.position === position) : [];
   const list = role.length >= ENOUGH ? role : rift;
   if (list.length < ENOUGH) return { games: 0 };

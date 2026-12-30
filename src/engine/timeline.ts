@@ -7,6 +7,7 @@
 //
 // Everything is pure: the store owns the recorder between snapshots.
 
+import { MAX_ADVICE, type AdviceCall } from "./adviceLog";
 import { isReason } from "./laneCoach";
 import { inventoryValue, isBigItem, isLegendary } from "./intel";
 import { MAX_CALLS, type CoachCall } from "./coachLog";
@@ -37,6 +38,7 @@ export interface GameTimeline {
   levels: Array<{ t: number; level: number }>;
   fights?: Fights;
   coach?: CoachCall[];
+  advice?: AdviceCall[];
 }
 
 export interface TimelineRecorder {
@@ -265,6 +267,13 @@ function callsFrom(raw: unknown): CoachCall[] {
     .map(({ t, push, why, map }) => ({ t, push: Math.min(100, push), why: why.slice(0, 2), ...(map === true ? { map } : {}) }));
 }
 
+function adviceFrom(raw: unknown): AdviceCall[] {
+  return list(raw)
+    .filter((c): c is AdviceCall => !!c && fin((c as AdviceCall).t) && Array.isArray((c as AdviceCall).top) && (c as AdviceCall).top.every(Number.isInteger))
+    .slice(0, MAX_ADVICE)
+    .map(({ t, top }) => ({ t, top: top.slice(0, 3) }));
+}
+
 /** Validate a stored / imported timeline; undefined when it isn't one (older entries have none). */
 export function normalizeTimeline(raw: unknown): GameTimeline | undefined {
   if (!raw || typeof raw !== "object") return undefined;
@@ -289,5 +298,6 @@ export function normalizeTimeline(raw: unknown): GameTimeline | undefined {
   if (!samples.length && !items.length) return undefined;
   const fights = fightsFrom(o.fights);
   const coach = callsFrom(o.coach);
-  return { samples, items, levels, ...(fights ? { fights } : {}), ...(coach.length ? { coach } : {}) };
+  const advice = adviceFrom(o.advice);
+  return { samples, items, levels, ...(fights ? { fights } : {}), ...(coach.length ? { coach } : {}), ...(advice.length ? { advice } : {}) };
 }

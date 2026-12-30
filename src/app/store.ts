@@ -35,11 +35,14 @@ import { patchOf } from "../engine/profile";
 import { roleOf } from "../engine/riftBaseline";
 import { normalizeVoice, VOICE_DEFAULTS, type VoiceSettings } from "../engine/callouts";
 import { POOL_SIZE } from "../engine/championPool";
+import { logAdvice } from "../engine/adviceLog";
 import { logCall } from "../engine/coachLog";
+import { peersOf } from "../engine/peers";
 import { isGoalChoice, nextGoal, type Goal, type GoalChoice } from "../engine/goals";
 import type { LaneCoach } from "../engine/laneCoach";
 import { stepTimeline, type GameTimeline, type TimelineRecorder, type TimelineSample } from "../engine/timeline";
 import { datasetMode, historyForMode, modeFor, modeFromGameMode, type GameModeKind } from "../engine/mode";
+import type { Role } from "../engine/pickTypes";
 import { activeRoles, applyRoles, assignRole, NO_OVERRIDES, playerKey, roleGameKey, type RoleOverrides } from "../engine/roles";
 import type { Lane } from "../engine/power";
 import { NEW_TRACKER, stepPick, type PickTracker } from "../engine/pickDetect";
@@ -1386,6 +1389,14 @@ export const actions = {
     timelineRec = { ...timelineRec, timeline: { ...timelineRec.timeline, coach: coached } };
     noteSessionChange();
   },
+  logAdvice(top: number[], gameTime: number) {
+    if (!state.live || !timelineRec) return;
+    const calls = timelineRec.timeline.advice ?? [];
+    const advice = logAdvice(calls, top, gameTime);
+    if (advice === calls) return;
+    timelineRec = { ...timelineRec, timeline: { ...timelineRec.timeline, advice } };
+    noteSessionChange();
+  },
   dismissPostGame() {
     // Closing the demo's summary ends the demo (there's nothing else on that stage).
     if (state.demoStage === "postgame") return setDemoStage(null);
@@ -2160,13 +2171,26 @@ export function goalNow(s: { history: MatchRecord[]; settings: Settings }): Goal
 }
 
 /** Your team's kills (for kill participation) and the patch (the game data's version), when known. */
-function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal" | "role"> {
+function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal" | "role" | "foe" | "peers"> {
   const teamKills = snap.me.kills + snap.allies.reduce((n, p) => n + (p.kills || 0), 0);
   const patch = patchOf(state.data?.version);
   const sr = modeFromGameMode(snap.gameMode) === "sr";
   const goal = sr ? goalNow(state) : undefined;
-  const { position, champion } = applyRoles(snap, activeRoles(state.settings.roleOverrides, roleGameKey(snap))).me;
-  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}), ...(sr && position ? { role: roleOf(position, champion) } : {}) };
+  const seated = applyRoles(snap, activeRoles(state.settings.roleOverrides, roleGameKey(snap)));
+  const { position, champion } = seated.me;
+  const role = sr && position ? roleOf(position, champion) : undefined;
+  const foe = role && seated.enemies.find((e) => e.position === position)?.champion?.id;
+  const peers = role && lobbyPeers(snap, role);
+  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}), ...(role ? { role } : {}), ...(foe ? { foe } : {}), ...(peers ? { peers } : {}) };
+}
+
+function lobbyPeers(snap: GameSnapshot, role: Role) {
+  const recent = [...snap.allies, ...snap.enemies].flatMap((p) => {
+    const profile = state.scout.profiles[p.riotId];
+    return typeof profile === "object" ? [profile.recent] : [];
+  });
+  const before = state.history.filter((m) => m.role === role && m.peers).reduce<MatchRecord | undefined>((a, b) => (a && a.date > b.date ? a : b), undefined);
+  return peersOf(recent, opggPosition(role)!.toUpperCase(), before?.peers);
 }
 
 /** Add a finished game to History and open its post-game summary (if that's on). */

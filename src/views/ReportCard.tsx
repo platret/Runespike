@@ -1,11 +1,13 @@
 import { useMemo, type ReactNode } from "react";
 import { actions, useApp } from "../app/store";
-import { AREA_GOAL, gradeForm, gradeGame, type Area, type Letter, type Mark } from "../engine/grades";
+import { adviceRecord, type AdviceSplit } from "../engine/adviceLog";
+import { AREA_GOAL, foeValues, gradeForm, gradeGame, usualMarks, type Area, type Letter, type Mark } from "../engine/grades";
 import { gamePhases, type GamePhase } from "../engine/phases";
 import type { Role } from "../engine/pickTypes";
 import type { MatchRecord, StaticData } from "../engine/types";
 import { t, tf } from "../i18n";
 import { Icon } from "../ui/icons";
+import { gamesWord } from "./profileParts";
 import "./reportCard.css";
 
 const AREA: Record<Area, { name: string; unit: string }> = {
@@ -51,9 +53,20 @@ function AreaTile({ mark: { area, value, score, letter }, note, children }: { ma
   );
 }
 
-export function ReportCard({ record, data }: { record: MatchRecord; data: StaticData | null | undefined }) {
+export function ReportCard({ record, history, data }: { record: MatchRecord; history: MatchRecord[]; data: StaticData | null | undefined }) {
   const grade = useMemo(() => gradeGame(record, data), [record, data]);
+  const usual = useMemo(() => usualMarks(record, history, data), [record, history, data]);
+  const foe = useMemo(() => foeValues(record), [record]);
   if (!grade) return null;
+  const foeName = record.foe && (data?.championsById.get(record.foe)?.name ?? record.foe);
+  const noteOf = ({ area, typical }: Mark) =>
+    [
+      tf("Typical {n}", { n: figure(area, typical) }),
+      usual[area] !== undefined && tf("you {n}", { n: figure(area, usual[area]!) }),
+      foeName && foe[area] !== undefined && `${foeName} ${figure(area, foe[area]!)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <section className="section rc" aria-labelledby="report-card">
       <header className="rc-head">
@@ -62,12 +75,14 @@ export function ReportCard({ record, data }: { record: MatchRecord; data: Static
           <h2 className="section-title" id="report-card">
             {t("Report card")}
           </h2>
-          <p className="row-note">{tf("Graded as {role}. The yardsticks are Runespike's own, not Riot's.", { role: t(ROLE[grade.role]) })}</p>
+          <p className="row-note" title={t("The yardsticks are Runespike's own, not Riot's.")}>
+            {record.peers ? tf("Graded as {role}, against players from your own games", { role: t(ROLE[grade.role]) }) : tf("Graded as {role}", { role: t(ROLE[grade.role]) })}
+          </p>
         </div>
       </header>
       <ul className="rc-tiles">
         {grade.marks.map((m) => (
-          <AreaTile key={m.area} mark={m} note={tf("Typical is {n}", { n: figure(m.area, m.typical) })} />
+          <AreaTile key={m.area} mark={m} note={noteOf(m)} />
         ))}
       </ul>
     </section>
@@ -156,6 +171,35 @@ export function PhaseTable({ games }: { games: MatchRecord[] }) {
           </tbody>
         </table>
       </div>
+    </section>
+  );
+}
+
+function AdviceSide({ name, split }: { name: string; split: AdviceSplit }) {
+  return (
+    <li className="rc-tile">
+      <span className="rc-name">{name}</span>
+      <b>{split.games ? tf("{wr} win rate", { wr: `${Math.round((split.wins / split.games) * 100)}%` }) : t("No games yet")}</b>
+      {split.games > 0 && <span className="row-note">{gamesWord(split.games)}</span>}
+    </li>
+  );
+}
+
+export function AdviceRecord({ games, data }: { games: MatchRecord[]; data: StaticData }) {
+  const record = useMemo(() => adviceRecord(games, data), [games, data]);
+  if (!record) return null;
+  return (
+    <section className="section" aria-labelledby="advice-record">
+      <header className="section-head">
+        <h2 className="section-title" id="advice-record">
+          {t("Does the item advice work for you?")}
+        </h2>
+        <span className="row-note">{t("Few games prove nothing, give it time")}</span>
+      </header>
+      <ul className="rc-tiles">
+        <AdviceSide name={t("You mostly followed it")} split={record.followed} />
+        <AdviceSide name={t("You mostly bought your own thing")} split={record.own} />
+      </ul>
     </section>
   );
 }

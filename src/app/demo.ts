@@ -292,6 +292,8 @@ function demoPostGame(data: StaticData): MatchRecord {
     });
   }
   ids.forEach((itemId, i) => timeline.items.push({ t: 540 + i * 270, itemId }));
+  const wits = ids[ids.length - 1];
+  timeline.advice = ids.map((id, i) => ({ t: 500 + i * 270, top: i === 2 ? [wits, id] : i === 3 ? [wits] : [id] }));
   timeline.levels.push({ t: 470, level: 6 }, { t: 980, level: 11 }, { t: 1520, level: 16 });
   return {
     id: DEMO_RECORD_ID,
@@ -307,6 +309,9 @@ function demoPostGame(data: StaticData): MatchRecord {
     enemies: ENEMIES.map((p) => findChampion(data, p.champ)?.id ?? p.champ),
     gameMode: "CLASSIC",
     teamKills: 30,
+    role: "bot",
+    foe: "Jinx",
+    peers: { farm: { n: 60, mean: 6.8, sq: 47.7 }, survival: { n: 60, mean: 2.1, sq: 5.2 }, vision: { n: 60, mean: 0.6, sq: 0.4 } },
     players: demoPlayers(data),
     ...(patchOf(data.version) ? { patch: patchOf(data.version) } : {}),
     timeline,

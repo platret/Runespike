@@ -10,10 +10,11 @@ import { SectionTabs } from "../ui/SectionTabs";
 import { clock, displayPatch } from "../ui/format";
 import { Icon } from "../ui/icons";
 import { EogStatsSection } from "./EogStats";
-import { BuiltItems, GameTimelinePanel, coreTiming } from "./GameTimeline";
+import { GameTimelinePanel } from "./GameTimeline";
 import { Deaths } from "./Deaths";
+import { AugmentSection, BuildSection, ShareMenu, useReview } from "./gameReview";
 import { ReportCard } from "./ReportCard";
-import { AugmentName, Awards, GameFigures, champName, modeLabel, resultWord, uiLocale } from "./profileParts";
+import { Awards, GameFigures, champName, modeLabel, resultWord, uiLocale } from "./profileParts";
 
 type MatchTab = "overview" | "stats";
 
@@ -36,7 +37,7 @@ function statValue(r: StatRow): string {
 
 function Overview({ record: m, history, data }: { record: MatchRecord; history: MatchRecord[]; data: StaticData }) {
   const compared = useMemo(() => compareToUsual(m, history, data).length > 0, [m, history, data]);
-  const core = coreTiming(m, data);
+  const { build, augments } = useReview(m);
   return (
     <>
       <section className="section" aria-label={tx("Compared with your usual")}>
@@ -44,29 +45,10 @@ function Overview({ record: m, history, data }: { record: MatchRecord; history: 
         <GameFigures record={m} history={history} data={data} />
         {!compared && <p className="pf-empty">{tx("Not enough earlier games on this champion to compare yet (2 needed), or nothing stood out.")}</p>}
       </section>
-      <ReportCard record={m} data={data} />
-      <section className="section" aria-labelledby="pf-build">
-        <header className="section-head">
-          <h2 className="section-title" id="pf-build">
-            {tx("Final build")}
-          </h2>
-          {core && <span className="dim tnum">{core}</span>}
-        </header>
-        <BuiltItems record={m} data={data} />
-      </section>
+      <ReportCard record={m} history={history} data={data} />
+      <BuildSection record={m} data={data} build={build} />
       <Deaths record={m} data={data} />
-      {m.augments.length > 0 && (
-        <section className="section" aria-labelledby="pf-augs">
-          <h2 className="section-title" id="pf-augs">
-            {tx("Augments")}
-          </h2>
-          <div className="pf-faces">
-            {m.augments.map((a) => (
-              <AugmentName key={a} name={a} />
-            ))}
-          </div>
-        </section>
-      )}
+      {augments.length > 0 && <AugmentSection augments={augments} champion={champName(data, m.champion)} />}
       <section className="section" aria-labelledby="pf-foes">
         <h2 className="section-title" id="pf-foes">
           {tx("Enemy team")}
@@ -116,7 +98,7 @@ function Stats({ record: m, data }: { record: MatchRecord; data: StaticData }) {
   );
 }
 
-export function ProfileMatch({ record: m, history, data, onBack, onSummary }: { record: MatchRecord; history: MatchRecord[]; data: StaticData; onBack: () => void; onSummary: () => void }) {
+export function ProfileMatch({ record: m, history, data, onBack }: { record: MatchRecord; history: MatchRecord[]; data: StaticData; onBack: () => void }) {
   const [tab, setTab] = useState<MatchTab>("overview");
   const back = useRef<HTMLButtonElement>(null);
   const win = m.result === "Win";
@@ -150,9 +132,7 @@ export function ProfileMatch({ record: m, history, data, onBack, onSummary }: { 
           <p className="page-sub">{facts.map((f) => String(f).replace(/ /g, "\u00a0")).join(" · ")}</p>
           <Awards awards={awards} champion={name} />
         </div>
-        <button type="button" className="btn" onClick={onSummary}>
-          {tx("Open game summary")}
-        </button>
+        <ShareMenu record={m} />
       </header>
       <SectionTabs<MatchTab>
         label="Match sections"

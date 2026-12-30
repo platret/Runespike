@@ -216,3 +216,107 @@
 .pf-patch-table :is(th, td):last-child {
   padding-right: 16px;
 }
+
+.hi-match {
+  position: relative;
+  gap: 16px;
+  min-height: 64px;
+  background-image: var(--loss-row);
+}
+.hi-match[data-result="win"] {
+  background-image: var(--win-row);
+}
+.hi-match::before {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bad);
+  content: "";
+}
+.hi-match[data-result="win"]::before {
+  background: var(--good);
+}
+.hi-match > .gicon {
+  margin-right: -4px;
+}
+.hi-match strong {
+  font-weight: var(--fw-strong);
+}
+.hi-match .row-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hi-result {
+  width: 64px;
+}
+.hi-kda {
+  width: 172px;
+}
+.hi-items {
+  display: flex;
+  gap: 2px;
+  width: 208px;
+}
+.hi-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 156px;
+}
+.hi-go {
+  flex: none;
+  color: var(--faint);
+}
+.row:hover > .hi-go {
+  color: var(--text);
+}
+.hi-match.is-compact .hi-kda {
+  width: 138px;
+}
+.hi-match.is-compact .hi-items {
+  width: 180px;
+}
+
+@media (max-width: 1099px) {
+  .hi-extra {
+    display: none;
+  }
+  .hi-match {
+    gap: 12px;
+  }
+}
+@media (min-width: 1400px) {
+  .hi-kda,
+  .hi-items,
+  .hi-extra {
+    flex-grow: 0.4;
+  }
+}
+.pf-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 8px 12px 8px 8px;
+  border-radius: var(--r);
+  color: var(--text-2);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+  list-style: none;
+}
+.pf-more > summary:hover {
+  color: var(--text);
+}
+.pf-more > summary svg {
+  transition: rotate 120ms ease-out;
+}
+.pf-more[open] > summary svg {
+  rotate: 90deg;
+}
+.pf-more[open] > summary {
+  margin-bottom: 16px;
+}

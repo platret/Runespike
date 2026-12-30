@@ -1,3 +1,4 @@
+import { normalizePeers } from "./peers";
 import { patchOf, STAT_KEYS } from "./profile";
 import { normalizePlayers } from "./eogStats";
 import { normalizeGoal } from "./goals";
@@ -143,6 +144,8 @@ export function parseHistoryImport(raw: unknown): HistoryImport {
       ...(num(o.gameId) ? { gameId: num(o.gameId) } : {}),
       ...(normalizeGoal(o.goal) ? { goal: normalizeGoal(o.goal) } : {}),
       ...(isRole(o.role) ? { role: o.role } : {}),
+      ...(typeof o.foe === "string" && o.foe ? { foe: o.foe } : {}),
+      ...(normalizePeers(o.peers) ? { peers: normalizePeers(o.peers) } : {}),
       ...statsOf(o.stats),
       ...(normalizePlayers(o.players) ? { players: normalizePlayers(o.players) } : {}),
     });

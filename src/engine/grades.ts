@@ -4,7 +4,8 @@ import { matchMode } from "./mode";
 import { killParticipation } from "./profile";
 import type { Role } from "./pickTypes";
 import { playedRole } from "./playedRole";
-import type { MatchRecord, StaticData } from "./types";
+import { spread, type Norm, type PeerArea } from "./peers";
+import type { MatchPlayer, MatchRecord, StaticData } from "./types";
 
 export const AREAS = ["farm", "fights", "survival", "damage", "vision"] as const;
 export type Area = (typeof AREAS)[number];
@@ -53,6 +54,9 @@ const MIN_MARKS = 2;
 const FORM_GAMES = 20;
 const FORM_MIN = 5;
 const APART = 8;
+const USUAL_GAMES = 3;
+const OWN_WEIGHT = 40;
+const TOP_TENTH = 1.28;
 const BANDS: Array<[number, Letter]> = [
   [90, "S"],
   [70, "A"],
@@ -79,6 +83,30 @@ const VALUE: Record<Area, (m: MatchRecord, minutes: number) => number | undefine
   vision: (m, minutes) => (m.stats?.visionScore === undefined ? undefined : m.stats.visionScore / minutes),
 };
 
+function met([typical, great]: Yardstick, seen: Norm | undefined, better: 1 | -1): Yardstick {
+  if (!seen) return [typical, great];
+  const mix = (own: number, theirs: number) => (own * OWN_WEIGHT + theirs * seen.n) / (OWN_WEIGHT + seen.n);
+  return [mix(typical, seen.mean), mix(great, seen.mean + better * TOP_TENTH * spread(seen))];
+}
+
+export function foeValues(m: MatchRecord): Partial<Record<Area, number>> {
+  const me = m.players?.find((p) => p.me);
+  const foe = me && m.foe ? m.players!.find((p) => p.t !== me.t && p.ch === m.foe) : undefined;
+  if (!foe || m.durationSec <= 0) return {};
+  const minutes = m.durationSec / 60;
+  const team = m.players!.filter((p) => p.t === foe.t);
+  const all = (of: (p: MatchPlayer) => number | undefined) => team.reduce((sum, p) => sum + (of(p) ?? 0), 0);
+  const kills = all((p) => p.k);
+  const values: Partial<Record<Area, number | undefined>> = {
+    farm: foe.cs === undefined ? undefined : foe.cs / minutes,
+    fights: kills && foe.k !== undefined && foe.a !== undefined ? Math.min(1, (foe.k + foe.a) / kills) : undefined,
+    survival: foe.d === undefined ? undefined : (foe.d * 10) / minutes,
+    damage: foe.dmg === undefined ? undefined : foe.dmg / Math.max(1, all((p) => p.dmg)),
+    vision: foe.vision === undefined ? undefined : foe.vision / minutes,
+  };
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
+}
+
 export function gradeGame(m: MatchRecord, data: StaticData | null | undefined): GameGrade | undefined {
   if (matchMode(m) !== "sr" || m.durationSec < SHORT) return undefined;
   const role = m.role ?? playedRole(m, data?.championsById.get(m.champion));
@@ -86,13 +114,23 @@ export function gradeGame(m: MatchRecord, data: StaticData | null | undefined): 
     const yardstick = YARDSTICKS[role][area];
     const value = yardstick && VALUE[area](m, m.durationSec / 60);
     if (!yardstick || value === undefined) return [];
-    const [typical, great] = yardstick;
+    const [typical, great] = met(yardstick, m.peers?.[area as PeerArea], area === "survival" ? -1 : 1);
     const score = Math.round(Math.max(0, Math.min(100, 50 + (40 * (value - typical)) / (great - typical))));
     return [{ area, value, typical, score, letter: letterOf(score) }];
   });
   if (marks.length < MIN_MARKS) return undefined;
   const score = Math.round(mean(marks.map((x) => x.score)));
   return { role, score, letter: letterOf(score), marks };
+}
+
+export function usualMarks(m: MatchRecord, history: MatchRecord[], data: StaticData | null | undefined): Partial<Record<Area, number>> {
+  const before = history.filter((g) => g.champion === m.champion && g.date < m.date).flatMap((g) => gradeGame(g, data)?.marks ?? []);
+  return Object.fromEntries(
+    AREAS.flatMap((area) => {
+      const own = before.filter((x) => x.area === area);
+      return own.length >= USUAL_GAMES ? [[area, mean(own.map((x) => x.value))]] : [];
+    }),
+  );
 }
 
 export function gradeForm(history: MatchRecord[], data: StaticData | null | undefined): Form | undefined {

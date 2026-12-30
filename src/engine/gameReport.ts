@@ -63,6 +63,6 @@ export function compareToUsual(record: MatchRecord, history: MatchRecord[], data
     minDelta: 30,
   });
   add("deaths", "Deaths", record.deaths, (m) => m.deaths, { lowerIsBetter: true, fmt: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1)), diff: (d) => `${Math.abs(d).toFixed(1)} ${d > 0 ? "fewer" : "more"}`, minDelta: 1 });
-  add("kda", "KDA", kdaRatio(record), kdaRatio, { fmt: (v) => v.toFixed(2), diff: (d) => signed(d, 2), minDelta: 0.3 });
+  add("kda", "KDA", kdaRatio(record), kdaRatio, { fmt: (v) => v.toFixed(1), diff: (d) => signed(d, 1), minDelta: 0.3 });
   return rows.sort((a, b) => Number(b.better) - Number(a.better));
 }

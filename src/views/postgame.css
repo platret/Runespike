@@ -1,9 +1,8 @@
 .pg-card {
-  --eog-bg: var(--panel);
   display: flex;
   flex-direction: column;
   width: min(800px, 100%);
-  height: min(780px, calc(100vh - 56px));
+  max-height: min(780px, calc(100vh - 56px));
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-panel);
@@ -58,12 +57,6 @@
   background: rgba(var(--panel-rgb), 0.7);
   color: var(--text);
 }
-.pg-tabs {
-  position: static;
-  flex: none;
-  padding-inline: 12px;
-  background: none;
-}
 .pg-body {
   display: flex;
   flex: 1;
@@ -72,27 +65,6 @@
   min-height: 0;
   padding: 20px 24px 24px;
   overflow: hidden auto;
-}
-.pg-core {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-  color: var(--text-2);
-}
-.pg-missing {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.pg-augs > .row {
-  padding-inline: 0;
-}
-.pg-grade {
-  justify-content: center;
-  width: 28px;
-  font-size: var(--fs-small);
 }
 .pg-foot {
   display: flex;

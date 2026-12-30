@@ -1,3 +1,4 @@
+import { checkAdvice, type Followed } from "../engine/adviceLog";
 import { useMemo, useState, type PointerEvent } from "react";
 import { kdaRatio, summarizeTimeline, type GameTimeline, type ItemTiming } from "../engine/timeline";
 import type { Item, MatchRecord, StaticData } from "../engine/types";
@@ -193,6 +194,8 @@ export function coreTiming(m: MatchRecord, data: StaticData | null | undefined):
   return sum?.firstItemAt !== undefined ? tf("First item at {time}", { time: clock(sum.firstItemAt) }) : undefined;
 }
 
+const FOLLOWED: Record<Followed, string> = { first: "Runespike's top pick", listed: "In Runespike's top 3", own: "Your own pick" };
+
 export function BuiltItems({ record: m, data, core }: { record: MatchRecord; data: StaticData | null | undefined; core?: Set<string> }) {
   const rows = useMemo(() => {
     const timings = m.timeline ? summarizeTimeline(m.timeline, data ?? null).timings : [];
@@ -204,16 +207,23 @@ export function BuiltItems({ record: m, data, core }: { record: MatchRecord; dat
     const sold = left.flatMap((timing) => (timing.item ? { item: timing.item, timing, sold: true } : []));
     return [...kept.sort((a, b) => (a.timing?.t ?? Infinity) - (b.timing?.t ?? Infinity)), ...sold];
   }, [m, data]);
+  const checks = useMemo(() => checkAdvice(m.timeline, data), [m, data]);
   if (!rows.length) return <p className="dim no-margin">{tx("No items recorded")}</p>;
   return (
     <ol className="gtl-build">
       {rows.map(({ item, timing, sold }, i) => {
+        const check = timing && checks.find((c) => c.itemId === item.id && c.t === timing.t);
         const notes = [timing && clock(timing.t), sold && tx("sold"), core?.has(item.name) && tx("Core||item note")].filter(Boolean);
         return (
           <li key={`${item.id}-${i}`} className={`gtl-item ${sold ? "is-sold" : ""}`}>
             <ItemIcon item={item} size={44} note={spikeNote(timing)} />
             <span className="gtl-item-name">{item.name}</span>
             {notes.length > 0 && <span className="gtl-item-note tnum">{notes.join(", ")}</span>}
+            {check && (
+              <span className="gtl-item-note" data-followed={check.followed}>
+                {tx(FOLLOWED[check.followed])}
+              </span>
+            )}
           </li>
         );
       })}

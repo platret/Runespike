@@ -33,6 +33,7 @@ const Guide = guideLoader ? lazy(guideLoader) : null;
 const loadLive = () => import("./views/LiveGame");
 const loadChampion = () => import("./views/ChampionPage");
 const loadTiers = () => import("./views/TierList");
+const loadPool = () => import("./views/ChampionPool");
 const loadAugments = () => import("./views/Augments");
 const loadEnemies = () => import("./views/Enemies");
 const loadPickBar = () => import("./views/ChampSelectMini");
@@ -45,6 +46,7 @@ const HistoryView = memo(lazy(() => loadHistory().then((m) => ({ default: m.Hist
 const SettingsView = memo(lazy(() => loadSettings().then((m) => ({ default: m.SettingsView }))));
 const LiveGameView = lazy(() => loadLive().then((m) => ({ default: m.LiveGameView })));
 const ChampionPage = lazy(() => loadChampion().then((m) => ({ default: m.ChampionPage })));
+const ChampionPoolView = lazy(() => loadPool().then((m) => ({ default: m.ChampionPoolView })));
 const TiersTab = lazy(() => loadTiers().then((m) => ({ default: m.TiersTab })));
 const AugmentsView = lazy(() => loadAugments().then((m) => ({ default: m.AugmentsView })));
 const EnemiesView = lazy(() => loadEnemies().then((m) => ({ default: m.EnemiesView })));
@@ -57,7 +59,7 @@ function usePreloadViews(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
     const run = () => {
-      for (const load of [loadLive, loadPickBar, loadChampion, loadTiers, loadAugments, loadEnemies, loadHistory, loadSettings, loadOverlays, loadPostGame]) void load().catch(() => {});
+      for (const load of [loadLive, loadPickBar, loadChampion, loadTiers, loadPool, loadAugments, loadEnemies, loadHistory, loadSettings, loadOverlays, loadPostGame]) void load().catch(() => {});
     };
     const ric = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
     if (ric) {
@@ -94,6 +96,8 @@ function View({ tab, d }: { tab: Tab; d: Derived }) {
       return <GuideView />;
     case "tiers":
       return <TiersTab d={d} />;
+    case "pool":
+      return <ChampionPoolView />;
     case "enemies":
       return <EnemiesView d={d} />;
     case "history":

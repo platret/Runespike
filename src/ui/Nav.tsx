@@ -162,6 +162,7 @@ export function Nav() {
 const CHAMPION_TABS: Array<{ id: Tab; label: string }> = [
   { id: "build", label: "Champions" },
   { id: "tiers", label: "Tier list" },
+  { id: "pool", label: "Your pool" },
   { id: "augments", label: "Augments" },
 ];
 

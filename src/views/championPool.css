@@ -1,0 +1,109 @@
+.view-pool .seg {
+  align-self: flex-start;
+}
+.cp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 40px;
+  padding: 20px 24px;
+}
+.cp-pool {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-pool li {
+  position: relative;
+}
+.cp-champ {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 128px;
+  height: 100%;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.cp-champ:hover {
+  background: var(--raised);
+}
+.cp-champ strong {
+  margin-top: 8px;
+}
+.cp-add > span {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: 50%;
+  color: var(--muted);
+}
+.cp-drop {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+}
+.cp-pool li:hover .cp-drop,
+.cp-drop:focus-visible {
+  opacity: 1;
+}
+.cp-cover {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 4px;
+}
+.cp-cover b {
+  font-family: var(--display);
+  font-size: 40px;
+  line-height: 1.1;
+}
+.cp-track {
+  height: 4px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--raised);
+}
+.cp-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+}
+.cp-swap {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+.cp-faces,
+.cp-foe,
+.cp-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cp-foe strong,
+.cp-foe .row-note {
+  display: block;
+}
+.cp-table .num {
+  width: 136px;
+}
+.cp-table td[data-best="true"] {
+  background: var(--gold-soft);
+  font-weight: var(--fw-title);
+}
+.cp-more {
+  align-self: flex-start;
+}

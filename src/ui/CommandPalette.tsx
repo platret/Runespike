@@ -34,6 +34,7 @@ const TABS: Array<{ tab: Tab; label: string; icon: IconName; keywords?: string }
   { tab: "augments", label: "Augments", icon: "augments" },
   { tab: "guide", label: "How to play", icon: "book", keywords: "Guide" },
   { tab: "tiers", label: "Tier list", icon: "tiers" },
+  { tab: "pool", label: "Champion pool", icon: "enemies", keywords: "Your pool Matchups Counters" },
   { tab: "enemies", label: "Players", icon: "enemies" },
   { tab: "history", label: "Matches", icon: "history", keywords: "Matches Profile History" },
   { tab: "overlays", label: "Overlay", icon: "layers", keywords: "Overlay HUD in-game badges pick bar Discord" },

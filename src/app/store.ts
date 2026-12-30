@@ -34,6 +34,7 @@ import { personalChampionStats } from "../engine/history";
 import { patchOf } from "../engine/profile";
 import { roleOf } from "../engine/riftBaseline";
 import { normalizeVoice, VOICE_DEFAULTS, type VoiceSettings } from "../engine/callouts";
+import { POOL_SIZE } from "../engine/championPool";
 import { logCall } from "../engine/coachLog";
 import { isGoalChoice, nextGoal, type Goal, type GoalChoice } from "../engine/goals";
 import type { LaneCoach } from "../engine/laneCoach";
@@ -64,7 +65,7 @@ import type { ChampionSpell } from "../engine/types";
 import { useEffect, useRef, useState } from "react";
 import type { Champion, ChampionStats, GameSnapshot, MatchRecord, PlayerState, Playstyle, StaticData, StatsDataset } from "../engine/types";
 
-export type Tab = "live" | "champselect" | "home" | "build" | "augments" | "guide" | "tiers" | "enemies" | "history" | "overlays" | "settings";
+export type Tab = "live" | "champselect" | "home" | "build" | "augments" | "guide" | "tiers" | "pool" | "enemies" | "history" | "overlays" | "settings";
 export type Section = "play" | "champions" | "matches" | "overlay" | "settings";
 const TAB_SECTION: Record<Tab, Section> = {
   home: "play",
@@ -73,6 +74,7 @@ const TAB_SECTION: Record<Tab, Section> = {
   enemies: "play",
   build: "champions",
   tiers: "champions",
+  pool: "champions",
   augments: "champions",
   guide: "champions",
   history: "matches",
@@ -102,7 +104,7 @@ export interface UiPlace {
 }
 const UI_STORE = "ui.json";
 /** Pages reopened at startup (the Live game page needs a game, so it never is). */
-const RESTORABLE_TABS: readonly Tab[] = ["home", "build", "augments", "guide", "tiers", "history", "overlays", "settings"];
+const RESTORABLE_TABS: readonly Tab[] = ["home", "build", "augments", "guide", "tiers", "pool", "history", "overlays", "settings"];
 const CHAMP_SECTIONS: readonly ChampSection[] = ["build", "augments", "counters", "guide"];
 /** The open page came from ui.json and hasn't been picked since: a game starting still takes over. */
 let tabRestored = false;
@@ -312,6 +314,7 @@ export interface Settings {
   windowLocked: boolean;
   /** Starred champions (Data Dragon ids), shown on Home. */
   favorites: string[];
+  pools: Partial<Record<TierPosition, string[]>>;
   /** Picked rune page / spells / core / starter / boots option per champion + mode (key: webKey). */
   buildChoices: Record<string, BuildChoice>;
   /** Picked recommendation data source per mode ("auto" when missing). */
@@ -398,6 +401,7 @@ export const DEFAULT_SETTINGS: Settings = {
   leagueImport: DEFAULT_LEAGUE_IMPORT,
   windowLocked: false,
   favorites: ["Vayne", "MissFortune", "Nilah", "Ezreal"],
+  pools: {},
   buildChoices: {},
   dataSources: {},
   roleOverrides: null,
@@ -483,6 +487,7 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
   }
   // Additive: only fills the key in (unknown values are read as "auto", see engine/dataSource).
   if (!s.dataSources || typeof s.dataSources !== "object" || Array.isArray(s.dataSources)) s.dataSources = {};
+  s.pools = Object.fromEntries(Object.entries(r.pools ?? {}).flatMap(([k, v]) => (opggPosition(k) === k && Array.isArray(v) ? [[k, v.filter((id) => typeof id === "string").slice(0, POOL_SIZE)]] : [])));
   if (s.roleOverrides === undefined) s.roleOverrides = null;
   if (s.badgePlacement !== "above" && s.badgePlacement !== "below") s.badgePlacement = "above";
   if (s.liveOrder !== "players" && s.liveOrder !== "build") s.liveOrder = "build";

@@ -16,6 +16,7 @@ const fixture = (name: string) => {
   if (!b) cache.set(name, (b = readFileSync(join(FIX, name))));
   return b;
 };
+export const fixtureText = (name: string) => fixture(name).toString("utf8");
 export const fixtureJson = <T = unknown>(name: string): T => JSON.parse(fixture(name).toString("utf8")) as T;
 
 // 1×1 transparent PNG for every icon / splash / augment image.

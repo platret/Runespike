@@ -136,7 +136,7 @@ pub async fn lcu_player(app: AppHandle, puuid: String) -> Result<Value, String> 
         "level": summoner["summonerLevel"],
         "icon": summoner["profileIconId"],
         "queues": ranked.ok().map(|r| r["queues"].clone()),
-        "mastery": mastery.ok().map(|m| mastery_list(&m)),
+        "mastery": mastery.ok().filter(Value::is_array).map(|m| mastery_list(&m)),
     }))
 }
 

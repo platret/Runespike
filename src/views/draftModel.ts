@@ -80,5 +80,5 @@ export function yourChampions({ favorites, limit = 5, ...o }: YourChampionsInput
 }
 
 export function lockedChampion(p: { championId?: string; championName: string }): { id: string; name: string } | undefined {
-  return p.championName ? { id: p.championId ?? p.championName, name: p.championName } : undefined;
+  return p.championId && p.championName ? { id: p.championId, name: p.championName } : undefined;
 }

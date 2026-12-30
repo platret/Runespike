@@ -39,11 +39,6 @@ export function AbilityArrow({ slot, label, sample = false, active = true }: { s
   return (
     <div className={`nl-lvl-arrow ${sample ? "nl-lvl-sample" : ""} ${active ? "" : "nl-lvl-idle"}`} style={{ left: slot.left, top: slot.top, width: slot.size, height: slot.size }} aria-hidden="true">
       <span className="nl-lvl-ring" />
-      {active && (
-        <svg className="nl-lvl-chevron" viewBox="0 0 24 16">
-          <path d="M2 2l10 11L22 2" />
-        </svg>
-      )}
       {sample && <span className="nl-lvl-key">{label}</span>}
     </div>
   );

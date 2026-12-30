@@ -12,6 +12,7 @@ export interface LoadingPlayerTags {
   row: "top" | "bottom";
   /** Card from the left (0..4). */
   col: number;
+  champion: string;
   tags: LoadingTag[];
 }
 

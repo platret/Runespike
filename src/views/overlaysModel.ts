@@ -18,10 +18,10 @@ export interface OverlayDef {
 export const OVERLAYS: OverlayDef[] = [
   { id: "hud", title: "Item panel", desc: "Your next items and why, on screen for the whole game.", icon: "layers" },
   { id: "timers", title: "Objective timers", desc: "Dragon, Baron, Herald, who still has the Baron or Elder buff, and when inhibitors and Nexus towers come back. ARAM shows inhibitors.", icon: "clock", group: "During the game" },
-  { id: "coach", title: "Lane coach", desc: "Weighs pushing against freezing from deaths, levels, items and objectives. It can't see the wave itself.", icon: "swap", group: "During the game", only: "Summoner's Rift" },
+  { id: "coach", title: "Lane coach", desc: "Push or freeze, and when Dragon, Baron and the others are worth it. It goes by deaths, levels, items and Smite. It can't see the map.", icon: "swap", group: "During the game", only: "Summoner's Rift" },
   { id: "voice", title: "Voice callouts", desc: "Says the few things worth hearing, like \"Dragon in one minute\", so you can keep your eyes on the fight.", icon: "voice", group: "During the game" },
   { id: "scoreboard", title: "Gold on the scoreboard", desc: "Hold Tab to see who has more item gold in every lane.", icon: "coin", group: "During the game", only: "Summoner's Rift" },
-  { id: "levelup", title: "Level-up arrow", desc: "Points at the ability to level next, on League's ability bar.", icon: "chevronUp", group: "During the game" },
+  { id: "levelup", title: "Level-up marker", desc: "Frames the ability to level next, on League's ability bar.", icon: "chevronUp", group: "During the game" },
   { id: "champselect", title: "Champ select pick bar", desc: "A slim bar over the League client with your pick and better ones you can still get.", icon: "window", group: "Before and after" },
   { id: "loadingtags", title: "Loading screen tags", desc: "Short notes on each player, like a loss streak, between the two rows of cards.", icon: "user", group: "Before and after" },
   { id: "matchwindow", title: "Match window", desc: "Both teams, the best picks against them and live numbers, on your second monitor.", icon: "grid", group: "Before and after" },

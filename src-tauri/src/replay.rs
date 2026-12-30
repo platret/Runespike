@@ -90,7 +90,7 @@ fn installed_folders(installs: &Value) -> Vec<String> {
     clients.map(|c| c.keys().filter(|k| k.contains("League of Legends")).cloned().collect()).unwrap_or_default()
 }
 
-async fn config_file(app: &AppHandle, api: Option<&LcuApi>) -> Option<PathBuf> {
+pub(crate) async fn config_file(app: &AppHandle, api: Option<&LcuApi>) -> Option<PathBuf> {
     let mut folders = vec![app.state::<AppState>().league_path()];
     if let Some(api) = api {
         folders.extend(api.get("/data-store/v1/install-dir").await.ok().and_then(|v| v.as_str().map(str::to_string)));

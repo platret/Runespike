@@ -13,8 +13,10 @@ import {
   HUD_POSITIONS,
   WIDGET_FLAG,
   activeHudPreset,
+  handBar,
   hudOf,
   hudPreset,
+  isAutoBar,
   moveWidget,
   type BenchMode,
   type HudBench,
@@ -324,6 +326,31 @@ export function BadgeRows() {
 
 export function AbilityBarRows() {
   const hud = useHud();
+  const hudScale = useApp((s) => s.hudScale);
+  const auto = isAutoBar(hud);
+  const { barX, barY, barGap } = HUD_DEFAULTS;
+  return (
+    <>
+      <Row title="Place" hint="Automatic follows the HUD size set in League">
+        <Segmented<"auto" | "hand">
+          label={t("Place")}
+          value={auto ? "auto" : "hand"}
+          onChange={(v) => updateHud(v === "auto" ? { barX, barY, barGap } : handBar(hud, hudScale, window.screen))}
+          options={[
+            { value: "auto", label: "Automatic" },
+            { value: "hand", label: "By hand" },
+          ]}
+        />
+      </Row>
+      {!auto && <HandBarRows hud={hud} />}
+      {isTauri && (
+        <ActionRow title="Line it up in game" hint="Shows all four markers over League while you adjust" label="Show markers" onClick={() => void setHudPreview(true)} />
+      )}
+    </>
+  );
+}
+
+function HandBarRows({ hud }: { hud: HudSettings }) {
   const [barX, setBarX] = useDebounced(hud.barX, (v) => updateHud({ barX: v }), 120);
   const [barY, setBarY] = useDebounced(hud.barY, (v) => updateHud({ barY: v }), 120);
   const [barGap, setBarGap] = useDebounced(hud.barGap, (v) => updateHud({ barGap: v }), 120);
@@ -331,10 +358,7 @@ export function AbilityBarRows() {
     <>
       <RangeRow title="Left / right" value={barX} min={BAR.x.min} max={BAR.x.max} step={0.001} format={pct1} onChange={setBarX} />
       <RangeRow title="Up / down" value={barY} min={BAR.y.min} max={BAR.y.max} step={0.001} format={pct1} onChange={setBarY} />
-      <RangeRow title="Spacing" hint="Match the HUD size in League's settings" value={barGap} min={BAR.gap.min} max={BAR.gap.max} step={0.001} format={pct1} onChange={setBarGap} />
-      {isTauri && (
-        <ActionRow title="Line it up in game" hint="Shows all four arrows over League while you adjust" label="Show arrows" onClick={() => void setHudPreview(true)} />
-      )}
+      <RangeRow title="Spacing" value={barGap} min={BAR.gap.min} max={BAR.gap.max} step={0.001} format={pct1} onChange={setBarGap} />
     </>
   );
 }

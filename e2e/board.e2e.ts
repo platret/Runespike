@@ -114,8 +114,8 @@ test("Match window has a page for your match and one for the players", async ({ 
   await expect(enemies.locator(".pc").first().locator(".pc-tag").first()).toHaveText("Dies a lot");
   await expect(enemies.locator(".pc-ring").first()).toContainText("20%");
   await expect(enemies.locator(".pc").first().locator(".pc-tag")).toHaveCount(4);
-  await enemies.locator(".pc").first().getByLabel("2 more").focus();
-  await expect(board.getByRole("tooltip").locator("strong")).toHaveCount(2);
+  await enemies.locator(".pc").first().getByLabel("1 more").focus();
+  await expect(board.getByRole("tooltip").locator("strong")).toHaveCount(1);
   expect(await noSideScroll(board)).toBe(true);
 
   await emit(board, "board-page", { page: "match", pressed: true });

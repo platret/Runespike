@@ -213,6 +213,7 @@ function profile(data: StaticData, s: SampleProfile, index: number, now: number)
     rank,
     ranks: [rank],
     recent,
+    topChampionsSource: "most-champion-stats",
     topChampions: [...counts].map(([name, c]) => ({
       name,
       key: findChampion(data, name)?.id ?? name,

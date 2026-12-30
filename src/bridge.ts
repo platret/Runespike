@@ -352,6 +352,10 @@ export async function leagueWindowMode(): Promise<LeagueWindowMode> {
   return { mode: null };
 }
 
+export async function leagueHudScale(): Promise<number | null> {
+  return isTauri ? tauriInvoke<number | null>("league_hud_scale") : null;
+}
+
 /**
  * League is running in exclusive fullscreen right now, so overlays can't draw over it (detected by
  * the backend from public window state; `fullscreen-exclusive` events report changes). Browser

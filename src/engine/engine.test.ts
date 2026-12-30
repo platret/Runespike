@@ -347,6 +347,7 @@ describe("text helpers", () => {
 });
 
 import { levelSequence, skillPlanFor } from "./guide";
+import { skillRules } from "./skillRules";
 import { SKILL_ORDERS } from "../data/coachKb";
 
 describe("skill order", () => {
@@ -368,6 +369,16 @@ describe("skill order", () => {
       expect([...p.max].sort().join(""), id).toBe("EQW");
       expect(levelSequence(p), id).toHaveLength(18);
     }
+  });
+  it("starts like OP.GG's players do, until every ability has a point", () => {
+    const ahri = makeFixtureStaticData().championsById.get("Ahri")!;
+    const plan = (games: number) => skillPlanFor(ahri, undefined, { games, wins: 50, items: {}, skillOrders: [{ order: "QEW", games, wins: 33 }], skillSequence: [..."EQQWQRQEQEREEWW"] as never });
+    expect(plan(284).start.join("")).toBe("EQQW");
+    expect(levelSequence(plan(284)).slice(0, 15).join("")).toBe("EQQWQRQEQEREEWW");
+    expect(plan(30).start).toEqual(SKILL_ORDERS.Ahri.start);
+  });
+  it("gives Udyr a point in every stance early, also without stats", () => {
+    expect(levelSequence(SKILL_ORDERS.Udyr, skillRules("Udyr")).slice(0, 4)).toContain("R");
   });
   it("prefers aggregated skill orders when present", () => {
     const data = makeFixtureStaticData();

@@ -24,6 +24,7 @@ export function lcuQueue(queueId?: number, gameMode?: string): string {
       return "FLEXRANKED";
     case 400:
     case 430:
+    case 480:
     case 490:
       return "NORMAL";
     case 450:
@@ -55,6 +56,7 @@ export function lcuQueue(queueId?: number, gameMode?: string): string {
     case "URF":
       return "URF";
     case "CLASSIC":
+    case "SWIFTPLAY":
       return "NORMAL";
     default:
       return gameMode ? gameMode.toUpperCase() : "UNKNOWN";
@@ -121,7 +123,7 @@ export function parseLcuHistory(raw: unknown, championsByKey: Map<number, Champi
       deaths: num(st.deaths) ?? 0,
       assists: num(st.assists) ?? 0,
       queue,
-      ...(position ? { position } : {}),
+      ...(position ? { position, roughRole: true } : {}),
       ...(cs > 0 ? { cs } : {}),
       ...(num(st.visionScore) !== undefined ? { vision: num(st.visionScore) } : {}),
       ...(Number.isFinite(t) ? { playedAt: new Date(t).toISOString() } : {}),
@@ -144,6 +146,7 @@ export interface ClientPlayer {
   iconId?: number;
   ranks?: RankEntry[];
   mastery?: Mastery[];
+  failed?: boolean;
 }
 
 /** Level, ranks and champion mastery of any player (`lcu_player`). Losses are only sent for yourself, so a record without them says nothing. */
@@ -151,21 +154,47 @@ export function parseClientPlayer(raw: unknown, championsByKey: Map<number, Cham
   const o = isObj(raw) ? raw : {};
   const level = num(o.level);
   const iconId = num(o.icon);
-  const mastery = (Array.isArray(o.mastery) ? o.mastery : []).flatMap((m): Mastery[] => {
-    const champion = isObj(m) ? championsByKey.get(num(m.championId) ?? 0) : undefined;
-    return champion ? [{ key: champion.id, level: num(m.championLevel) ?? 0, points: num(m.championPoints) ?? 0 }] : [];
-  });
+  const mastery = Array.isArray(o.mastery)
+    ? o.mastery
+        .flatMap((m): Mastery[] => {
+          const id = isObj(m) ? num(m.championId) : undefined;
+          return id ? [{ key: championsByKey.get(id)?.id ?? String(id), level: num(m.championLevel) ?? 0, points: num(m.championPoints) ?? 0 }] : [];
+        })
+        .sort((a, b) => b.points - a.points)
+    : undefined;
   return {
     ...(level ? { level } : {}),
     ...(iconId ? { iconId } : {}),
     ...(Array.isArray(o.queues) ? { ranks: parseRanks(o.queues).map((r) => (r.losses ? r : { ...r, wins: 0 })) } : {}),
-    ...(mastery.length ? { mastery: mastery.sort((a, b) => b.points - a.points) } : {}),
+    ...(mastery ? { mastery } : {}),
   };
 }
 
+const SAME_GAME_MS = 2 * 3_600_000;
+const playedMs = (g: RecentGame) => Date.parse(g.playedAt ?? "");
+
+function sameGame(a: RecentGame, b: RecentGame): boolean {
+  const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
+  return a.result === b.result && (same(a.championKey, b.championKey) || same(a.champion, b.champion)) && a.kills === b.kills && a.deaths === b.deaths && a.assists === b.assists;
+}
+
+const known = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+
+function mergeGames(opgg: RecentGame[], client: RecentGame[]): RecentGame[] {
+  const merged = [...client];
+  for (const o of opgg) {
+    if (!o.playedAt) continue;
+    const gap = (g: RecentGame) => Math.abs(playedMs(g) - playedMs(o));
+    const twin = client.filter((g) => sameGame(g, o) && gap(g) < SAME_GAME_MS).sort((a, b) => gap(a) - gap(b))[0];
+    if (!twin) merged.push(o);
+    else merged[client.indexOf(twin)] = { ...twin, ...known(o), roughRole: o.position ? o.roughRole : twin.roughRole };
+  }
+  return merged.sort((a, b) => playedMs(b) - playedMs(a));
+}
+
 /**
- * Fill a profile from the League client: recent games when OP.GG has none, level and rank when it
- * doesn't know the player, and champion mastery. Without OP.GG the client alone makes a profile.
+ * Fill a profile from the League client: its recent games merged with OP.GG's, level and rank when
+ * OP.GG doesn't know the player, and champion mastery. Without OP.GG the client alone makes a profile.
  */
 export function withClientPlayer(profile: PlayerProfile | undefined, riotId: string, client: ClientPlayer): PlayerProfile | undefined {
   const { games, level, iconId, ranks, mastery } = client;
@@ -178,9 +207,9 @@ export function withClientPlayer(profile: PlayerProfile | undefined, riotId: str
     ...(iconId ? { iconId } : {}),
     ...(mastery ? { mastery } : {}),
   };
-  if (out.recent.length || !games.length) return out;
+  if (!games.length) return out;
   const newest = games.find((g) => g.playedAt)?.playedAt;
   const known = profile?.latestGameAt;
   const latestGameAt = newest && known ? (Date.parse(known) > Date.parse(newest) ? known : newest) : (newest ?? known);
-  return { ...out, recent: games, recentSource: "lcu", ...(latestGameAt ? { latestGameAt } : {}) };
+  return { ...out, recent: mergeGames(out.recent, games), recentSource: "lcu", ...(latestGameAt ? { latestGameAt } : {}) };
 }

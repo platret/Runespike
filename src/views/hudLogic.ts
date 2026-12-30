@@ -1,7 +1,6 @@
 // Pure helpers behind the mini HUD (kept out of Layer.tsx so they're unit-testable).
 
 import type { AbilityKey } from "../data/counterKb";
-import type { SkillKey } from "../engine/guide";
 import type { TeamPower } from "../engine/power";
 import type { PlayerState } from "../engine/types";
 import { BIG } from "./layoutMath";
@@ -32,35 +31,6 @@ export function shopOf(derived: unknown): ShopAdvice | undefined {
   const s = (derived as { shop?: ShopAdvice } | null | undefined)?.shop;
   if (!s || typeof s !== "object" || !Array.isArray(s.buyNow)) return undefined;
   return s;
-}
-
-// ------------------------------------------------------------------ skills
-
-export type SkillLevels = Record<SkillKey, number>;
-
-const cap = (k: SkillKey, lvl: number) => (k === "R" ? (lvl >= 16 ? 3 : lvl >= 11 ? 2 : lvl >= 6 ? 1 : 0) : Math.min(5, Math.ceil(lvl / 2)));
-
-/**
- * Next ability to put a point in, following the planned 18-level order but starting from the
- * points actually spent (`have`), so it stays right when the player deviated from the plan.
- * Returns undefined when no point is available or the plan has nothing levelable.
- */
-export function nextSkill(order: SkillKey[], have: SkillLevels, level: number): SkillKey | undefined {
-  const spent = have.Q + have.W + have.E + have.R;
-  if (spent >= level) return undefined;
-  const planned: SkillLevels = { Q: 0, W: 0, E: 0, R: 0 };
-  for (const k of order) {
-    planned[k]++;
-    if (planned[k] > have[k] && have[k] < cap(k, level)) return k;
-  }
-  // Plan exhausted / blocked: any basic ability that can still take a point.
-  return (["R", "Q", "W", "E"] as SkillKey[]).find((k) => have[k] < cap(k, level));
-}
-
-/** Skill points available to spend (0 when unknown). */
-export function pendingPoints(have: SkillLevels | undefined, level: number): number {
-  if (!have) return 0;
-  return Math.max(0, level - (have.Q + have.W + have.E + have.R));
 }
 
 // ------------------------------------------------------------------ enemy damage split

@@ -61,6 +61,7 @@ import { findChampion, loadSavedData, loadStaticData, patchVersions } from "../e
 import { loadPages } from "../engine/sources/pages";
 import { analyzeEnemies, type ThreatReport } from "../engine/threat";
 import { applyVariant, pickVariant, variantsFor, type BuildVariant } from "../engine/variants";
+import { skillRules } from "../engine/skillRules";
 import { guideFor, levelSequence, matchupAdvice, skillPlanFor, type ChampionGuide, type CoachAdvice, type SkillKey, type SkillPlan } from "../engine/guide";
 import type { SpellBook } from "../engine/counterplay";
 import { loadChampionDetail, loadChampionSpells, type ChampionDetail } from "../engine/staticData";
@@ -666,6 +667,7 @@ export interface State {
   web: WebStatsState;
   /** Queue / phase / region reported by the League client. */
   clientInfo: ClientInfo | null;
+  hudScale: number | null;
   /** OP.GG profiles of the players in your current game, keyed by Riot ID. */
   scout: { region?: string; profiles: Record<string, PlayerProfile | "loading" | "error" | "private">; gameKey?: string };
   /** Scoreboard intel for the current game (oldest → newest). */
@@ -694,6 +696,8 @@ export interface State {
   net: "online" | "offline";
   /** Last role from champ select (used to pick the right OP.GG build on Summoner's Rift). */
   lastPosition?: string;
+  /** Your role as the live Rift game itself reports it. */
+  gameRole?: string;
   statsError?: string;
   myAugments: string[]; // augments taken this game
   offered: string[]; // augments currently offered (scan or manual)
@@ -758,6 +762,7 @@ let state: State = {
   statsStatus: "none",
   web: { champions: {}, global: null, globalAvgWr: 0.5, status: "idle", version: 0 },
   clientInfo: null,
+  hudScale: null,
   account: null,
   syncing: false,
   scout: { profiles: {} },
@@ -873,7 +878,8 @@ export function webKey(mode: GameModeKind, championId: string, position?: string
 /** Your Summoner's Rift role for stats: picked on the Build tab, else champ select's assignment. */
 export function rolePosition(s: State): string | undefined {
   // One spelling everywhere ("middle" / "MIDDLE" / "mid" → "mid"), so cache and saved-pick keys match.
-  return opggPosition(s.settings.srRole || s.lastPosition) ?? (s.settings.srRole || s.lastPosition);
+  const role = s.settings.srRole || s.gameRole || s.lastPosition;
+  return opggPosition(role) ?? role;
 }
 
 export function currentGame(s: State, mode?: GameModeKind): GameSnapshot | null {
@@ -991,6 +997,8 @@ export interface Derived {
   statOfferRanked: StatCardScore[];
   /** Every stat option ranked for your champion (the "Stat picks" priority list). */
   statPriority: StatScore[];
+  /** The real skill order is still loading: don't advise a point from the fallback. */
+  skillWaiting: boolean;
   skillPlan?: SkillPlan & { source: "stats" | "curated" | "generic" };
   /** 18 entries: which ability to level at each champion level. */
   levelOrder: SkillKey[];
@@ -1262,7 +1270,8 @@ function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derive
     () => (baseChampion ? skillPlanFor(baseChampion, variant, variantIsDefault && statsSource === "global" ? championStats : undefined) : undefined),
     [baseChampion, variant, variantIsDefault, championStats, statsSource],
   );
-  const levelOrder = useMemo(() => (skillPlan ? levelSequence(skillPlan) : []), [skillPlan]);
+  const skillWaiting = gameMode === "sr" && settings.webStats && variantIsDefault && !!baseChampion && web.champions[webKey(gameMode, baseChampion.id, lastPosition)] === "loading";
+  const levelOrder = useMemo(() => (skillPlan ? levelSequence(skillPlan, skillRules(baseChampion?.id)) : []), [skillPlan, baseChampion?.id]);
   const guide = useMemo(() => (baseChampion ? guideFor(baseChampion) : undefined), [baseChampion]);
   const advice = useMemo(() => (baseChampion ? matchupAdvice(baseChampion, game?.enemies ?? []) : []), [baseChampion, game?.enemies]);
   const shop = useMemo(
@@ -1274,7 +1283,7 @@ function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derive
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const power = useMemo(() => scoreboardPower(game, data, { mode: gameMode, myChampion: champion }), [data, game?.me, game?.allies, game?.enemies, game?.gameMode, !game, gameMode, champion]);
   const mode: Derived["mode"] = live ? "live" : demo ? "demo" : champSelect ? "champselect" : "explore";
-  return { game, mode, lookup: looking, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
+  return { game, mode, lookup: looking, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, skillWaiting, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
 }
 
 /** Passive + Q/W/E/R info (names, icons, descriptions) for a champion; [] while loading. */
@@ -1430,6 +1439,10 @@ export const actions = {
     if (coached === calls) return;
     timelineRec = { ...timelineRec, timeline: { ...timelineRec.timeline, coach: coached } };
     noteSessionChange();
+  },
+  async readHudScale() {
+    const hudScale = await bridge.leagueHudScale().catch(() => null);
+    if (hudScale !== null && hudScale !== state.hudScale) set({ hudScale });
   },
   logAdvice(top: number[], gameTime: number) {
     if (!state.live || !timelineRec) return;
@@ -1943,6 +1956,7 @@ let intelPrev: GameSnapshot | null = null;
 let intelPlan: { key: string; sig: string; plan: BuildPlan } | null = null;
 const toastedBuild = new Set<string>();
 let recordedGame = "";
+let roleSetFor = "";
 /** Post-game timeline of the current game (main window only). */
 let timelineRec: TimelineRecorder | null = null;
 
@@ -1982,8 +1996,10 @@ function samePlayersSubset(snap: GameSnapshot, key: string): boolean {
 let parkedAugments: { key: string; augs: string[]; at: number } | null = null;
 const PARK_MS = 10 * 60_000;
 
+let lockedPick: string | undefined;
+
 function onLiveGame(raw: AllGameDataRaw) {
-  const read = parseLiveGame(raw, state.data, state.champSelect?.me?.id || state.explore.champion || state.settings.lastChampion);
+  const read = parseLiveGame(raw, state.data, { champion: lockedPick, riotId: state.settings.myRiotId });
   if (!read) return;
   const parsed = withQuestBoots(state.live, withArenaTeam(read, state.teamOrder), state.data);
   // A real game ends the demo (and clears its sample champ select / offers first).
@@ -2011,7 +2027,7 @@ function onLiveGame(raw: AllGameDataRaw) {
     const parked = parkedAugments && parkedAugments.key === key && Date.now() - parkedAugments.at < PARK_MS ? parkedAugments.augs : [];
     parkedAugments = null;
     // The main window owns your augments (the HUD layer draws them from its view, app/hudFeed.tsx).
-    set({ myAugments: parked, offered: [], scan: { status: "idle" }, intel: [], lookup: null });
+    set({ gameRole: undefined, myAugments: parked, offered: [], scan: { status: "idle" }, intel: [], lookup: null });
   }
   // Nexis restarted mid-game (it or the PC crashed): bring back this game's picks, if it's the same game.
   if (savedSession && !snap.loading && !snap.ended) restoreSession(snap, key);
@@ -2037,7 +2053,12 @@ function onLiveGame(raw: AllGameDataRaw) {
     if (!keepsTab(state.tab)) set({ tab: "live" });
   }
   void scoutPlayers(snap, lastGameKey);
-  if (snap.me.champion) rememberChampion(snap.me.champion.id);
+  const role = snap.meUnknown || modeFromGameMode(snap.gameMode) !== "sr" ? undefined : opggPosition(snap.me.position);
+  if (role && roleSetFor !== lastGameKey) {
+    roleSetFor = lastGameKey;
+    set({ gameRole: role });
+  }
+  if (snap.me.champion && !snap.meUnknown) rememberChampion(snap.me.champion.id);
   rememberMode(modeFromGameMode(snap.gameMode));
   // Only the main window records history (the HUD window has no augment picks), and never
   // spectated games (no active player).
@@ -2605,7 +2626,7 @@ async function scoutPlayers(snap: GameSnapshot, gameKey: string) {
   await scoutRiotIds([snap.me, ...snap.allies, ...snap.enemies].map((p) => p.riotId), gameKey);
 }
 
-const SCOUT_RETRIES = 2;
+const SCOUT_RETRIES_MS = [20_000, 60_000, STATS_RETRY_MS];
 const unanswered = new Set<string>();
 
 /** Fetch OP.GG profiles for these Riot IDs (game or champ select), 3 at a time, cached ~1 h. */
@@ -2622,7 +2643,8 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
   let queue = players.filter((id) => kept(id) === "loading" || unanswered.has(id));
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
-      let found: PlayerProfile | undefined;
+      const shown = state.scout.profiles[id];
+      let found = typeof shown === "object" ? shown : undefined;
       const client = clientPlayer(id);
       try {
         if (region) found = await loadProfile(id, region, get);
@@ -2630,8 +2652,10 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
       } catch {
         unanswered.add(id);
       }
-      // OP.GG no longer lists recent matches: the League client fills them in, with mastery.
-      found = withClientPlayer(found, id, await client);
+      const known = await client;
+      if (known.failed) unanswered.add(id);
+      // The League client has the newest matches, and mastery.
+      found = withClientPlayer(found, id, known);
       const result: PlayerProfile | "error" = found ?? "error";
       if (state.scout.gameKey !== gameKey) return; // a new game started
       set((s) => ({ scout: { ...s.scout, profiles: { ...s.scout.profiles, [id]: result } } }));
@@ -2639,10 +2663,10 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  for (let i = 0; i < SCOUT_RETRIES; i++) {
+  for (const wait of SCOUT_RETRIES_MS) {
     queue = players.filter((id) => unanswered.has(id));
     if (!queue.length) return;
-    await new Promise((r) => setTimeout(r, STATS_RETRY_MS));
+    await new Promise((r) => setTimeout(r, wait));
     if (state.scout.gameKey !== gameKey) return;
     await Promise.all([worker(), worker(), worker()]);
   }
@@ -2660,20 +2684,22 @@ const CLIENT_PLAYER_TTL = 30 * 60_000;
 async function clientPlayer(riotId: string): Promise<ClientPlayer> {
   if (!bridge.lcuScoutAvailable() || !state.data) return { games: [] };
   const hit = clientPlayers.get(riotId);
-  if (hit && Date.now() - hit.at < CLIENT_PLAYER_TTL) return hit.player;
+  if (hit && !hit.player.failed && Date.now() - hit.at < CLIENT_PLAYER_TTL) return hit.player;
+  const old: ClientPlayer = hit?.player ?? { games: [] };
   for (const [id, old] of clientPlayers) if (Date.now() - old.at >= CLIENT_PLAYER_TTL) clientPlayers.delete(id);
   const champions = state.data.championsByKey;
   try {
     const puuid = await bridge.lcuPuuid(riotId);
     const [history, about] = await Promise.all([bridge.lcuPlayerHistory(puuid, 20).catch(() => null), bridge.lcuPlayer(puuid).catch(() => null)]);
-    const player = { games: parseLcuHistory(history, champions, puuid), ...parseClientPlayer(about, champions) };
+    const games = parseLcuHistory(history, champions, puuid);
+    const now = parseClientPlayer(about, champions);
+    const mastery = now.mastery?.length ? now.mastery : (old.mastery ?? now.mastery);
+    const failed = !(history || old.games.length) || !mastery?.length;
+    const player: ClientPlayer = { ...old, ...now, games: games.length ? games : old.games, ...(mastery ? { mastery } : {}), failed };
     clientPlayers.set(riotId, { at: Date.now(), player });
     return player;
   } catch {
-    // Client closed or player not found: try again in a couple of minutes at most.
-    const player = { games: [] };
-    clientPlayers.set(riotId, { at: Date.now() - CLIENT_PLAYER_TTL + 2 * 60_000, player });
-    return player;
+    return { ...old, failed: true };
   }
 }
 
@@ -2750,6 +2776,7 @@ function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
     if (cs) void actions.loadTierList(effectiveMode(state));
     return;
   }
+  if (cs) lockedPick = cs.me?.id;
   if (cs?.position && cs.position !== state.lastPosition) set({ lastPosition: cs.position });
   if (fresh) {
     rememberMe(cs?.mates?.find((m) => m.isMe)?.riotId);
@@ -2951,7 +2978,9 @@ async function listenToLeague() {
     pendingCards = "";
     pickTracker = NEW_TRACKER;
     // The game is over (its record already holds the augments): nothing carries into the next one.
-    set({ live: null, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
+    lockedPick = undefined;
+    roleSetFor = "";
+    set({ live: null, gameRole: undefined, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
     void refreshGameData();
   });
   await bridge.on<ClientInfo>("client-info", onClientInfo);

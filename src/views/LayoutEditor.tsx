@@ -14,17 +14,17 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { getLayerState, layerActions as actions, useLayer } from "../app/layerStore";
 import * as bridge from "../bridge";
 import { HudCard, hudHasContent, sampleModel } from "./MiniHud";
-import { HUD_DEFAULTS, HUD_ELEMENTS, HUD_OPACITY, abilitySlotCss, hudOf, sameLayout, withLayoutOf, withReset, type HudElementId, type HudSettings } from "./hudSettings";
+import { HUD_DEFAULTS, HUD_ELEMENTS, HUD_OPACITY, abilityBar, abilitySlotCss, handBar, hudOf, sameLayout, withLayoutOf, withReset, type HudElementId, type HudSettings } from "./hudSettings";
 import { dragRect, moveElement, nudgeStep, resizable, resizeElement, unionRect, type Guide, type Rect } from "./layoutMath";
 import { AbilityArrow, Badge, SAMPLE_CARDS, badgeStyle, topRowStyle, type SampleBadge } from "./layerParts";
-import { CoachCard, SAMPLE_COACH } from "./LaneCoach";
+import { CoachCard, SAMPLE_COACH, SAMPLE_GOAL } from "./LaneCoach";
 import { SAMPLE_TIMERS, TimerBar } from "./ObjectiveTimers";
 import "./layoutEditor.css";
 
 const LABEL: Record<HudElementId, string> = {
   hud: "Item panel",
   badges: "Augment badges",
-  levelup: "Level-up arrow",
+  levelup: "Level-up marker",
   notices: "Notices",
   timers: "Objective timers",
   coach: "Lane coach",
@@ -96,6 +96,8 @@ export function LayoutEditor() {
   const live = useLayer((s) => s.view?.model);
   const sampleView = useLayer((s) => s.view?.sample);
   const augments = useLayer((s) => !!s.view?.augments);
+  const hudScale = useLayer((s) => s.view?.hudScale ?? null);
+  const from = useCallback((id: HudElementId, h: HudSettings) => (id === "levelup" ? handBar(h, hudScale, screenSize()) : h), [hudScale]);
   const fallback = useMemo(() => sampleModel(), []);
   const model = live && hudHasContent(hud, live) ? live : (sampleView ?? fallback);
 
@@ -211,10 +213,10 @@ export function LayoutEditor() {
     if (d.kind === "move") {
       const free = !snapRef.current || e.altKey || e.shiftKey || altHeld.current;
       const r = dragRect(d.rect, dx, dy, screen, d.others, free);
-      setDraft(moveElement(d.id, d.base, d.rect, r.dx, r.dy, screen));
+      setDraft(moveElement(d.id, r.dx || r.dy ? from(d.id, d.base) : d.base, d.rect, r.dx, r.dy, screen));
       setGuides(r.guides);
     } else {
-      setDraft(resizeElement(d.id, d.base, (d.rect.width + d.grow * dx) / Math.max(1, d.rect.width)));
+      setDraft(resizeElement(d.id, dx ? from(d.id, d.base) : d.base, (d.rect.width + d.grow * dx) / Math.max(1, d.rect.width)));
     }
   };
   const onUp = (e: ReactPointerEvent<HTMLElement>) => {
@@ -237,7 +239,7 @@ export function LayoutEditor() {
       const screen = screenSize();
       const r = dragRect(rect, dx, dy, screen, [], true);
       if (!r.dx && !r.dy) return;
-      const next = moveElement(id, curRef.current, rect, r.dx, r.dy, screen);
+      const next = moveElement(id, from(id, curRef.current), rect, r.dx, r.dy, screen);
       // Repeats can come faster than a render: move the references along right away.
       curRef.current = next;
       rectsRef.current = { ...rectsRef.current, [id]: { ...rect, left: rect.left + r.dx, top: rect.top + r.dy } };
@@ -245,7 +247,7 @@ export function LayoutEditor() {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(commit, NUDGE_SAVE_MS);
     },
-    [commit, setDraft],
+    [commit, from, setDraft],
   );
   useEffect(() => {
     // The desktop layer never takes keyboard focus: the backend reports arrow keys / Alt while
@@ -295,7 +297,7 @@ export function LayoutEditor() {
   const placement = settings.badgePlacement;
   const badges = cur.layout.badges;
   const badgeScope = { "--u": `calc(var(--u-base) * ${badges.scale})`, fontSize: "var(--u)" } as CSSProperties;
-  const sizeOf: Partial<Record<HudElementId, number>> = { hud: cur.scale, badges: badges.scale, levelup: cur.barGap / HUD_DEFAULTS.barGap };
+  const sizeOf: Partial<Record<HudElementId, number>> = { hud: cur.scale, badges: badges.scale, levelup: abilityBar(cur, hudScale).gap / abilityBar(HUD_DEFAULTS, hudScale).gap };
   // Smaller frames on top, so a piece dropped onto the HUD panel can still be grabbed.
   const order = HUD_ELEMENTS.filter((id) => rects[id]).sort((a, b) => area(rects[b]!) - area(rects[a]!));
 
@@ -313,7 +315,7 @@ export function LayoutEditor() {
         {cur.levelArrows && (
           <div className="nl-ed-piece" ref={(el) => void (nodes.current.levelup = el)}>
             {(["Q", "W", "E", "R"] as const).map((k) => (
-              <AbilityArrow key={k} slot={abilitySlotCss(cur, k)} label={k} sample active={k === "Q"} />
+              <AbilityArrow key={k} slot={abilitySlotCss(cur, k, hudScale)} label={k} sample active={k === "Q"} />
             ))}
           </div>
         )}
@@ -327,7 +329,7 @@ export function LayoutEditor() {
           </div>
         )}
         {settings.objectiveTimers && settings.hudEnabled && !augments && <TimerBar timers={SAMPLE_TIMERS} now={0} style={topRowStyle(cur.layout.timers)} barRef={(el) => void (nodes.current.timers = el)} />}
-        {settings.laneCoach && settings.hudEnabled && !augments && <CoachCard coach={SAMPLE_COACH} now={0} style={topRowStyle(cur.layout.coach)} cardRef={(el) => void (nodes.current.coach = el)} />}
+        {settings.laneCoach && settings.hudEnabled && !augments && <CoachCard coach={SAMPLE_COACH} goal={SAMPLE_GOAL} now={0} style={topRowStyle(cur.layout.coach)} cardRef={(el) => void (nodes.current.coach = el)} />}
         <HudCard hud={cur} model={model} hotkey={settings.hotkeyToggle} editing panelRef={(el) => void (nodes.current.hud = el)} />
       </div>
 

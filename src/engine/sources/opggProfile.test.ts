@@ -11,6 +11,7 @@ import {
   profileJsonUrl,
   profileUrl,
   rankLabel,
+  loadingScoutTags,
   scoutTags,
   summarizeProfile,
   type PlayerProfile,
@@ -266,38 +267,71 @@ describe("scoutTags", () => {
     const g: G[] = Array.from({ length: 10 }, (_, i) => ({ r: i < 4 ? "LOSE" : i % 2 ? "WIN" : "LOSE", c: "Ahri", k: 3, d: 9, a: 4 }));
     const tags = scoutTags(profile(g), undefined, "SOLORANKED", { now: NOW });
     expect(tags[0]).toMatchObject({ label: "Dies a lot", tone: "bad" });
-    expect(tags.find((t) => t.label === "Loss streak")?.detail).toBe("Lost their last 5 games.");
+    expect(tags.find((t) => t.label === "Lost last 5")?.detail).toBe("Lost their last 5 games.");
     expect(tags.find((t) => t.label === "Dies a lot")?.detail).toMatch(/9 deaths per game/);
   });
   it("treats ARAM deaths on an ARAM scale", () => {
     const g: G[] = Array.from({ length: 10 }, (_, i) => ({ r: i % 2 ? "WIN" : "LOSE", c: `C${i}`, k: 8, d: 9, a: 20, queue: "ARAM" }));
     expect(labels(profile(g), undefined, "ARAM")).not.toContain("Dies a lot");
-    expect(labels(profile(g), undefined, "ARAM")).toContain("Dies often");
   });
-  it("hot streak and one-trick on their champion", () => {
-    const g: G[] = Array.from({ length: 10 }, (_, i) => ({ r: i < 5 ? "WIN" : "LOSE", c: i < 7 ? "Ahri" : "Syndra", k: 6, d: 4, a: 6 }));
-    const tags = scoutTags(profile(g), { id: "Ahri", name: "Ahri" }, "SOLORANKED", { now: NOW });
-    expect(tags.map((t) => t.label)).toEqual(expect.arrayContaining(["Hot streak", "One-trick"]));
+  const ten = (of: (i: number) => string): G[] => Array.from({ length: 10 }, (_, i) => ({ r: i < 5 ? "WIN" : "LOSE", c: of(i), k: 6, d: 4, a: 6 }));
+  const withMastery = (games: G[], mastery: PlayerProfile["mastery"], over: Record<string, unknown> = {}) => ({ ...profile(games, over), mastery });
+  const AHRI = { id: "Ahri", name: "Ahri" };
+  const MF = { id: "MissFortune", name: "Miss Fortune" };
+  const experience = (p: PlayerProfile, champ: { id: string; name: string }) => scoutTags(p, champ, "SOLORANKED", { now: NOW }).filter((t) => t.kind === "champion");
+  it("winning streak and one-trick on their champion", () => {
+    const p = withMastery(ten((i) => (i < 7 ? "Ahri" : "Syndra")), [{ key: "Ahri", level: 30, points: 400_000 }, { key: "Syndra", level: 8, points: 60_000 }]);
+    const tags = scoutTags(p, AHRI, "SOLORANKED", { now: NOW });
+    expect(tags.map((t) => t.label)).toEqual(expect.arrayContaining(["Won last 5", "One-trick"]));
     expect(tags.find((t) => t.label === "One-trick")).toMatchObject({ tone: "warn", detail: "Ahri in 7 of their last 10 games." });
-    expect(labels(profile(g), { id: "Zed", name: "Zed" })).toContain("One-trick Ahri");
+    expect(labels(p, { id: "Zed", name: "Zed" })).toContain("One-trick Ahri");
+    expect(experience({ ...p, mastery: undefined }, AHRI)).toEqual([]);
   });
-  it("first time / new on the champion", () => {
-    expect(labels(profile(MIXED), { id: "Zed", name: "Zed" }, "SOLORANKED")).toContain("First time on Zed?");
-    expect(labels(profile(MIXED), { id: "Viktor", name: "Viktor" }, "SOLORANKED")).toContain("New to Viktor");
-    expect(labels(profile(MIXED), { id: "Syndra", name: "Syndra" }, "SOLORANKED")).toContain("Syndra main");
-    const strong = profile(MIXED, { recentChampions: [{ name: "Syndra", key: "syndra", wins: 30, losses: 10, winRate: 75 }] });
-    expect(labels(strong, { id: "Syndra", name: "Syndra" }, "SOLORANKED")).toContain("Strong Syndra");
-    const t = scoutTags(profile(MIXED), { id: "Zed", name: "Zed" }, "ARAM", { now: NOW }).find((x) => x.label.startsWith("First time"));
-    expect(t?.tone).toBe("info");
+  it("a mastery 11 player is never new, however few recent games they have on it", () => {
+    for (const games of [ten(() => "Ahri"), ten((i) => (i ? "Ahri" : "MissFortune"))]) {
+      const p = withMastery(games, [{ key: "Ahri", level: 40, points: 600_000 }, { key: "MissFortune", level: 11, points: 86_600 }]);
+      expect(experience(p, MF)).toEqual([]);
+      expect(loadingScoutTags(p, MF, "SOLORANKED", { now: NOW })[0]).toMatchObject({ label: "M11 · 86k", tone: "info" });
+    }
+  });
+  it("says nothing about experience when mastery isn't known", () => {
+    expect(experience(withMastery(ten(() => "Ahri"), undefined), MF)).toEqual([]);
+    expect(experience(withMastery(ten(() => "Ahri"), []), MF)).toEqual([]);
+  });
+  it("first time and few games come from mastery", () => {
+    const first = scoutTags(withMastery(MIXED, [{ key: "Ahri", level: 40, points: 600_000 }]), MF, "SOLORANKED", { now: NOW }).find((t) => t.kind === "champion");
+    expect(first).toMatchObject({ label: "First time", tone: "bad" });
+    expect(experience(withMastery(MIXED, [{ key: "Ahri", level: 40, points: 600_000 }]), { id: "Viktor", name: "Viktor" })).toEqual([]);
+    const few = withMastery(MIXED, [{ key: "Ahri", level: 40, points: 600_000 }, { key: "MissFortune", level: 2, points: 3_100 }]);
+    expect(scoutTags(few, MF, "KIWI", { now: NOW }).find((t) => t.kind === "champion")).toEqual({ label: "Few games", tone: "info", detail: "3,100 mastery points on Miss Fortune.", kind: "champion" });
+  });
+  it("1.2 million points without a recent game is a main, nothing else", () => {
+    const p = withMastery(ten(() => "Ahri"), [{ key: "MissFortune", level: 110, points: 1_200_000 }]);
+    expect(labels(p, MF, "SOLORANKED").filter((l) => /First|Few|trick|Main|Million|Loves/.test(l))).toEqual(["Main"]);
+  });
+  it("only calls OP.GG's list a season when it is one", () => {
+    const strong = { recentChampions: [{ name: "Syndra", key: "syndra", wins: 30, losses: 10, winRate: 75 }] };
+    const syndra = { id: "Syndra", name: "Syndra" };
+    expect(labels(profile(MIXED, strong), syndra, "SOLORANKED")).toContain("Strong Syndra");
+    expect(labels(profile(MIXED, { ...strong, recentChampionsSource: "recent-champion-stats" }), syndra, "SOLORANKED")).not.toContain("Strong Syndra");
+  });
+  it("a streak needs four fresh games in this mode", () => {
+    const wins = (n: number, queue = "SOLORANKED"): G[] => Array.from({ length: 9 }, (_, i) => ({ r: i < n ? "WIN" : "LOSE", c: "Ahri", k: 5, d: 5, a: 5, queue }));
+    expect(labels(profile(wins(3)), undefined, "SOLORANKED").join()).not.toContain("Won last");
+    expect(labels(profile(wins(4, "ARAM")), undefined, "SOLORANKED").join()).not.toContain("Won last");
+    const old = profile(wins(6));
+    expect(scoutTags(old, undefined, "SOLORANKED", { now: NOW + 5 * 86_400_000 }).map((t) => t.label).join()).not.toContain("Won last");
   });
   it("off-role, inactivity and OP score", () => {
     const p = profile(
       MIXED.map((g) => ({ ...g, opScore: 7.6 })),
-      { freshness: { latestGamePlayedAt: day(45) } },
+      { freshness: { summonerUpdatedAt: day(0), latestGamePlayedAt: day(45) } },
     );
     const l = labels(p, undefined, undefined, "SUPPORT");
     expect(l).toEqual(expect.arrayContaining(["Off-role", "Inactive", "High OP Score"]));
-    expect(labels(p, undefined, undefined, "MID")).not.toContain("Off-role");
+    expect(labels(p, undefined, undefined, "MIDDLE")).not.toContain("Off-role");
+    const stale = profile(MIXED, { freshness: { summonerUpdatedAt: day(20), latestGamePlayedAt: day(45) } });
+    expect(labels(stale)).not.toContain("Inactive");
   });
   it("smurf-ish and new account", () => {
     const p = profile(MIXED, {
@@ -322,8 +356,6 @@ describe("scoutTags: habits over every recent game", () => {
     const tags = scoutTags(p, { id: "Ahri", name: "Ahri" }, "SOLORANKED", { now: NOW });
     expect(tags.slice(0, 2).map((t) => t.label)).toContain("Feeding lately");
     expect(tags.find((t) => t.label === "Feeding lately")).toMatchObject({ tone: "bad", detail: "Deaths in their last 3 games: 12, 12, 12." });
-    // Average 7.1 would be "Dies often" — the streak says it better.
-    expect(tags.map((t) => t.label)).not.toContain("Dies often");
     // Only 2 in a row: no tag.
     expect(find(profile(ten((i) => ({ d: i < 2 ? 12 : 5 }))), "Feeding lately")).toBeUndefined();
     // Dying a lot every game is "Dies a lot", not a streak.
@@ -381,12 +413,6 @@ describe("scoutTags: habits over every recent game", () => {
   it("season champion pool when OP.GG serves no recent games", () => {
     const champ = (name: string, w: number, l: number) => ({ name, key: name.toLowerCase(), wins: w, losses: l, winRate: Math.round((w / (w + l)) * 100) });
     const noGames = { freshness: { summonerUpdatedAt: day(0), latestGamePlayedAt: null }, rank: { entries: [] } };
-    const many = profile([], { ...noGames, recentChampions: ["Ahri", "Syndra", "Orianna", "Viktor", "Azir", "Zed", "Lux"].map((c) => champ(c, 6, 5)) });
-    expect(find(many, "Plays many champions")?.detail).toBe("7 champions in their 77 most-played games, none above 14%.");
-    const small = profile([], { ...noGames, recentChampions: [champ("Ahri", 15, 10), champ("Syndra", 10, 10), champ("Orianna", 10, 5), champ("Lux", 3, 3), champ("Zed", 3, 3)] });
-    expect(find(small, "Small pool")?.detail).toBe("83% of their 72 most-played games are on Ahri, Syndra, Orianna.");
-    // Only 3 champions listed: could just be a short list, so no "Small pool".
-    expect(find(profile([], { ...noGames, recentChampions: [champ("Ahri", 15, 10), champ("Syndra", 10, 10), champ("Orianna", 10, 5)] }), "Small pool")).toBeUndefined();
     // Unranked: season win rate over the champion pool.
     const winning = profile([], { ...noGames, recentChampions: [champ("Ahri", 30, 15), champ("Syndra", 10, 5)] });
     expect(find(winning, "High win rate")?.detail).toBe("67% over 60 games on their most-played champions this season.");
@@ -401,10 +427,10 @@ describe("scoutTags: habits over every recent game", () => {
     expect(labels(profile([], { ...noGames, recentChampions: [] }))).not.toContain("No recent games");
     expect(labels(profile([], { ...noGames, rank: { entries: [] }, recentChampions: [] }))).toEqual(["No recent games"]);
   });
-  it("translates the champion pool tags", () => {
+  it("translates the mastery and streak tags", () => {
     setLanguage("es");
-    expect(te("Plays many champions")).toBe("Juega muchos campeones");
-    expect(te("85% of their 72 most-played games are on Ahri, Syndra, Orianna.")).toBe("El 85% de sus 72 partidas más jugadas son con Ahri, Syndra, Orianna.");
+    expect(te("M11 · 86k")).toBe("M11 · 86k");
+    expect(te("Lost last 5")).toBe("Perdió las últimas 5");
     setLanguage("pt");
     expect(te("67% over 60 games on their most-played champions this season.")).toBe("67% em 60 partidas com os campeões mais jogados nesta temporada.");
   });

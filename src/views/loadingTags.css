@@ -8,11 +8,11 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0 0.9em;
+  gap: 0 0.7em;
   width: max-content;
   height: 1.45em;
   overflow: hidden;
-  padding: 0 0.7em;
+  padding: 0 0.5em;
   border-radius: 3px;
   background: rgba(var(--nl-plate), 0.94);
   transform: translateX(-50%);
@@ -48,4 +48,13 @@
 }
 .nl-lt-info {
   --tg: #7fa6ff;
+}
+.nl-lt-champ {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-2, var(--text));
+  font-weight: 600;
+  line-height: 1.45em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

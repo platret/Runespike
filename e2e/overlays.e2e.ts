@@ -111,7 +111,10 @@ test("Options open in place, one at a time", async ({ start }) => {
   await options("levelup").click();
   await expect(options("augments")).toHaveAttribute("aria-expanded", "false");
   await expect(row(page, "levelup").locator(".ov-prev .nl-lvl-arrow")).toHaveCount(1);
+  await row(page, "levelup").getByRole("radio", { name: "By hand" }).click();
   await expect(row(page, "levelup").getByText("Spacing")).toBeVisible();
+  await row(page, "levelup").getByRole("radio", { name: "Automatic" }).click();
+  await expect(row(page, "levelup").getByText("Spacing")).toHaveCount(0);
 
   await options("champselect").click();
   await expect(row(page, "champselect").locator(".ov-prev .csm")).toHaveCount(1);

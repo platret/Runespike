@@ -33,6 +33,7 @@ import {
   type Ref,
 } from "react";
 import { useLayer } from "../app/layerStore";
+import { skillRules } from "../engine/skillRules";
 import * as bridge from "../bridge";
 import type { FarmPace } from "../engine/farm";
 import type { BenchKey, HudStat } from "../engine/benchmark";
@@ -62,7 +63,6 @@ import { BigPicks, PicksPanel, picksShown } from "./PicksPanel";
 import "./layer.css";
 import "./minihud.css";
 
-type Basic = "Q" | "W" | "E";
 
 const EDIT_TIMEOUT_MS = 185_000;
 
@@ -125,8 +125,8 @@ export interface HudModel {
   /** An item quest from your augments (Icathia's Fall, Ultra Hydra…): quest items owned / needed. */
   quest?: { augment: string; have: number; total: number; done: boolean; reward: string };
   skill?: {
-    max: Basic[];
-    start: Basic[];
+    max: SkillKey[];
+    start: SkillKey[];
     /** Skill points available right now (live ability ranks known), and where to put the next one. */
     pending: number;
     levelUp?: SkillKey;
@@ -134,6 +134,9 @@ export interface HudModel {
     upcoming?: { level: number; key: SkillKey };
     /** Current ability ranks (live game), for the rank pips. */
     ranks?: Record<SkillKey, number>;
+    maxRanks?: Record<SkillKey, number>;
+    /** Levelled somewhere else than on the ability bar (Aphelios). */
+    offBar?: boolean;
   };
   damage?: DamageSplit;
   threats: Array<{ key: ThreatKey; label: string; value: number }>;
@@ -657,12 +660,13 @@ export function HudCard({
   if (!editing && !hudHasContent(hud, model)) return null;
   const c = hud.compact;
   const { x, y } = hudFrac(hud);
+  const hudScale = useLayer((s) => s.view?.hudScale);
   const style = {
     "--hud-scale": String(hud.scale),
     "--hud-a": String(hud.opacity),
     "--fx": String(x),
     "--fy": String(y),
-    "--dock": besideItemsCss(hud),
+    "--dock": besideItemsCss(hud, hudScale),
   } as CSSProperties;
   const cls = [
     "nl-hud",
@@ -1041,7 +1045,6 @@ function StackGoalRow({
 }
 
 const SKILL_KEYS: SkillKey[] = ["Q", "W", "E", "R"];
-const MAX_RANK: Record<SkillKey, number> = { Q: 5, W: 5, E: 5, R: 3 };
 
 /**
  * Q W E R with your points, the ability to level next highlighted: strongly with "Level up" when a
@@ -1055,6 +1058,7 @@ function SkillWidget({
   c: boolean;
 }) {
   const hot = s.levelUp;
+  const maxRanks = s.maxRanks ?? skillRules().max;
   const soft = hot ? undefined : (s.upcoming?.key ?? s.start[0]);
   const slim = useContext(SlimContext);
   const AbilityTip = hudTips.ability;
@@ -1086,8 +1090,8 @@ function SkillWidget({
               <span className={`nl-ab ${cls}`}>
                 <span className="nl-ab-key">{k}</span>
                 {rank !== undefined && (
-                  <span className="nl-ab-pips" aria-label={`${k} ${rank}/${MAX_RANK[k]}`}>
-                    {Array.from({ length: MAX_RANK[k] }, (_, i) => (
+                  <span className="nl-ab-pips" aria-label={`${k} ${rank}/${maxRanks[k]}`}>
+                    {Array.from({ length: maxRanks[k] }, (_, i) => (
                       <i key={i} className={i < rank ? "on" : ""} />
                     ))}
                   </span>

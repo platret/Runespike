@@ -51,11 +51,11 @@ it("asks again for the players OP.GG didn't answer for, not for those it doesn't
   expect([requests("Lux"), requests("Zed")]).toEqual([1, 1]);
 });
 
-it("gives up after two more tries", async () => {
+it("gives up after three more tries", async () => {
   answers.set("Jinx", 503);
   devHooks.onLiveGame(game("TWO"));
   await vi.advanceTimersByTimeAsync(1_000_000);
-  expect(requests("Jinx")).toBe(3);
+  expect(requests("Jinx")).toBe(4);
 });
 
 it("keeps the cards it has when the rest of the players show up", async () => {
@@ -70,4 +70,51 @@ it("keeps the cards it has when the rest of the players show up", async () => {
   expect(requests("Ahri")).toBe(1);
   devHooks.onLiveGame(game("SIX", 7));
   expect(Object.keys(getState().scout.profiles)).toHaveLength(10);
+});
+
+const anonymous = (tag: string) => {
+  const raw = game(tag);
+  return { ...raw, activePlayer: undefined, gameData: { ...raw.gameData, gameTime: 0 } } as unknown as AllGameDataRaw;
+};
+
+it("doesn't turn a guess about who you are into a fact on the next update", () => {
+  const raw = anonymous("GUESS");
+  devHooks.set((s) => ({ settings: { ...s.settings, myRiotId: "Someone#ELSE", lastChampion: "" }, explore: { ...s.explore, champion: "Lux" } }));
+  for (let i = 0; i < 3; i++) {
+    devHooks.onLiveGame(raw);
+    expect(getState().live?.meUnknown).toBe(true);
+  }
+  expect(getState().settings.lastChampion).toBe("");
+});
+
+it("knows you by your saved Riot ID before the game says who's playing", () => {
+  const raw = anonymous("SAVED");
+  const mine = raw.allPlayers![3]!;
+  devHooks.set((s) => ({ settings: { ...s.settings, myRiotId: mine.riotId!.toUpperCase() }, explore: { ...s.explore, champion: "Lux" } }));
+  for (let i = 0; i < 3; i++) {
+    devHooks.onLiveGame(raw);
+    expect(getState().live?.meUnknown).toBeUndefined();
+    expect(getState().live?.me.riotId).toBe(mine.riotId);
+  }
+});
+
+it("keeps the mastery it has when the League client stops answering", async () => {
+  let closed = false;
+  const client = {
+    puuid: async (id: string) => {
+      if (closed) throw new Error("closed");
+      return id;
+    },
+    playerHistory: async () => {
+      throw new Error("hidden");
+    },
+    player: async () => ({ level: 200, mastery: [{ championId: 103, championLevel: 11, championPoints: 240_000 }] }),
+  };
+  vi.stubGlobal("window", { dispatchEvent: () => true, addEventListener: () => {}, __NEXIS_LCU__: client });
+  answers.set("Zed", 404);
+  devHooks.onLiveGame(game("KEEP"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  closed = true;
+  await vi.advanceTimersByTimeAsync(300_000);
+  for (const id of ["Zed#KEEP", "Lux#KEEP"]) expect(profile(id)).toMatchObject({ mastery: [{ key: "Ahri", level: 11, points: 240_000 }] });
 });

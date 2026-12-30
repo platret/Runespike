@@ -9,6 +9,11 @@
   line-height: 1.25;
   transform: translateX(-100%);
 }
+.nl-call + .nl-call {
+  margin-top: 0.5em;
+  padding-top: 0.45em;
+  border-top: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
+}
 .nl-coach-head {
   display: flex;
   align-items: center;
@@ -18,6 +23,11 @@
   width: 1.55em;
   height: 1.55em;
   border-radius: 3px;
+}
+.nl-coach-head .obj-icon {
+  width: 1.55em;
+  height: 1.55em;
+  color: var(--gold);
 }
 .nl-coach-head b {
   flex: 1;
@@ -30,8 +40,8 @@
 .nl-coach-head span:last-child {
   color: var(--gold);
 }
-.nl-coach.is-returning .nl-coach-head b,
-.nl-coach.is-returning .nl-coach-head span:last-child {
+.nl-call.is-returning .nl-coach-head b,
+.nl-call.is-returning .nl-coach-head span:last-child {
   color: var(--bad);
 }
 .nl-coach-odds {
@@ -80,6 +90,6 @@
   background: var(--gold);
   content: "";
 }
-.nl-coach li.is-freeze::before {
+.nl-coach li.is-against::before {
   background: var(--ally);
 }

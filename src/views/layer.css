@@ -260,22 +260,6 @@ html.nexis-layer #root {
   border: max(3px, 0.22em) solid var(--gold);
   outline: 1px solid rgba(0, 0, 0, 0.7);
 }
-.nl-lvl-chevron {
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  width: 70%;
-  margin-bottom: 0.2em;
-  transform: translateX(-50%);
-  overflow: visible;
-  fill: none;
-  stroke: var(--gold);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  paint-order: stroke;
-  filter: drop-shadow(0 0 1px #000);
-}
 .nl-lvl-sample .nl-lvl-ring {
   border-style: dashed;
 }

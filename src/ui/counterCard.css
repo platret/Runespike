@@ -19,7 +19,7 @@
   font-size: var(--fs-body);
 }
 .cc section:nth-child(2) > h3 {
-  color: var(--gold-text);
+  color: var(--coin);
   font-size: var(--fs-body);
 }
 .cc ul {

@@ -24,6 +24,7 @@ import { keyLabel } from "../ui/keyLabel";
 import { HomeProfile } from "./HomeProfile";
 import { ItemSlots, champName, gamesWord, modeLabel, ratioText } from "./profileParts";
 import { openProfileMatch } from "./profileNav";
+import { GradeBadge, PHASE_NAME } from "./ReportCard";
 import "./home.css";
 
 function openChampion(id: string, section: "build" | "guide", mode?: GameModeKind) {
@@ -219,6 +220,8 @@ function insightText(i: Insight, data: StaticData): [title: string, text: string
       return [t(i.tone === "good" ? "Farming better" : "Farming less"), tf("{now} CS a minute in your last {n} games, {before} before that", { now: i.now.toFixed(1), n: i.games, before: i.before.toFixed(1) })];
     case "length":
       return [t(i.tone === "good" ? "Better in long games" : "Better in short games"), tf("{long} wins past 30 minutes, {short} before", { long: pct(i.long), short: pct(i.short) })];
+    case "phase":
+      return [tf("Most deaths: {phase}", { phase: t(PHASE_NAME[i.phase]) }), tf("{n} deaths per 10 minutes, {rest} in the rest of the game", { n: i.deaths.toFixed(1), rest: i.rest.toFixed(1) })];
     case "deaths":
       return [t("Deaths in losses"), tf("{lost} a game when you lose, {won} when you win", { lost: i.lost.toFixed(1), won: i.won.toFixed(1) })];
   }
@@ -272,6 +275,7 @@ function MatchRow({ m, data }: { m: MatchRecord; data: StaticData }) {
           </strong>
           <span className="row-note">{[m.deaths ? tf("{kda} KDA", { kda: ratioText((m.kills + m.assists) / m.deaths) }) : t("No deaths"), cs !== undefined && tf("{n} CS/min", { n: ratioText(cs) })].filter(Boolean).join(" · ")}</span>
         </span>
+        <GradeBadge record={m} data={data} />
         <ItemSlots data={data} ids={m.items} />
         <span className="home-result">
           <strong className={won ? "ok" : "bad"}>{t(won ? "Win" : "Loss")}</strong>

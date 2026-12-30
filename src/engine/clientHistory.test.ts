@@ -42,6 +42,12 @@ describe("League client match history", () => {
     expect(r.stats).toEqual({ totalDamageDealtToChampions: 31250, goldEarned: 11800, visionScore: 14, largestMultiKill: 3, firstBloodKill: 1 });
     expect(r.cs).toBeUndefined();
   });
+  it("keeps the role on the Rift", () => {
+    const played = (gameMode: string) => game({ gameMode, participants: [{ championId: 103, stats: { win: true }, timeline: { lane: "BOTTOM", role: "DUO_SUPPORT" } }] });
+    const [rift, aram] = parseClientHistory({ games: { games: [played("CLASSIC"), { ...played("ARAM"), gameId: 5002 }] } }, byKey);
+    expect(rift!.role).toBe("support");
+    expect(aram!.role).toBeUndefined();
+  });
   it("skips games it can't read", () => {
     const bad = [game({ gameId: undefined }), game({ participants: [{ championId: 999, stats: { win: true } }] }), game({ participants: [] })];
     expect(parseClientHistory({ games: { games: bad } }, byKey)).toEqual([]);

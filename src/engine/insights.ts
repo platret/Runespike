@@ -1,5 +1,6 @@
 import { gameCsPerMin } from "./farm";
 import { matchMode, type GameModeKind } from "./mode";
+import { gamePhases, type GamePhase } from "./phases";
 import type { MatchRecord } from "./types";
 
 export type Insight =
@@ -7,6 +8,7 @@ export type Insight =
   | { kind: "champion"; tone: "good" | "bad"; champion: string; rate: number; games: number }
   | { kind: "farm"; tone: "good" | "bad"; now: number; before: number; games: number }
   | { kind: "length"; tone: "good" | "bad"; long: number; short: number; games: number }
+  | { kind: "phase"; tone: "bad"; phase: GamePhase; deaths: number; rest: number }
   | { kind: "deaths"; tone: "bad"; lost: number; won: number; games: number };
 
 export interface Insights {
@@ -71,6 +73,11 @@ function length(games: MatchRecord[], mode: GameModeKind): Insight[] {
   return Math.abs(gap) >= 0.25 ? [{ kind: "length", tone: gap > 0 ? "good" : "bad", long: rate(long), short: rate(short), games: long.length + short.length }] : [];
 }
 
+function phase(games: MatchRecord[]): Insight[] {
+  const risky = gamePhases(games)?.risky;
+  return risky ? [{ kind: "phase", tone: "bad", ...risky }] : [];
+}
+
 function deaths(games: MatchRecord[]): Insight[] {
   const won = games.filter((m) => m.result === "Win").map((m) => m.deaths);
   const lost = games.filter((m) => m.result !== "Win").map((m) => m.deaths);
@@ -85,6 +92,6 @@ export function insights(history: MatchRecord[]): Insights | undefined {
   const rift = by.get("sr");
   const [mode, games] = rift && rift.length >= MIN_GAMES ? (["sr", rift] as const) : ([...by].sort((a, b) => b[1].length - a[1].length)[0] ?? []);
   if (!mode || !games || games.length < MIN_GAMES) return undefined;
-  const list = [...streak(games), ...champions(games), ...farm(games, mode), ...length(games, mode), ...deaths(games)].slice(0, SHOWN);
+  const list = [...streak(games), ...champions(games), ...farm(games, mode), ...phase(games), ...length(games, mode), ...deaths(games)].slice(0, SHOWN);
   return { mode, games: games.length, list };
 }

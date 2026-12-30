@@ -9,7 +9,7 @@ async function openBoard(context: BrowserContext): Promise<Page> {
   return board;
 }
 
-const team = (board: Page, name: "Your team" | "Enemy team") => board.getByRole("region", { name });
+const team = (board: Page, name: "Your team" | "Enemy team") => board.getByRole("region", { name, exact: true });
 const noSideScroll = (board: Page) => board.evaluate(() => document.querySelector(".bd-body")!.scrollWidth <= document.querySelector(".bd-body")!.clientWidth);
 
 test("Match window waits, then shows both teams and the best picks in champ select", async ({ start, context }) => {
@@ -47,6 +47,10 @@ test("Match window waits, then shows both teams and the best picks in champ sele
   const build = board.getByRole("region", { name: "Vayne builds" });
   expect(await top(team(board, "Enemy team"))).toBeGreaterThan(await top(team(board, "Your team")));
   expect(await top(build)).toBeGreaterThan(await top(team(board, "Enemy team")));
+  const draft = board.getByRole("region", { name: "Your team against theirs" });
+  await expect(draft.locator(".dr-phases li")).toHaveText([/Early game/, /Mid game/, /Late game/]);
+  await expect(draft.getByRole("img", { name: /^Frontline: you \d+%, them \d+%$/ })).toBeVisible();
+  expect(await top(draft)).toBeGreaterThan(await top(build));
   expect(await noSideScroll(board)).toBe(true);
 });
 
@@ -314,4 +318,21 @@ test("Special modes use the map's builds, not those of the last mode played", as
   await emit(page, "client-info", client("BRAWL", 35));
   await expect(mode()).toContainText("ARAM");
   expect(await storeValue(page, "(s) => s.settings.lastMode")).toBe("mayhem");
+});
+
+test("Match window compares you with your usual pace on the champion", async ({ start, context }) => {
+  const page = await start();
+  const samples = Array.from({ length: 60 }, (_, i) => ({ t: (i + 1) * 30, level: 1, cs: (i + 1) * 3, kills: 0, deaths: 0, assists: 0, itemGold: (i + 1) * 200, teamItemGold: 0, enemyItemGold: 0 }));
+  const games = [1, 2, 3].map((i) => ({ id: `p${i}`, date: `2026-01-0${i}T12:00:00Z`, champion: "Vayne", result: "Win", kills: 5, deaths: 3, assists: 5, durationSec: 1800, items: [], augments: [], enemies: [], gameMode: "CLASSIC", timeline: { samples, items: [], levels: [] } }));
+  const board = await openBoard(context);
+  await sampleStage(page, "In game");
+  await expect(board.locator(".bd-graph")).toContainText("Item gold lead");
+  await expect(board.getByRole("radiogroup", { name: "Graph" })).toHaveCount(0);
+
+  await act(page, "importHistory", games);
+  await board.getByRole("radio", { name: "Your CS" }).click();
+  await expect(board.locator(".bd-graph")).toContainText("Usually 117");
+  await expect(board.locator(".bd-graph")).toContainText("your last 3 games on this champion");
+  await board.getByRole("radio", { name: "Your item gold" }).click();
+  await expect(board.locator(".bd-graph")).toContainText("Usually 7,800");
 });

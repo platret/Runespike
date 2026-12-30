@@ -2,15 +2,16 @@
 .nl-tokens {
   --u-base: clamp(12px, min(0.72vw, 1.28vh), 24px);
   --u: calc(var(--u-base) * var(--badge-scale, 1));
-  --nl-plate: 6, 13, 20;
-  --nl-font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --text: #f1ead9;
+  --nl-plate: 7, 10, 12;
+  --nl-font: "Figtree Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --text: #eef4f3;
   --text-2: #c3cccf;
   --muted: #a7b3b8;
-  --gold: #e2b75e;
-  --on-gold: #1a1305;
-  --ok: #5cc79a;
-  --bad: #ee7070;
+  --gold: #2bdcc9;
+  --coin: #ecc169;
+  --on-gold: #04201d;
+  --ok: #74d67c;
+  --bad: #f4696b;
   --ad: #f08a5d;
   --ap: #7fa6ff;
   --tru: #d6dde0;
@@ -288,7 +289,7 @@ html.nexis-layer #root {
   text-shadow: 0 1px 2px #000;
 }
 .nl-lvl-arrow.nl-lvl-idle .nl-lvl-ring {
-  border-color: rgba(226, 183, 94, 0.55);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

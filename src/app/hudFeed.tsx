@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as bridge from "../bridge";
 import { rerollAdvice, type AugmentScore } from "../engine/augments";
 import { loadingTags as buildLoadingTags } from "../engine/loadingTags";
-import { NO_BUFFS, heldBuffs, watchBuffs, type HeldBuff } from "../engine/buffHolders";
+import type { HeldBuff } from "../engine/buffHolders";
 import { NOTHING_SAID, nextCallout } from "../engine/callouts";
 import { coachMemory, type Habits } from "../engine/coachLog";
 import { NO_WATCH, laneCoach, watchDeaths } from "../engine/laneCoach";
@@ -24,6 +24,7 @@ import type { HudModel } from "../views/MiniHud";
 import { hudOf, type HudSettings } from "../views/hudSettings";
 import { augmentBadge } from "../views/layerParts";
 import { HUD_VIEW_EVENT, HUD_VIEW_REQUEST, type HudViewMessage, type LayerBadge, type LayerCoach, type LayerGold, type LayerTimers, type LayerView } from "../views/layerView";
+import { useBuffs } from "./useBuffs";
 import { sayCallout } from "./voice";
 import { actions, useApp, useDerived, type Settings } from "./store";
 
@@ -70,16 +71,6 @@ function useStarted(game: GameSnapshot | null): number {
     if (clock.current.time !== game.gameTime && Math.abs(started - clock.current.started) > CLOCK_SLACK_MS) clock.current.started = started;
     clock.current.time = game.gameTime;
     return clock.current.started;
-  }, [game]);
-}
-
-function useBuffs(game: GameSnapshot | null): HeldBuff[] {
-  const watch = useRef(NO_BUFFS);
-  return useMemo(() => {
-    const buffs = (game && objectives(game)?.buffs) ?? [];
-    if (!game || !buffs.length) return [];
-    watch.current = watchBuffs(watch.current, game, buffs);
-    return heldBuffs(watch.current, game, buffs);
   }, [game]);
 }
 

@@ -1,22 +1,22 @@
 :root {
-  --bg-rgb: 6, 13, 20;
-  --panel-rgb: 12, 23, 33;
-  --text: #f1ead9;
-  --muted: #97a7b0;
-  --accent: #e2b75e;
+  --bg-rgb: 7, 10, 12;
+  --panel-rgb: 16, 21, 24;
+  --text: #eef4f3;
+  --muted: #8d9b9c;
+  --accent: #2bdcc9;
   --opacity: 1;
   --ui-scale: 1;
-  --radius: 4px;
+  --radius: 10px;
   --density: 1;
 
-  --lift: rgb(200 250 255);
+  --lift: rgb(205 245 242);
   --bg: rgb(var(--bg-rgb));
   --panel: rgb(var(--panel-rgb));
   --raised: color-mix(in srgb, var(--lift) 4%, var(--panel));
   --hover: color-mix(in srgb, var(--lift) 8%, var(--panel));
   --pressed: color-mix(in srgb, var(--lift) 11%, var(--panel));
-  --line: color-mix(in srgb, var(--accent) 15%, transparent);
-  --line-strong: color-mix(in srgb, var(--accent) 32%, transparent);
+  --line: color-mix(in srgb, var(--lift) 8%, transparent);
+  --line-strong: color-mix(in srgb, var(--lift) 17%, transparent);
 
   --text-2: color-mix(in srgb, var(--text) 80%, var(--panel));
   --faint: color-mix(in srgb, var(--muted) 68%, var(--panel));
@@ -24,19 +24,25 @@
   --gold: var(--accent);
   --gold-text: var(--accent);
   --gold-hover: color-mix(in srgb, var(--accent) 86%, white);
-  --gold-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --gold-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --win-row: linear-gradient(90deg, color-mix(in srgb, var(--good) 9%, transparent), transparent 46%);
+  --loss-row: linear-gradient(90deg, color-mix(in srgb, var(--bad) 8%, transparent), transparent 46%);
   --gold-line: color-mix(in srgb, var(--accent) 45%, transparent);
-  --on-gold: #1a1305;
+  --on-gold: color-mix(in srgb, var(--accent) 12%, #04080a);
+  --coin: #ecc169;
+  --glow: color-mix(in srgb, var(--accent) 11%, transparent);
+  --edge: inset 0 0 0 1px var(--line), inset 0 1px 0 color-mix(in srgb, var(--lift) 5%, transparent);
   --ap: #7fa6ff;
   --ad: #f08a5d;
   --true: #d6dde0;
   --teal: #19d3c5;
-  --good: #5cc79a;
-  --bad: #ee7070;
+  --good: #74d67c;
+  --bad: #f4696b;
   --good-soft: color-mix(in srgb, var(--good) 14%, transparent);
   --bad-soft: color-mix(in srgb, var(--bad) 14%, transparent);
 
-  --font: "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "Figtree Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Sora Variable", var(--font);
   --fs-caption: 12px;
   --fs-small: 13px;
   --fs-body: 14px;
@@ -45,7 +51,7 @@
   --fs-hero: 28px;
   --fw-body: 450;
   --fw-strong: 600;
-  --fw-title: 650;
+  --fw-title: 680;
 
   --page-pad: 28px;
   --section-gap: calc(28px * var(--density));
@@ -62,8 +68,8 @@
   --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.45);
   --scrim: rgb(0 0 0 / 0.62);
 
-  --sidebar: 200px;
-  --strip: 44px;
+  --sidebar: 208px;
+  --strip: 48px;
 }
 
 :root:is([data-theme="nexis"], [data-theme="void"], [data-theme="crimson"]) {
@@ -74,6 +80,9 @@
   --line: rgb(16 24 32 / 0.1);
   --line-strong: rgb(16 24 32 / 0.2);
   --teal: #07868a;
+  --coin: #8a5f0c;
+  --glow: color-mix(in srgb, var(--accent) 7%, transparent);
+  --edge: inset 0 0 0 1px var(--line), 0 1px 2px rgb(16 24 32 / 0.05);
   --lift: rgb(16 30 44);
   --gold-text: color-mix(in srgb, var(--accent) 72%, black);
   --gold-hover: color-mix(in srgb, var(--accent) 88%, black);

@@ -102,8 +102,26 @@
   font-weight: var(--fw-body);
 }
 .hi-match {
+  position: relative;
   gap: 16px;
   min-height: 64px;
+  background-image: var(--loss-row);
+}
+.hi-match[data-result="win"] {
+  background-image: var(--win-row);
+}
+.hi-match::before {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bad);
+  content: "";
+}
+.hi-match[data-result="win"]::before {
+  background: var(--good);
 }
 .hi-match > .gicon {
   margin-right: -4px;

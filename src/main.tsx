@@ -37,7 +37,7 @@ if (view === "hud") {
   );
 } else if (view === "board") {
   document.documentElement.classList.add("nx-main", "nx-solid", "nx-board");
-  document.documentElement.style.background = "#060d14";
+  document.documentElement.style.background = "#070a0c";
   const board = import("./styles").then(() => import("./views/Board"));
   void board.then((m) => m.initBoard());
   const words = savedLanguage();
@@ -55,7 +55,7 @@ if (view === "hud") {
   if (!("__TAURI_INTERNALS__" in window)) html.classList.add("nx-browser");
   // Lazy so the HUD window never downloads/parses the main window's UI or the engine (and vice
   // versa). Started right away: importing it starts loading settings and game data.
-  html.style.background = "#060d14";
+  html.style.background = "#070a0c";
   const mainWindow = import("./styles").then(() => {
     html.style.background = "";
     return import("./MainWindow");

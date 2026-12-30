@@ -30,6 +30,7 @@ import { Deaths } from "./Deaths";
 import { EogStatsSection } from "./EogStats";
 import { BuiltItems, GameTimelinePanel, coreTiming } from "./GameTimeline";
 import { Awards, Figures, GameFigures, champName, modeLabel, ratioText, resultWord, wl } from "./profileParts";
+import { ReportCard } from "./ReportCard";
 import "./postgame.css";
 
 const SPLASH = "https://ddragon.leagueoflegends.com/cdn/img/champion/centered";
@@ -301,6 +302,7 @@ export function PostGameSummary({ record, onClose, onOpenHistory }: { record: Ma
             <>
               <GoalCheck record={record} />
               <GameFigures record={record} history={history} data={data} />
+              <ReportCard record={record} data={data} />
               <BuildSection record={record} data={data} build={build} />
               <GameTimelinePanel record={record} data={data} />
               <Deaths record={record} data={data} />

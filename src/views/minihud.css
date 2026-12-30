@@ -81,7 +81,7 @@
   gap: 0.3em;
   font-size: 0.94em;
   font-weight: 600;
-  color: var(--gold);
+  color: var(--coin);
   font-variant-numeric: tabular-nums;
 }
 .nl-coin {
@@ -515,7 +515,7 @@
   color: var(--text-2);
 }
 .nl-t-medium > i {
-  background: var(--gold);
+  background: var(--coin);
 }
 .nl-t-high > i {
   background: var(--ad);
@@ -524,7 +524,7 @@
   background: var(--bad);
 }
 .nl-r-gold > i {
-  background: var(--gold);
+  background: var(--coin);
 }
 .nl-r-prismatic > i {
   background: #cfa8ff;

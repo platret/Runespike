@@ -237,6 +237,16 @@ export function TiersTab({ d }: { d: Derived }) {
   );
 
   const table = () => {
+    const most = (of: (r: ChampionTierRow) => number | undefined) => Math.max(...entries.map((e) => of(e.row) ?? 0));
+    const top = { pick: most((r) => r.pickRate), ban: most((r) => r.banRate) };
+    const bar = (value: number | undefined, max: number) => (
+      <span className="tl-share">
+        {fmtPct(value)}
+        <span aria-hidden="true">
+          <i style={{ width: `${max ? ((value ?? 0) / max) * 100 : 0}%` }} />
+        </span>
+      </span>
+    );
     const cols: Array<{ key: TierSortKey; label: string; title?: string; cell: (e: Entry) => ReactNode; cls?: string; has?: boolean }> = [
       { key: "win", label: rateLabel(mode) === "Win" ? "Win rate" : rateLabel(mode), cell: (e) => <span className={`tl-num-v ${wrTone(e.row.winRate)}`}>{fmtPct(e.row.winRate, 2)}</span>, cls: "tl-wr" },
       {
@@ -246,8 +256,8 @@ export function TiersTab({ d }: { d: Derived }) {
         cell: (e) => (e.wrDelta === undefined ? "–" : <Delta d={e.wrDelta} />),
         has: entries.some((e) => e.wrDelta !== undefined),
       },
-      { key: "pick", label: "Picked", cell: (e) => fmtPct(e.row.pickRate), has: entries.some((e) => e.row.pickRate !== undefined) },
-      { key: "ban", label: "Banned", cell: (e) => fmtPct(e.row.banRate), has: entries.some((e) => e.row.banRate !== undefined) },
+      { key: "pick", label: "Picked", cell: (e) => bar(e.row.pickRate, top.pick), has: entries.some((e) => e.row.pickRate !== undefined) },
+      { key: "ban", label: "Banned", cell: (e) => bar(e.row.banRate, top.ban), has: entries.some((e) => e.row.banRate !== undefined) },
       { key: "games", label: "Games", cell: (e) => (e.row.games === undefined ? "–" : gamesText(e.row.games)), has: entries.some((e) => e.row.games !== undefined) },
     ];
     const visible = cols.filter((c) => c.has !== false);

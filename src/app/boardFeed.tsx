@@ -1,9 +1,12 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as bridge from "../bridge";
+import { usualPace } from "../engine/pace";
+import { roleOf } from "../engine/riftBaseline";
 import { BOARD_VIEW_EVENT, BOARD_VIEW_REQUEST, type BoardView } from "../views/boardView";
 import { boardBuilds } from "./boardBuilds";
 import { boardBuy } from "./boardBuy";
 import { buildBoard, matchChampions } from "./boardModel";
+import { useBuffs } from "./useBuffs";
 import { actions, goalNow, rolePosition, useApp, useDerived, useSpellBook } from "./store";
 
 let latest: BoardView | null = null;
@@ -42,9 +45,16 @@ export function BoardFeed() {
     [data, settings, mode, champion, championStats, plan, choice, skillPlan, options, buildIndex, laner, matchup],
   );
   const advice = useMemo(() => (mode === "sr" ? picks : data ? boardBuy(shop, plan, data, mode) : undefined), [mode, picks, shop, plan, data]);
+  const buffs = useBuffs(game);
+  const played = game?.me.champion?.id;
+  const lane = mode === "sr" && game?.me.position ? roleOf(game.me.position) : undefined;
+  const before = useRef(history);
+  if (!game?.ended) before.current = history;
+  const past = before.current;
+  const pace = useMemo(() => (played && mode !== "arena" ? usualPace(past, played, mode, lane) : undefined), [past, played, mode, lane]);
   const built = useMemo(
-    () => (data ? buildBoard({ data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice }) : null),
-    [data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice],
+    () => (data ? buildBoard({ data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice, buffs, pace }) : null),
+    [data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice, buffs, pace],
   );
   const view = built?.view;
   const wanted = (built?.needs ?? []).map((n) => `${n.champion}|${n.position}`).join();

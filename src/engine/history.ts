@@ -1,6 +1,7 @@
 import { patchOf, STAT_KEYS } from "./profile";
 import { normalizePlayers } from "./eogStats";
 import { normalizeGoal } from "./goals";
+import { isRole } from "./riftBaseline";
 import { normalizeTimeline } from "./timeline";
 import type { ChampionStats, MatchRecord, WinStat } from "./types";
 
@@ -141,6 +142,7 @@ export function parseHistoryImport(raw: unknown): HistoryImport {
       ...(num(o.teamKills) !== undefined && num(o.teamKills)! > 0 ? { teamKills: Math.round(num(o.teamKills)!) } : {}),
       ...(num(o.gameId) ? { gameId: num(o.gameId) } : {}),
       ...(normalizeGoal(o.goal) ? { goal: normalizeGoal(o.goal) } : {}),
+      ...(isRole(o.role) ? { role: o.role } : {}),
       ...statsOf(o.stats),
       ...(normalizePlayers(o.players) ? { players: normalizePlayers(o.players) } : {}),
     });

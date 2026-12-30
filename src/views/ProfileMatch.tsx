@@ -12,6 +12,7 @@ import { Icon } from "../ui/icons";
 import { EogStatsSection } from "./EogStats";
 import { BuiltItems, GameTimelinePanel, coreTiming } from "./GameTimeline";
 import { Deaths } from "./Deaths";
+import { ReportCard } from "./ReportCard";
 import { AugmentName, Awards, GameFigures, champName, modeLabel, resultWord, uiLocale } from "./profileParts";
 
 type MatchTab = "overview" | "stats";
@@ -43,6 +44,7 @@ function Overview({ record: m, history, data }: { record: MatchRecord; history: 
         <GameFigures record={m} history={history} data={data} />
         {!compared && <p className="pf-empty">{tx("Not enough earlier games on this champion to compare yet (2 needed), or nothing stood out.")}</p>}
       </section>
+      <ReportCard record={m} data={data} />
       <section className="section" aria-labelledby="pf-build">
         <header className="section-head">
           <h2 className="section-title" id="pf-build">

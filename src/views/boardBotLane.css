@@ -62,7 +62,7 @@
   background: var(--good);
 }
 .board .bl-plan .is-warn::before {
-  background: var(--gold);
+  background: var(--coin);
 }
 .bl-rates li {
   display: grid;

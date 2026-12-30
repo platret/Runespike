@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { initBoard, showPage, useBoard, useBoardPage } from "../app/boardStore";
 import { broadcast, isTauri, on, setMatchWindow, startDrag, startResize, type ResizeDirection } from "../bridge";
 import type { PickReason } from "../engine/counterPicks";
@@ -20,6 +20,8 @@ import { SwapAdvice } from "../ui/SwapAdvice";
 import { Tip } from "../ui/Tip";
 import { BoardBotLane } from "./BoardBotLane";
 import { BoardCompare } from "./BoardCompare";
+import { BoardDraft } from "./BoardDraft";
+import { BoardGraph } from "./BoardGraph";
 import { Face, OBJECTIVE, games, pct1, roleName, signed, tone } from "./boardParts";
 import { Team } from "./BoardTeam";
 import { IMPORT_BUILD_EVENT, IMPORTED_EVENT, PICK_BUILD_EVENT, type BoardBuilds, type BoardChampion, type BoardGoal, type BoardItem, type BoardLane, type BoardPage, type BoardPick, type BoardSwap, type BoardView } from "./boardView";
@@ -335,59 +337,6 @@ function Picks({ v }: { v: BoardView }) {
   );
 }
 
-function GoldGraph({ history }: { history: BoardView["goldHistory"] }) {
-  const [at, setAt] = useState<number | null>(null);
-  const { path, area, max, end } = useMemo(() => {
-    const top = Math.max(1000, ...history.map((h) => Math.abs(h.diff)));
-    const last = history[history.length - 1]?.t ?? 1;
-    const pts = history.map((h) => `${((h.t / last) * 100).toFixed(2)},${(50 - (h.diff / top) * 46).toFixed(2)}`);
-    return { path: `M${pts.join("L")}`, area: `M${((history[0]?.t ?? 0) / last) * 100},50L${pts.join("L")}L100,50Z`, max: top, end: last };
-  }, [history]);
-  if (history.length < 3) return <p className="bd-note">{t("The gold graph starts a minute into the game.")}</p>;
-  const shown = history[at ?? history.length - 1]!;
-  const move = (e: MouseEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const target = ((e.clientX - box.left) / box.width) * end;
-    setAt(history.reduce((best, h, i) => (Math.abs(h.t - target) < Math.abs(history[best]!.t - target) ? i : best), 0));
-  };
-  return (
-    <figure className="bd-graph">
-      <figcaption>
-        <span>{t("Item gold lead")}</span>
-        <span className="tnum">
-          {clock(shown.t)} · <b>{signed(shown.diff, gold(Math.abs(shown.diff)))}</b>
-        </span>
-      </figcaption>
-      <div className="bd-plot" onMouseMove={move} onMouseLeave={() => setAt(null)}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={tf("Item gold lead over time, now {gold}", { gold: signed(shown.diff, gold(Math.abs(shown.diff))) })}>
-          <defs>
-            <clipPath id="bd-ahead">
-              <rect x="0" y="0" width="100" height="50" />
-            </clipPath>
-            <clipPath id="bd-behind">
-              <rect x="0" y="50" width="100" height="50" />
-            </clipPath>
-          </defs>
-          {(["ahead", "behind"] as const).map((side) => (
-            <g key={side} clipPath={`url(#bd-${side})`} className={`is-${side}`}>
-              <path d={area} className="bd-area" />
-              <path d={path} className="bd-line" />
-            </g>
-          ))}
-          <line x1="0" x2="100" y1="50" y2="50" className="bd-zero" />
-          {at !== null && <line x1={(shown.t / end) * 100} x2={(shown.t / end) * 100} y1="0" y2="100" className="bd-cross" />}
-        </svg>
-        <span className="bd-axis is-top tnum">
-          {t("You")} +{gold(max)}
-        </span>
-        <span className="bd-axis is-bottom tnum">
-          {t("Them")} +{gold(max)}
-        </span>
-      </div>
-    </figure>
-  );
-}
-
 function Lanes({ lanes }: { lanes: BoardLane[] }) {
   if (!lanes.length) return null;
   const top = Math.max(1000, ...lanes.map((l) => Math.abs(l.gold)));
@@ -454,6 +403,13 @@ function Timers({ v: { objectives: o, down = [], gameTime } }: { v: BoardView })
           <ObjectiveIcon id={b.id} />
           <span>{tf(b.ally ? "Your {buff} buff" : "Their {buff} buff", { buff: t(OBJECTIVE[b.id]) })}</span>
           <b className="tnum">{clock(b.ends - gameTime)}</b>
+          <span className="bd-holders">
+            {b.holders.map((h) => (
+              <Tip key={h.name} content={h.name}>
+                <GameIcon src={h.icon} name={h.name} size={22} round />
+              </Tip>
+            ))}
+          </span>
         </li>
       ))}
       {down.map((b) => (
@@ -526,6 +482,7 @@ function ChampSelect({ v }: { v: BoardView }) {
           <Counters key={v.laner?.id ?? "none"} v={v} />
         </div>
       </div>
+      {v.draft && <BoardDraft draft={v.draft} />}
     </div>
   );
 }
@@ -545,9 +502,10 @@ function Match({ v }: { v: BoardView }) {
           )}
         </div>
       )}
-      {v.stage === "game" && v.gold && <GoldGraph history={v.goldHistory} />}
+      {v.stage === "game" && <BoardGraph v={v} />}
       {v.botLane && <BoardBotLane lane={v.botLane} />}
       <Counters key={v.laner?.id} v={v} />
+      {v.stage === "loading" && v.draft && <BoardDraft draft={v.draft} />}
       <Builds builds={v.builds} />
     </div>
   );
@@ -558,6 +516,7 @@ function Players({ v }: { v: BoardView }) {
     <div className="bd-teams">
       <Team title={t("Your team")} players={v.allies} damage={v.damage?.ally} />
       <Team title={enemyTitle(v)} players={v.enemies} damage={v.damage?.enemy} enemy />
+      {v.draft && <BoardDraft draft={v.draft} />}
     </div>
   );
 }

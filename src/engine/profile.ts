@@ -180,43 +180,49 @@ export function championPool(games: MatchRecord[]): PoolGroup[] {
 
 // ------------------------------------------------------------------ form
 
-export type FormMetric = "wr" | "kda";
+export const FORM_METRICS = ["wr", "kda", "cs", "deaths", "kp", "vision"] as const;
+export type FormMetric = (typeof FORM_METRICS)[number];
+
+const PER_GAME: Record<Exclude<FormMetric, "wr">, (m: MatchRecord) => number | undefined> = {
+  kda: (m) => kdaRatio(m.kills, m.deaths, m.assists),
+  cs: gameCsPerMin,
+  deaths: (m) => m.deaths,
+  kp: killParticipation,
+  vision: (m) => (matchMode(m) !== "sr" || m.stats?.visionScore === undefined || m.durationSec <= 0 ? undefined : m.stats.visionScore / (m.durationSec / 60)),
+};
+
+export const formGames = (history: MatchRecord[], metric: FormMetric): MatchRecord[] => (metric === "wr" ? history : history.filter((m) => PER_GAME[metric](m) !== undefined));
 
 export interface FormPoint {
   id: string;
-  /** Rolling win rate (0..1) or this game's KDA ratio. */
   value: number;
+  average: number;
   win: boolean;
   patch?: string;
 }
 
 export interface FormSeries {
   points: FormPoint[];
-  /** Window used for the rolling win rate. */
   window: number;
   /** Indexes where a new patch starts (not the first point). */
   patchMarks: Array<{ index: number; patch: string }>;
 }
 
 /**
- * Your last `last` games (history oldest → newest) as a rolling win rate (window of 10, or 5 with
- * fewer than 20 games) or one KDA ratio per game, with the points where the patch changes.
+ * Your last `last` games as a rolling win rate (window of 10, or 5 with fewer than 20 games) or one
+ * number per game with its rolling average, with the points where the patch changes.
  */
 export function formSeries(history: MatchRecord[], metric: FormMetric, last: number): FormSeries {
-  const sorted = [...history].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...formGames(history, metric)].sort((a, b) => a.date.localeCompare(b.date));
   const window = sorted.length >= 20 ? 10 : 5;
   const start = Math.max(0, sorted.length - last);
+  const values = sorted.map((m) => (metric === "wr" ? Number(m.result === "Win") : PER_GAME[metric](m)!));
   const points: FormPoint[] = [];
   for (let i = start; i < sorted.length; i++) {
     const m = sorted[i];
-    let value: number;
-    if (metric === "kda") value = kdaRatio(m.kills, m.deaths, m.assists);
-    else {
-      const from = Math.max(0, i - window + 1);
-      const span = sorted.slice(from, i + 1);
-      value = span.filter((x) => x.result === "Win").length / span.length;
-    }
-    points.push({ id: m.id, value, win: m.result === "Win", ...(m.patch ? { patch: m.patch } : {}) });
+    const span = values.slice(Math.max(0, i - window + 1), i + 1);
+    const average = span.reduce((a, b) => a + b, 0) / span.length;
+    points.push({ id: m.id, value: metric === "wr" ? average : values[i], average, win: m.result === "Win", ...(m.patch ? { patch: m.patch } : {}) });
   }
   const patchMarks: FormSeries["patchMarks"] = [];
   let prev: string | undefined;

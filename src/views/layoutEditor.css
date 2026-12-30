@@ -172,7 +172,7 @@ html.nexis-layer.nl-edit-on #root {
   color: var(--text-2);
 }
 .nl-ed-hint.is-warn {
-  color: var(--gold);
+  color: var(--coin);
 }
 .nl-ed-bar-row {
   display: flex;

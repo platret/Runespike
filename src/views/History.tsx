@@ -23,6 +23,7 @@ import { copyOpggLink } from "../ui/opggLink";
 import { useDialogFocus } from "../ui/useDialogFocus";
 import { PostGameSummary } from "./PostGame";
 import { PatchTable, ProfileForm } from "./ProfileForm";
+import { GradeBadge, PhaseTable, Strengths } from "./ReportCard";
 import { ProfileMatch } from "./ProfileMatch";
 import { onProfileMatch, takeProfileMatch } from "./profileNav";
 import { AugIcons, AwardTally, Awards, BestAugments, BestItems, ChampionPool, Figures, ItemSlots, MODE_SHORT, champName, gamesWord, kdaText, modeLabel, ratioText, resultWord, uiLocale, wl, type Figure } from "./profileParts";
@@ -363,6 +364,7 @@ function MatchRow({ m, data, history, today: isToday, onOpen }: { m: MatchRecord
             {cs !== undefined && ` · ${tf("{n} CS/min", { n: cs.toFixed(1) })}`}
           </span>
         </span>
+        <GradeBadge record={m} data={data} />
         <ItemSlots data={data} ids={m.items} />
         <span className="hi-extra">
           <AugIcons names={m.augments} />
@@ -505,7 +507,9 @@ function Games({ history, all, data, filters, setFilters, limit, setLimit, onOpe
 function Stats({ games, data, onPick }: { games: MatchRecord[]; data: StaticData; onPick: (champion: string, mode?: GameModeKind) => void }) {
   return (
     <>
+      <Strengths games={games} data={data} />
       <ProfileForm games={games} data={data} />
+      <PhaseTable games={games} />
       <ChampionPool games={games} data={data} onPick={onPick} />
       <div className="pf-grid">
         <BestItems games={games} data={data} />

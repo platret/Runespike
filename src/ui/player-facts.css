@@ -9,13 +9,13 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--gold-text);
+  color: var(--coin);
 }
 .pf-mastery i {
   min-width: 18px;
   padding: 0 4px;
   border-radius: 4px;
-  background: var(--gold-soft);
+  background: color-mix(in srgb, var(--coin) 14%, transparent);
   font-size: var(--fs-caption);
   font-style: normal;
   font-weight: var(--fw-strong);

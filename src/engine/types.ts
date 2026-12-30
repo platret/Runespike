@@ -3,6 +3,7 @@
 import type { ItemTraits } from "./itemTraits";
 import type { DDSpellLike } from "./tooltipText";
 import type { Goal } from "./goals";
+import type { Role } from "./pickTypes";
 import type { GameTimeline } from "./timeline";
 
 export type DamageType = "ap" | "ad" | "mixed";
@@ -305,6 +306,7 @@ export interface MatchRecord {
   account?: string;
   gameId?: number;
   goal?: Goal;
+  role?: Role;
   /** Kills by your whole team (you included), for kill participation; absent when unknown. */
   teamKills?: number;
   /** Your end-of-game stats from the League client (damage, gold, vision…): client imports, and

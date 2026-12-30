@@ -1,10 +1,14 @@
 @font-face {
-  font-family: "Inter Variable";
+  font-family: "Figtree Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 100 900;
-  src: url("../assets/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
-  ascent-override: 96%;
-  descent-override: 25%;
-  line-gap-override: 0%;
+  font-weight: 300 900;
+  src: url("../assets/fonts/figtree-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Sora Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("../assets/fonts/sora-latin-wght-normal.woff2") format("woff2-variations");
 }

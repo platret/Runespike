@@ -33,6 +33,8 @@ const ROLES: Record<string, Role> = {
   SUPPORT: "support",
 };
 
+export const isRole = (v: unknown): v is Role => Object.values(ROLES).includes(v as Role);
+
 export function roleOf(position: string | undefined, champion?: Champion): Role {
   const known = ROLES[(position ?? "").toUpperCase()];
   if (known) return known;

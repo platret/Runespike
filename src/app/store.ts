@@ -32,6 +32,7 @@ import { buildItemSetBlocks, buildRunePage, itemSetTitle } from "../engine/impor
 import { mergeChoice, migrateChoice, needsMigration, runeKey, runeOptions, spellKey, spellOptions, type BuildChoice, type ChoiceValue } from "../engine/options";
 import { personalChampionStats } from "../engine/history";
 import { patchOf } from "../engine/profile";
+import { roleOf } from "../engine/riftBaseline";
 import { normalizeVoice, VOICE_DEFAULTS, type VoiceSettings } from "../engine/callouts";
 import { logCall } from "../engine/coachLog";
 import { isGoalChoice, nextGoal, type Goal, type GoalChoice } from "../engine/goals";
@@ -170,7 +171,7 @@ export interface ThemeSettings {
 }
 
 export const THEME_PRESETS: Record<ThemePreset, { label: string; bg: string; panel: string; text: string; muted: string; accent: string; light?: boolean }> = {
-  nextitem: { label: "Runespike", bg: "6,13,20", panel: "12,23,33", text: "#f1ead9", muted: "#97a7b0", accent: "#e2b75e" },
+  nextitem: { label: "Runespike", bg: "7,10,12", panel: "16,21,24", text: "#eef4f3", muted: "#8d9b9c", accent: "#2bdcc9" },
   nexis: { label: "Graphite", bg: "12,13,17", panel: "22,24,31", text: "#eceef3", muted: "#8a90a2", accent: "#8b7cff" },
   // "Classic": matches the League client (hextech black/navy, gold frames, cyan accents).
   league: { label: "Classic", bg: "1,10,19", panel: "9,20,40", text: "#f0e6d2", muted: "#a09b8c", accent: "#c8aa6e" },
@@ -182,8 +183,8 @@ export const THEME_PRESETS: Record<ThemePreset, { label: string; bg: string; pan
   light: { label: "Daylight", bg: "244,246,250", panel: "255,255,255", text: "#141824", muted: "#5d6678", accent: "#0d9488", light: true },
 };
 
-export const DEFAULT_THEME: ThemeSettings = { preset: "nextitem", accent: "", scale: 1, density: "comfortable", radius: 4 };
-const OLD_RADIUS = 10;
+export const DEFAULT_THEME: ThemeSettings = { preset: "nextitem", accent: "", scale: 1, density: "comfortable", radius: 10 };
+const OLD_RADIUS = 4;
 
 /** Hotkeys that clash with common software or League's own binds. */
 export const KNOWN_HOTKEY_CONFLICTS: Record<string, string> = {
@@ -330,7 +331,7 @@ export interface LeagueImportSettings {
 
 export const DEFAULT_LEAGUE_IMPORT: LeagueImportSettings = { runes: false, itemSets: false, auto: false };
 
-const HUD_LOOK = 5;
+const HUD_LOOK = 6;
 export const DEFAULT_SETTINGS: Settings = {
   hotkeyToggle: "Ctrl+Alt+N",
   hotkeyScan: "Ctrl+Alt+S",
@@ -456,7 +457,7 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
     for (const [k, v] of Object.entries(s.hudByMode)) s.hudByMode[k as GameModeKind] = nearItems(v as HudSettings);
     if (s.hotkeyBoard === "Ctrl+Alt+B") s.hotkeyBoard = DEFAULT_SETTINGS.hotkeyBoard;
   }
-  if (look < 4 && s.theme.radius === OLD_RADIUS) s.theme.radius = DEFAULT_THEME.radius;
+  if (look >= 4 && look < 6 && s.theme.radius === OLD_RADIUS) s.theme.radius = DEFAULT_THEME.radius;
   if (look < 5) {
     const stored = (h: unknown) => !!(h as { layout?: { timers?: unknown } } | undefined)?.layout?.timers;
     if (stored(r.hud)) s.hud = timersFromRight(s.hud);
@@ -1654,8 +1655,8 @@ async function importClientGames(max: number, account?: string, since = () => ""
   const details = new Map(
     found.flatMap((r) => {
       const own = known(r);
-      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account, gameId: r.gameId ?? own?.gameId };
-      return own && (own.queue !== next.queue || own.account !== next.account || own.gameId !== next.gameId) ? [[own.id, next] as const] : [];
+      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account, gameId: r.gameId ?? own?.gameId, role: own?.role ?? r.role };
+      return own && (own.queue !== next.queue || own.account !== next.account || own.gameId !== next.gameId || own.role !== next.role) ? [[own.id, next] as const] : [];
     }),
   );
   if (details.size) set((s) => ({ history: s.history.map((m) => ({ ...m, ...details.get(m.id) })) }));
@@ -2154,11 +2155,13 @@ export function goalNow(s: { history: MatchRecord[]; settings: Settings }): Goal
 }
 
 /** Your team's kills (for kill participation) and the patch (the game data's version), when known. */
-function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal"> {
+function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal" | "role"> {
   const teamKills = snap.me.kills + snap.allies.reduce((n, p) => n + (p.kills || 0), 0);
   const patch = patchOf(state.data?.version);
-  const goal = modeFromGameMode(snap.gameMode) === "sr" ? goalNow(state) : undefined;
-  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}) };
+  const sr = modeFromGameMode(snap.gameMode) === "sr";
+  const goal = sr ? goalNow(state) : undefined;
+  const { position, champion } = applyRoles(snap, activeRoles(state.settings.roleOverrides, roleGameKey(snap))).me;
+  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}), ...(sr && position ? { role: roleOf(position, champion) } : {}) };
 }
 
 /** Add a finished game to History and open its post-game summary (if that's on). */

@@ -126,8 +126,9 @@ function idOf(p: { riotId?: string; riotIdGameName?: string; summonerName?: stri
 function regularItemId(id: number, data: StaticData | null): number {
   const alias = data?.itemAliases?.get(id);
   if (alias) return alias;
-  if (data && id >= 220000 && id < 230000 && !data.items.has(id) && data.items.has(id - 220000)) return id - 220000;
-  return id;
+  if (!data || id < 220000 || id >= 230000 || data.items.has(id)) return id;
+  const regular = data.itemAliases?.get(id - 220000) ?? id - 220000;
+  return data.items.has(regular) ? regular : id;
 }
 
 const MAGICAL_FOOTWEAR = 8304;
@@ -139,11 +140,18 @@ function waitsForFreeBoots(active: NonNullable<AllGameDataRaw["activePlayer"]>, 
   return Array.isArray(runes) && runes.some((r) => r?.id === MAGICAL_FOOTWEAR) && !bootsOf(me, data);
 }
 
+type Purse = { gold: number; me: Pick<PlayerState, "items"> };
+
+export const worthOf = ({ gold, me }: Purse, data: StaticData | null) => me.items.reduce((sum, i) => sum + (data?.items.get(i.id)?.cost ?? 0), gold);
+
+export const questTook = (boots: number, lost: number, data: StaticData | null) => lost > (data?.items.get(boots)?.cost ?? 0) / 2;
+
 export function withQuestBoots(previous: GameSnapshot | null, next: GameSnapshot, data: StaticData | null): GameSnapshot {
   if (!previous || next.me.position !== "BOTTOM" || bootsOf(next.me, data)) return next;
   const sameGame = previous.me.riotId === next.me.riotId && previous.me.championName === next.me.championName && previous.gameTime <= next.gameTime;
-  const questBoots = sameGame ? (previous.questBoots ?? bootsOf(previous.me, data)) : undefined;
-  return questBoots ? { ...next, bootsFrom: "quest", questBoots } : next;
+  const worn = bootsOf(previous.me, data);
+  const questBoots = worn && questTook(worn, worthOf(previous, data) - worthOf(next, data), data) ? worn : previous.questBoots;
+  return sameGame && questBoots ? { ...next, bootsFrom: "quest", questBoots } : next;
 }
 
 const ARENA_TEAM = 3;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eogRecordIndex, eogRows, myFocus, normalizePlayers, orderPlayers, parseEogBlock, rankOf, teamsOf, withEog } from "./eogStats";
+import { eogRecordIndex, eogRows, myFocus, normalizePlayers, orderPlayers, remakeRecordIndex, parseEogBlock, rankOf, teamsOf, withEog } from "./eogStats";
 import { parseHistoryImport } from "./history";
 import type { Champion, MatchPlayer, MatchRecord } from "./types";
 
@@ -174,6 +174,21 @@ describe("end-of-game stats block", () => {
     const perPlayer = aramBlock({ gameLength: 190 });
     (perPlayer.teams[0].players[0].stats as Record<string, number>).GAME_ENDED_IN_EARLY_SURRENDER = 1;
     expect(parseEogBlock(perPlayer, byKey)!.remake).toBe(true);
+  });
+});
+
+describe("a remake that was recorded as a game", () => {
+  const remake = parseEogBlock(aramBlock({ gameLength: 190, gameEndedInEarlySurrender: true }), byKey)!;
+
+  it("is found by champion and length, and only when both are known", () => {
+    const history = [rec({ id: "real" }), rec({ id: "remake", durationSec: 200 })];
+    expect(remakeRecordIndex(history, remake)).toBe(1);
+    expect(remakeRecordIndex([rec({ id: "real" })], remake)).toBe(-1);
+    expect(remakeRecordIndex([rec({ champion: "Ahri", durationSec: 200 })], remake)).toBe(-1);
+    expect(remakeRecordIndex([rec({ durationSec: 200, date: new Date(Date.now() - 3 * 3600_000).toISOString() })], remake)).toBe(-1);
+    expect(remakeRecordIndex(history, { ...remake, durationSec: 0 })).toBe(-1);
+    expect(remakeRecordIndex([rec({ durationSec: 0 })], remake)).toBe(-1);
+    expect(remakeRecordIndex(history, { ...remake, remake: false })).toBe(-1);
   });
 });
 

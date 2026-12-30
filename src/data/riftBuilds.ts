@@ -13,6 +13,9 @@ const BLADE = ["Doran's Blade", "Health Potion"];
 const BOW = ["Doran's Bow", "Health Potion"];
 const RING = ["Doran's Ring", "Health Potion"];
 const SHIELD = ["Doran's Shield", "Health Potion"];
+const ATLAS = ["World Atlas", "Health Potion"];
+
+export const ROLE_START: Partial<Record<Role, string[]>> = { support: ATLAS, jungle: ["Scorchclaw Pup", "Health Potion"] };
 
 const ATTACK_SPEED_BOOTS = ["Berserker's Greaves", "Gluttonous Greaves", "Plated Steelcaps", "Mercury's Treads"];
 const OMNIVAMP_BOOTS = ["Gluttonous Greaves", "Berserker's Greaves", "Plated Steelcaps", "Mercury's Treads"];
@@ -441,7 +444,7 @@ export const SUPPORT_TANK: RiftBuild = {
   core: ["Locket of the Iron Solari", "Knight's Vow", "Zeke's Convergence"],
   flex: ["Thornmail", "Kaenic Rookern", "Frozen Heart", "Redemption", "Randuin's Omen", "Force of Nature", "Unending Despair", "Jak'Sho, The Protean", "Abyssal Mask"],
   boots: ["Plated Steelcaps", "Mercury's Treads", "Boots of Swiftness", "Ionian Boots of Lucidity"],
-  start: ["World Atlas", "Health Potion"],
+  start: ATLAS,
 };
 
 export const RIFT_TEMPLATES: Record<Archetype, RiftBuild> = {
@@ -534,6 +537,6 @@ export const RIFT_TEMPLATES: Record<Archetype, RiftBuild> = {
     core: ["Moonstone Renewer", "Redemption", "Staff of Flowing Water"],
     flex: ["Ardent Censer", "Mikael's Blessing", "Locket of the Iron Solari", "Dawncore", "Echoes of Helia", "Shurelya's Battlesong", "Imperial Mandate", "Knight's Vow", "Morellonomicon"],
     boots: ["Ionian Boots of Lucidity", "Boots of Swiftness", "Mercury's Treads", "Plated Steelcaps"],
-    start: ["World Atlas", "Health Potion"],
+    start: RING,
   },
 };

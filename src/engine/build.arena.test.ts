@@ -6,7 +6,9 @@ import { demoAllGameData, makeFixtureRaw, makeFixtureStaticData } from "../dev/f
 import { rankAugments, findAugment } from "./augments";
 import { recommendBuild } from "./build";
 import { skillPlanFor } from "./guide";
+import { buildItemSetBlocks } from "./importLeague";
 import { parseLiveGame } from "./live";
+import { shopAdvice } from "./phase";
 import { assembleStaticData, findChampion, getItemMap, setItemMap } from "./staticData";
 import { analyzeEnemies } from "./threat";
 import type { ChampionStats, Item } from "./types";
@@ -170,5 +172,35 @@ describe("Arena wording in augments and the skill guide", () => {
     const stats = { games: 1000, wins: 500, items: {}, skillOrders: [{ order: "QWE", games: 400, wins: 220 }] } as unknown as ChampionStats;
     expect(skillPlanFor(jinx, undefined, { ...stats, mode: "arena" }).note).toMatch(/55\.0% top 3 over 400 games/);
     expect(skillPlanFor(jinx, undefined, stats).note).toMatch(/55\.0% win rate/);
+  });
+});
+
+describe("Cassiopeia, who can't buy boots", () => {
+  const cassiopeia = findChampion(data, "Cassiopeia")!;
+  const sorcerer = byName("Sorcerer's Shoes").id;
+  const stats = { games: 10000, wins: 5000, items: {}, boots: { [sorcerer]: { games: 6000, wins: 3100 } } } as ChampionStats;
+
+  it.each(["sr", "aram", "mayhem", "arena"] as const)("gets six items and no boots anywhere in %s", (mode) => {
+    const game = parseLiveGame(demoAllGameData(), data)!;
+    for (const more of [{}, { stats }, { stats, choice: { boots: String(sorcerer) } }]) {
+      const first = recommendBuild({ data, champion: cassiopeia, threat, mode, ...more });
+      const me = { ...game.me, champion: cassiopeia, items: [{ id: first.order[0]!.item.id, name: first.order[0]!.item.name }] };
+      const plan = recommendBuild({ data, champion: cassiopeia, threat, mode, me, gold: 1200, ...more });
+      const shop = shopAdvice({ data, plan, game: { ...game, me, gold: 1200, gameTime: 300 }, mode, threat });
+      expect(plan.order).toHaveLength(6);
+      expect(plan.boots).toBeUndefined();
+      expect([...plan.bootsAlternatives, ...plan.bootsOptions]).toEqual([]);
+      expect(plan.order.some((r) => r.item.tags.includes("Boots"))).toBe(false);
+      expect(plan.next!.rec.kind).not.toBe("boots");
+      expect(buildItemSetBlocks(plan).map((b) => b.type)).not.toContain("Boots");
+      expect(shop.buyNow.some((b) => data.items.get(Number(b.itemId))!.tags.includes("Boots"))).toBe(false);
+      expect(shop.tips.join()).not.toMatch(/boots/i);
+    }
+  });
+
+  it("leaves everyone else's boots alone", () => {
+    const plan = recommendBuild({ data, champion: findChampion(data, "Ahri")!, threat, mode: "aram" });
+    expect(plan.order).toHaveLength(6);
+    expect(plan.order[1]!.kind).toBe("boots");
   });
 });

@@ -4,7 +4,7 @@
 // All player names here are made up.
 
 import type { Page } from "@playwright/test";
-import { act, emit, expect, liveGame, storeValue, test } from "./support";
+import { act, emit, expect, liveGame, riftGame, storeValue, test } from "./support";
 
 const dialogOf = (page: Page) => page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
 
@@ -112,14 +112,43 @@ test("a recorded game gets everyone's end-of-game stats: post-game Stats tab and
   expect(await storeValue<number>(page, "(s) => s.history.length")).toBe(1);
 });
 
-test("a remake's stats block, or one for another game, isn't added", async ({ start }) => {
+const over = (game: ReturnType<typeof liveGame>) => ({ ...game, events: { Events: [{ EventName: "GameEnd", Result: "Lose" }] } });
+
+test("the stats block of another game, remade or not, leaves the recorded one alone", async ({ start }) => {
   const page = await start();
-  await emit(page, "live-game", { ...liveGame(), events: { Events: [{ EventName: "GameEnd", Result: "Win" }] } });
+  await emit(page, "live-game", over(liveGame()));
   await expect.poll(() => storeValue<number>(page, "(s) => s.history.length")).toBe(1);
-  await emit(page, "eog-stats", { ...eogBlock(), gameEndedInEarlySurrender: true });
   await emit(page, "eog-stats", { ...eogBlock(), gameLength: 1900 });
+  await emit(page, "eog-stats", { ...eogBlock(), gameLength: 190, gameEndedInEarlySurrender: true });
   await page.waitForTimeout(200);
+  expect(await storeValue<number>(page, "(s) => s.history.length")).toBe(1);
   expect(await storeValue<boolean>(page, "(s) => !!s.history[0].players")).toBe(false);
+  await expect(dialogOf(page)).toBeVisible();
+});
+
+test("a remake leaves the history and its summary closes", async ({ start }) => {
+  const page = await start();
+  const game = liveGame();
+  game.gameData.gameTime = 200;
+  await emit(page, "live-game", over(game));
+  await expect(dialogOf(page)).toBeVisible();
+  await emit(page, "eog-stats", { ...eogBlock(), gameLength: 195, gameEndedInEarlySurrender: true });
+  await expect(dialogOf(page)).toBeHidden();
+  expect(await storeValue<number>(page, "(s) => s.history.length")).toBe(0);
+  await emit(page, "live-game-ended", null);
+  await emit(page, "live-game", over(game));
+  await page.waitForTimeout(200);
+  expect(await storeValue<number>(page, "(s) => s.history.length")).toBe(0);
+});
+
+test("a Rift game that ends in the first minutes is a remake, whatever the client says", async ({ start }) => {
+  const page = await start();
+  const game = riftGame();
+  game.gameData.gameTime = 200;
+  await emit(page, "live-game", over(game));
+  await page.waitForTimeout(300);
+  expect(await storeValue<number>(page, "(s) => s.history.length")).toBe(0);
+  await expect(dialogOf(page)).toBeHidden();
 });
 
 test("demo post-game: Stats tab at 820px wide scrolls inside its frame, stat names stay put", async ({ start }) => {

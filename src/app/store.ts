@@ -46,7 +46,7 @@ import { NEW_TRACKER, stepPick, type PickTracker } from "../engine/pickDetect";
 import { decodeBuild } from "../engine/shareCode";
 import { parseAccount, savedAccount, type Account } from "../engine/account";
 import { fetchClientGames, parseClientHistory, sameGame } from "../engine/clientHistory";
-import { eogRecordIndex, parseEogBlock, withEog, type EogGame } from "../engine/eogStats";
+import { eogRecordIndex, parseEogBlock, remakeRecordIndex, withEog, type EogGame } from "../engine/eogStats";
 import { normalizeSession, sessionHasPicks, sessionIdentity, sessionMatches, sessionSignature, SESSION_VERSION, type SavedSession } from "../engine/gameSession";
 import { defaultWebSource, fallbackNotice, resolveSource, selectedSource, sourcesForMode, type DataSourceId, type SourceResolution } from "../engine/dataSource";
 import { parseLiveGame, withArenaTeam, withQuestBoots, type AllGameDataRaw } from "../engine/live";
@@ -2127,9 +2127,12 @@ export function myOpggLink(settings: Pick<Settings, "myRiotId" | "myRegion">): s
   return settings.myRiotId && settings.myRegion ? profileUrl(settings.myRiotId, settings.myRegion) : undefined;
 }
 
+const RIFT_REMAKE_BEFORE_S = 300;
+
 async function recordMatch(snap: GameSnapshot) {
   const champ = snap.me.champion;
   if (!champ || !snap.ended) return;
+  if (modeFromGameMode(snap.gameMode) === "sr" && snap.gameTime < RIFT_REMAKE_BEFORE_S) return;
   const rec: MatchRecord = {
     id: `${Date.now()}-${champ.id}`,
     date: new Date().toISOString(),
@@ -2171,27 +2174,38 @@ function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch"
 
 /** Add a finished game to History and open its post-game summary (if that's on). */
 async function saveGameRecord(rec: MatchRecord) {
+  const early = pendingEog && Date.now() - pendingEog.at < 10 * 60_000 ? pendingEog.eog : undefined;
+  if (early && remakeRecordIndex([rec], early) === 0) return;
   const history = [...state.history, rec];
   set({ history, postGame: state.settings.showPostGame ? rec : null });
   if (state.settings.showPostGame) void bridge.showOverlay();
   await bridge.saveHistory(history).catch((e) => bridge.diagNote("ui", `match history not saved: ${String(e)}`.slice(0, 300)));
   // End-of-game stats that came in before the record: add them now; else read them in a moment.
-  const early = pendingEog && Date.now() - pendingEog.at < 10 * 60_000 ? pendingEog.eog : undefined;
   if (!(early && (await attachEog(early)))) void readEogStats(rec.id);
 }
 
 // ------------------------------------------------------------------ end-of-game stats (everyone)
 
-/** End-of-game stats that arrived before their game was recorded. */
+/** End-of-game stats that arrived before their game was recorded, or the last remake. */
 let pendingEog: { eog: EogGame; at: number } | null = null;
 
 function onEogStats(raw: unknown) {
   if (!state.data) return;
   const eog = parseEogBlock(raw, state.data.championsByKey);
-  if (!eog || eog.remake) return;
+  if (!eog) return;
+  if (eog.remake) return void dropRemake(eog);
   void attachEog(eog).then((done) => {
     if (!done) pendingEog = { eog, at: Date.now() };
   });
+}
+
+async function dropRemake(eog: EogGame) {
+  pendingEog = { eog, at: Date.now() };
+  const rec = state.history[remakeRecordIndex(state.history, eog)];
+  if (!rec) return;
+  const history = state.history.filter((m) => m !== rec);
+  set({ history, ...(state.postGame?.id === rec.id ? { postGame: null } : {}) });
+  await bridge.saveHistory(history);
 }
 
 /** Add the game's players to its record (and the open post-game summary). False: no such game. */
@@ -2220,7 +2234,8 @@ async function readEogStats(id: string) {
     if (!data) continue;
     try {
       const eog = parseEogBlock(await bridge.lcuEogStats(), data.championsByKey);
-      if (eog && !eog.remake && (await attachEog(eog))) return;
+      if (eog?.remake) await dropRemake(eog);
+      else if (eog && (await attachEog(eog))) return;
     } catch {
       /* no stats block yet, or the client is closed */
     }

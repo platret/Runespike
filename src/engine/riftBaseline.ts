@@ -1,4 +1,4 @@
-import { RIFT_BUILDS, RIFT_TEMPLATES, SUPPORT_TANK, type RiftBuild } from "../data/riftBuilds";
+import { RIFT_BUILDS, RIFT_TEMPLATES, ROLE_START, SUPPORT_TANK, type RiftBuild } from "../data/riftBuilds";
 import { itemsKey, laterSlots, shareOf, type BuildChoice } from "./options";
 import type { BaselineSource, Role } from "./pickTypes";
 import { norm } from "./text";
@@ -107,7 +107,7 @@ const unique = (items: Item[]) => items.filter((it, i) => items.findIndex((x) =>
 export function baselineFor(data: StaticData, champion: Champion, role: Role, ownedIds: number[], stats?: ChampionStats, { style, choice }: ChosenBuild = {}): Baseline {
   const owned = new Set(ownedIds.map((id) => data.items.get(id)?.name ?? ""));
   const { build, source } = bundled(champion, role, owned, style);
-  const own: Baseline = { source, label: build.label, core: resolve(data, build.core), flex: resolve(data, build.flex), boots: resolve(data, build.boots), start: resolve(data, build.start) };
+  const own: Baseline = { source, label: build.label, core: resolve(data, build.core), flex: resolve(data, build.flex), boots: resolve(data, build.boots), start: resolve(data, ROLE_START[role] ?? build.start) };
   const finished = stats?.source === "opgg" && !style ? playedCores(data, stats) : [];
   if (!stats || !finished.length) return own;
   const matches = (items: Item[]) => items.filter((it) => owned.has(it.name)).length;

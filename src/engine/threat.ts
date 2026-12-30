@@ -27,6 +27,7 @@ export interface ThreatReport {
   poke: number;
   suppress: string[]; // champions with suppression
   meters: ThreatMeter[];
+  suppressors: number;
   assassinsAd: number;
   assassinsAp: number;
   /** Who the burst comes from, by damage type. */
@@ -34,6 +35,7 @@ export interface ThreatReport {
   burstAp: string[];
 }
 
+const TEAM = 5;
 const BURST_AD = new Set(["ad_assassin"]);
 const BURST_AP = new Set(["ap_assassin", "mage_burst"]);
 
@@ -123,7 +125,8 @@ export function analyzeEnemies(enemies: PlayerState[]): ThreatReport {
     attackSpeed: "Attack speed",
     poke: "Poke",
   };
-  const val = (k: ThreatKey) => clamp(m[k].v / scale[k]);
+  const perTeam = TEAM / Math.max(TEAM, enemies.length);
+  const val = (k: ThreatKey) => clamp((m[k].v * perTeam) / scale[k]);
   const meters: ThreatMeter[] = (Object.keys(m) as ThreatKey[]).map((k) => ({
     key: k,
     label: labels[k],
@@ -144,8 +147,9 @@ export function analyzeEnemies(enemies: PlayerState[]): ThreatReport {
     poke: val("poke"),
     suppress,
     meters,
-    assassinsAd,
-    assassinsAp,
+    suppressors: Math.round(suppress.length * perTeam),
+    assassinsAd: Math.round(assassinsAd * perTeam),
+    assassinsAp: Math.round(assassinsAp * perTeam),
     burstAd,
     burstAp,
   };

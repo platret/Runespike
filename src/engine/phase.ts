@@ -396,7 +396,7 @@ export function shopAdvice(ctx: ShopContext): ShopAdvice {
     gold,
     buyNow: buys.slice(0, MAX_BUYS),
     ...(saveFor ? { saveFor } : {}),
-    tips: inGameTips({ ctx, phase, fullBuild, ownsBoots: ownsBoots || !!plan?.boots?.waits || !!plan?.boots?.owned, owned, wantAntiheal, antihealComp, healSources, completedOwned }),
+    tips: inGameTips({ ctx, phase, fullBuild, ownsBoots: ownsBoots || (!!plan && (!plan.boots || !!plan.boots.waits || !!plan.boots.owned)), owned, wantAntiheal, antihealComp, healSources, completedOwned }),
   };
 }
 
@@ -495,7 +495,7 @@ function inGameTips(a: {
     }
   } else if (mode === "arena") {
     if (phase === "early") add("Early rounds: one completed item beats several components");
-    else if (phase === "mid") add("Mid rounds: complete boots and your second and third items");
+    else if (phase === "mid") add(plan && !plan.boots ? "Mid rounds: complete your second and third items" : "Mid rounds: complete boots and your second and third items");
     else add("Late rounds: spend every round's gold, anvils when full");
     add("Gold arrives every round, so spend it all in each shop phase");
   } else {

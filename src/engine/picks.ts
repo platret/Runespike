@@ -1,7 +1,8 @@
-import { investedGold } from "./build";
+import { investedGold, wearsBoots } from "./build";
 import { REASON_LENGTH, pickItem, readEnemies, type EnemyRead, type NeedKey } from "./enemyRead";
 import type { ItemStat, ItemTraits } from "./itemTraits";
 import type { ItemPick, PickAdvice, PickKind, Role } from "./pickTypes";
+import { questTook, worthOf } from "./live";
 import { baselineFor, roleOf, type Baseline, type ChosenBuild } from "./riftBaseline";
 import { itemRates } from "./itemRates";
 import { bestPart } from "./parts";
@@ -74,7 +75,6 @@ const CARE: Record<Profile, Care> = {
 const ENEMY_WEIGHT = [0.15, 0.3, 0.45, 0.55, 0.6];
 const CORE_WORTH = [1, 0.85, 0.7];
 const BOOTS_WORTH = [0.78, 1.04];
-const BAREFOOT = "Cassiopeia";
 const CARRIES: Profile[] = ["crit", "onhit", "caster"];
 const CARRY_CORE_FIRST = 2;
 const CARRY_FIT = 0.4;
@@ -196,9 +196,10 @@ function blocked(ctx: Context, it: Item): boolean {
   });
 }
 
-function needsBoots(ctx: Context, seen: boolean): boolean {
-  if (seen || ctx.boots || ctx.input.bootsFrom || ctx.champion.id === BAREFOOT) return false;
-  return !(ctx.role === "bot" && (ctx.input.gameTime ?? 0) >= QUEST_BOOTS_AFTER_S && ctx.finished.length > 0);
+function needsBoots(ctx: Context, questBoots: boolean): boolean {
+  if (questBoots || ctx.boots || ctx.input.bootsFrom || !wearsBoots(ctx.champion)) return false;
+  const questTookThem = ctx.role === "bot" && (ctx.input.gameTime ?? 0) >= QUEST_BOOTS_AFTER_S && ctx.finished.length > 0;
+  return !questTookThem || ctx.inventory.some((id) => isPair(ctx.input, id));
 }
 
 function score(ctx: Context, item: Item, kind: PickKind, worth: number): Scored {
@@ -262,7 +263,7 @@ function oddOnCarry(ctx: Context, it: Item): boolean {
   return !!popular && !popular.has(it.id) && CARRIES.includes(ctx.profile) && fitFor(it, ctx.champion.archetype) < CARRY_FIT;
 }
 
-function scoreAll(ctx: Context, bootsSeen: boolean): Scored[] {
+function scoreAll(ctx: Context, questBoots: boolean): Scored[] {
   const { data } = ctx.input;
   const items = [...data.items.values()].filter((it) => traitsOf(it).legendary && !ctx.finished.includes(it) && !blocked(ctx, it));
   const scored = items.flatMap((it) => {
@@ -273,7 +274,7 @@ function scoreAll(ctx: Context, bootsSeen: boolean): Scored[] {
     const fit = ctx.baseline.complete ? 0 : fitFor(it, ctx.champion.archetype);
     return fit >= 0.7 ? score(ctx, it, "fit", 0.45 * fit) : [];
   });
-  if (needsBoots(ctx, bootsSeen)) {
+  if (needsBoots(ctx, questBoots)) {
     const base = BOOTS_WORTH[Math.min(ctx.finished.length, BOOTS_WORTH.length - 1)];
     const pairs = [...data.items.values()].filter((it) => traitsOf(it).bootsTier === 2 && it.sr);
     const usual = (it: Item) => {
@@ -288,8 +289,12 @@ function scoreAll(ctx: Context, bootsSeen: boolean): Scored[] {
   return scored.sort(byScore);
 }
 
+const isSupportItem = (it?: Item) => !!it?.tags.includes("GoldPer") && !traitsOf(it).legendary;
+
 function inventoryFull(ctx: Context): boolean {
-  return ctx.finished.length >= 6 || (ctx.finished.length >= 5 && ctx.boots && ctx.role !== "bot");
+  const supportItem = ctx.inventory.some((id) => isSupportItem(ctx.input.data.items.get(id)));
+  const filled = ctx.finished.length + Number(supportItem);
+  return filled >= 6 || (filled >= 5 && ctx.boots && ctx.role !== "bot");
 }
 
 function keepOrder(fresh: Scored[], previous: number[]): Scored[] {
@@ -347,7 +352,9 @@ export interface SettledPicks {
   owned: string;
   wounds: number;
   start: Item[];
-  bootsSeen: boolean;
+  worth: number;
+  worn?: number;
+  questBoots: boolean;
   order: number[];
   advice: PickAdvice;
 }
@@ -364,26 +371,31 @@ export function settlePicks(previous: SettledPicks | undefined, input: PickInput
   const champion = input.champion ?? input.me.champion;
   const time = input.gameTime ?? 0;
   const game = [champion?.id, ...input.enemies.map((e) => e.champion?.id ?? e.championName).sort()].join("|");
-  if (!champion || input.meUnknown) return { game, time, owned: "", wounds: 0, start: [], bootsSeen: false, order: [], advice: UNKNOWN };
+  if (!champion || input.meUnknown) return { game, time, owned: "", wounds: 0, start: [], worth: 0, questBoots: false, order: [], advice: UNKNOWN };
   const ctx = contextFor(input, champion);
   const owned = ctx.finished
     .map((it) => it.id)
     .sort((a, b) => a - b)
     .join(".");
   const last = previous?.game === game && time >= previous.time ? previous : undefined;
-  const bootsSeen = ctx.boots || !!last?.bootsSeen;
+  const worth = worthOf(input, input.data);
+  const worn = ctx.inventory.find((id) => isPair(input, id));
+  const hidden = !!last && (last.questBoots || (!!last.worn && questTook(last.worn, last.worth - worth, input.data)));
+  const questBoots = ctx.role === "bot" && !worn && hidden;
   const settled = (status: PickAdvice["status"], top: Scored[], more: Scored[]): SettledPicks => ({
     game,
     time,
     owned,
     wounds: ctx.read.needs.wounds.value,
     start: ctx.baseline.start,
-    bootsSeen,
+    worth,
+    worn,
+    questBoots,
     order: top.map((s) => s.item.id),
     advice: { status, top: top.map((s) => s.pick), more: more.map((s) => s.pick), team: ctx.read.team, baseline: ctx.baseline.source },
   });
   if (inventoryFull(ctx)) return settled("full", [], []);
-  const fresh = scoreAll(ctx, bootsSeen);
+  const fresh = scoreAll(ctx, questBoots);
   const steady = last?.owned === owned ? last.order : undefined;
   const { top, more } = split(followBuild(ctx, steady ? keepOrder(fresh, steady) : fresh, steady?.find((id) => !isPair(input, id))));
   const rated = withRates(ctx, [...top, ...more]);

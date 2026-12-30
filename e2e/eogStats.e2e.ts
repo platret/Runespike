@@ -1,12 +1,18 @@
 // Every player's end-of-game stats: the League client's stats block (the `eog-stats` event) is
-// added to the game just recorded, shown in the post-game summary's Stats tab and on the match page
-// in Profile; the demo's post-game sample has them too; Arena lists every team by placement.
+// added to the game just recorded and shown on the match page; Arena lists every team by placement.
 // All player names here are made up.
 
 import type { Page } from "@playwright/test";
 import { act, emit, expect, liveGame, storeValue, test } from "./support";
 
 const dialogOf = (page: Page) => page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
+
+const openStats = async (page: Page, whole = "See the whole game", tab = "Stats") => {
+  await dialogOf(page).getByRole("button", { name: whole }).click();
+  await page.locator(".pf-match").getByRole("tab", { name: tab }).click();
+  return page.locator(".pf-stat-players");
+};
+const showGame = (page: Page, record: unknown) => page.evaluate((r) => (window as unknown as { __nexis: { devHooks: { set: (p: unknown) => void } } }).__nexis.devHooks.set({ postGame: r }), record);
 
 const NAMES = ["Player One", "Player Two", "Player Three", "Player Four", "Player Five", "Player Six", "Player Seven", "Player Eight", "Player Nine", "Player Ten"];
 
@@ -46,13 +52,11 @@ function eogBlock() {
   };
 }
 
-test("a recorded game gets everyone's end-of-game stats: post-game Stats tab and the match page", async ({ start }) => {
+test("a recorded game gets everyone's end-of-game stats on the match page", async ({ start }) => {
   const page = await start();
   await emit(page, "live-game", { ...liveGame(), events: { Events: [{ EventName: "GameEnd", Result: "Win" }] } });
   await expect.poll(() => storeValue<number>(page, "(s) => s.history.length")).toBe(1);
-  const dialog = dialogOf(page);
-  await expect(dialog.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
-  await dialog.getByRole("tab", { name: "Stats" }).click();
+  const dialog = await openStats(page);
   // The client's stats come a little after the game: the tab says so until then.
   await expect(dialog.locator(".eog-empty")).toContainText("Waiting for the League client's end-of-game stats");
 
@@ -97,16 +101,8 @@ test("a recorded game gets everyone's end-of-game stats: post-game Stats tab and
   await expect(cols.nth(1)).toHaveText("Jinx");
   await act(page, "updateSettings", { streamerMode: false });
 
-  await dialog.getByRole("button", { name: "Open in Matches" }).click();
-  await expect(dialog).toBeHidden();
-  const match = page.locator(".pf-match");
-  await match.getByRole("tab", { name: "Stats" }).click();
-  const table = match.locator(".pf-stat-players");
-  // The match page leads with your stats too; the table is still shown (choice remembered).
-  await expect(table.locator('.eogf [data-focus="dmg"] .eogf-rank')).toHaveText("2nd of 10");
-  await expect(table.locator(".eog-player")).toHaveCount(10);
-  await expect(table.locator('[data-stat="cs"] td').first()).toHaveText("40");
-  await expect(match.getByText("Damage to champions").last()).toBeVisible();
+  await expect(dialog.locator('[data-stat="cs"] td').first()).toHaveText("40");
+  await expect(page.locator(".pf-match").getByText("Damage to champions").last()).toBeVisible();
   // A repeat of the same event (the client re-sends it) changes nothing.
   await emit(page, "eog-stats", eogBlock());
   expect(await storeValue<number>(page, "(s) => s.history.length")).toBe(1);
@@ -122,22 +118,25 @@ test("a remake's stats block, or one for another game, isn't added", async ({ st
   expect(await storeValue<boolean>(page, "(s) => !!s.history[0].players")).toBe(false);
 });
 
-test("demo post-game: Stats tab at 820px wide scrolls inside its frame, stat names stay put", async ({ start }) => {
+test("match page: the stats table at 820px wide scrolls inside its frame, stat names stay put", async ({ start }) => {
   const page = await start();
   await page.setViewportSize({ width: 820, height: 700 });
   await act(page, "setDemoStage", "postgame");
-  const dialog = dialogOf(page);
-  await dialog.getByRole("tab", { name: "Stats" }).click();
+  await expect(dialogOf(page)).toBeVisible();
+  const sample = await storeValue<object>(page, "(s) => s.postGame");
+  await act(page, "setDemoStage", null);
+  const game = { ...sample, id: "wide" };
+  await act(page, "importHistory", [game]);
+  await showGame(page, game);
+  const dialog = await openStats(page);
   await expect(dialog.locator(".eogf-rank").first()).toBeVisible();
-  // Your stats fit the dialog: nothing spills sideways.
-  const body0 = dialog.locator(".pg-body");
-  expect(await body0.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const body = page.locator("main.content");
+  expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await dialog.getByRole("button", { name: "Show all players" }).click();
   await expect(dialog.locator(".eog-player")).toHaveCount(10);
   await expect(dialog.locator(".eog-team-mine")).toHaveText("Your team");
   await expect(dialog.locator('[data-stat="shield"]')).toHaveCount(1);
-  // Nothing spills out of the dialog sideways; the table scrolls inside its own frame.
-  const body = dialog.locator(".pg-body");
+  // Nothing spills out sideways; the table scrolls inside its own frame.
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const wrap = dialog.locator(".eog-wrap");
   const label = dialog.locator('[data-stat="kda"] th');
@@ -173,9 +172,10 @@ function arenaRecord() {
 
 test("Arena: every team by placement, yours first; in Spanish", async ({ start }) => {
   const page = await start({ settings: { language: "es" } });
-  await page.evaluate((r) => (window as unknown as { __nexis: { devHooks: { set: (p: unknown) => void } } }).__nexis.devHooks.set({ postGame: r }), arenaRecord());
-  const dialog = dialogOf(page);
-  await dialog.getByRole("tab", { name: "Estadísticas" }).click();
+  const game = arenaRecord();
+  await act(page, "importHistory", [game]);
+  await showGame(page, game);
+  const dialog = await openStats(page, "Ver la partida completa", "Estadísticas");
   // Your team's placement up top; your damage against your teammates and the other teams.
   await expect(dialog.locator('[data-focus="place"]')).toContainText("3.º de 6");
   const dmg = dialog.locator('.eogf [data-focus="dmg"]');
@@ -196,11 +196,6 @@ test("a game without the client's stats says so on the match page", async ({ sta
   const page = await start();
   const old = { ...arenaRecord(), id: "old-1", gameMode: "KIWI", players: undefined, date: new Date(Date.now() - 86_400_000).toISOString() };
   await act(page, "importHistory", [old]);
-  await page.evaluate((r) => (window as unknown as { __nexis: { devHooks: { set: (p: unknown) => void } } }).__nexis.devHooks.set({ postGame: r }), old);
-  const dialog = dialogOf(page);
-  await dialog.getByRole("tab", { name: "Stats" }).click();
-  await expect(dialog.locator(".eog-empty")).toContainText("weren't saved for this game");
-  await dialog.getByRole("button", { name: "Open in Matches" }).click();
-  await page.locator(".pf-match").getByRole("tab", { name: "Stats" }).click();
-  await expect(page.locator(".pf-stat-players .eog-empty")).toContainText("weren't saved for this game");
+  await showGame(page, old);
+  await expect((await openStats(page)).locator(".eog-empty")).toContainText("weren't saved for this game");
 });

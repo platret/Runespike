@@ -194,7 +194,7 @@ export function coreTiming(m: MatchRecord, data: StaticData | null | undefined):
   return sum?.firstItemAt !== undefined ? tf("First item at {time}", { time: clock(sum.firstItemAt) }) : undefined;
 }
 
-const FOLLOWED: Record<Followed, string> = { first: "Runespike's top pick", listed: "In Runespike's top 3", own: "Your own pick" };
+const FOLLOWED: Record<Followed, string> = { first: "As advised", listed: "In the top 3", own: "Your own pick" };
 
 export function BuiltItems({ record: m, data, core }: { record: MatchRecord; data: StaticData | null | undefined; core?: Set<string> }) {
   const rows = useMemo(() => {

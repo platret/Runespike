@@ -18,11 +18,22 @@ What Runespike took from a look at [iTero](https://www.itero.gg) and [Porofessor
 | Your stats | CS, deaths, kill participation and vision as trends with a rolling average | Matches |
 | Tier list | Bars for pick and ban rate | Champions |
 
+## Done in 2.6.0
+
+| | What | Where |
+|---|---|---|
+| Champions | Your pool: which three champions cover the most enemies in your lane, and the best swap | Champions |
+| After a game | The report card uses real players from your lobbies for farming, deaths and vision, and shows your lane opponent's numbers | Popup, match page |
+| After a game | Which items Runespike suggested and which were your own, and your win rate with both | Match page, Your stats |
+| Cleaner | One page per game instead of two, and a short popup right after it | Matches |
+| Cleaner | The Play page is only about playing. Switches live on the Overlay page and in Settings, each in one place | Play, Overlay, Settings |
+| Cleaner | One champion list with cards, tiers and a table | Champions |
+| Cleaner | The match window shows what to buy and how to play your lane first, and no longer lists runes during the game | Your match |
+
 ## Later
 
-- Champion pool: which three champions cover the most enemy picks in your lane.
 - Draft practice: build both teams by hand and see the comparison, without a game.
-- Check the yardsticks of the report card against real games. They are our own estimate for now.
+- Real yardsticks for kill participation and damage. League only shares those for your own games.
 
 ## Not possible, or not allowed
 

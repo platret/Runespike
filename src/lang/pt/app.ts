@@ -1932,7 +1932,7 @@ const words: Words = {
   "See the whole game": "Ver a partida completa",
   "Fix this before you play": "Resolva isto antes de jogar",
   "Typical {n}": "Típico {n}",
-  "you {n}": "você {n}",
+  "your average {n}": "sua média {n}",
   "The yardsticks are Runespike's own, not Riot's.": "Os parâmetros são do Runespike, não da Riot.",
   "Graded as {role}, against players from your own games": "Avaliado como {role}, contra jogadores das suas próprias partidas",
   "Graded as {role}": "Avaliado como {role}",
@@ -1940,8 +1940,8 @@ const words: Words = {
   "Few games prove nothing, give it time": "Poucas partidas não provam nada, dê tempo",
   "You mostly followed it": "Você seguiu quase sempre",
   "You mostly bought your own thing": "Você comprou quase sempre do seu jeito",
-  "Runespike's top pick": "A primeira opção do Runespike",
-  "In Runespike's top 3": "No top 3 do Runespike",
+  "As advised": "Como aconselhado",
+  "In the top 3": "No top 3",
   "Your own pick": "Escolha sua",
 };
 

@@ -119,7 +119,10 @@ export function poolReport(pool: Champion[], o: PoolInput): PoolReport {
       .sort((a, b) => b.winRate - a.winRate);
     return { champion, share, answers, covered: (answers[0]?.winRate ?? 0) >= GOOD };
   });
-  return { foes, coverage: foes.reduce((sum, f) => sum + (f.covered ? f.share : 0), 0) };
+  const listed = new Set(Object.values(o.matchups).flatMap((table) => (table ?? []).map((m) => resolveChampionId(m.championKey, o.data))));
+  const shareOf = (list: PoolFoe[]) => list.reduce((sum, f) => sum + f.share, 0);
+  const all = shareOf(foes.filter((f) => listed.has(f.champion.id)));
+  return { foes, coverage: all ? shareOf(foes.filter((f) => f.covered)) / all : 0 };
 }
 
 export function bestSwap(pool: Champion[], candidates: Champion[], o: PoolInput): PoolSwap | undefined {

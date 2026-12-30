@@ -419,7 +419,6 @@ test("game end shows the post-game summary with timeline", async ({ start }) => 
   const dialog = page.getByRole("dialog").filter({ has: page.locator("#pg-title") });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("#pg-title")).toBeVisible();
-  await expect(dialog.locator(".gtl-plot svg[role=img]")).toBeVisible();
   const samples = await storeValue<number>(page, "(s) => s.history.at(-1)?.timeline?.samples.length ?? 0");
   expect(samples).toBeGreaterThan(5);
   // A lost poll, then the end screen answering again: the game isn't recorded twice.
@@ -453,6 +452,8 @@ test("game end shows the post-game summary with timeline", async ({ start }) => 
   await nav(page, "Matches").click();
   await expect(page.locator(".hi-totals")).toContainText("CS / min3.0");
   await expect(page.locator(".hi-kda").first()).toContainText("3.0 CS/m");
+  await page.locator(".hi-match").first().click();
+  await expect(page.locator(".pf-match .gtl-plot svg[role=img]")).toBeVisible();
 });
 
 test("settings sections render, including mocked diagnostics", async ({ start }) => {

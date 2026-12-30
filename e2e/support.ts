@@ -214,6 +214,8 @@ export async function sampleStage(page: Page, name: string) {
   await choose(page, "Stage", name);
 }
 
+export const showView = (page: Page, name: "Cards" | "Tiers" | "Table") => page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name }).click();
+
 export async function runCommand(page: Page, query: string) {
   await page.keyboard.press("Control+k");
   await page.getByRole("textbox", { name: "Search commands" }).fill(query);

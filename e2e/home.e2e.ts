@@ -106,7 +106,7 @@ test("how to play is written for the champion, and melee carries get no ranged t
   await expect(text).toContainText("Melee carry");
   for (const id of ["Nilah", "Tryndamere", "MasterYi"]) {
     await show(id);
-    await expect(page.locator(".view-guide-embedded")).toBeVisible();
+    await expect(page.locator(".view-guide")).toBeVisible();
     await expect(text).not.toContainText(/max range|Kite back/);
   }
   await show("Vayne");

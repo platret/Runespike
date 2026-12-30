@@ -1,11 +1,7 @@
 // Guide page facts derived from data the app already has: a champion's strengths / weaknesses and
-// power curve (curated champion + composition knowledge), the champion grid for the guide's start
-// page (Riot class tags + the mode's tier list) and your own record on a champion (match history).
-// Pure: no statistics are invented here — numbers come from the tier list or your history.
+// power curve (curated champion + composition knowledge) and your own record on a champion (match history).
 
 import { championAxes, curveOf, type CompChampion } from "./comp";
-import { searchChampions } from "./championSearch";
-import { compareTierRows, findTierRow, rowsForPosition, type ChampionTierRow } from "./sources/tierlists";
 import type { Champion, MatchRecord } from "./types";
 
 // ------------------------------------------------------------------ strengths / weaknesses
@@ -61,48 +57,6 @@ export function championProfile(c: CompChampion & Pick<Champion, "ranged" | "tra
   return { axes, curve, peak, strengths: s.slice(0, 4), weaknesses: w.slice(0, 4) };
 }
 
-// ------------------------------------------------------------------ start page grid
-
-export type GridSort = "tier" | "name" | "winrate";
-/** Riot class tags offered as filters. */
-export const CLASS_TAGS = ["Assassin", "Fighter", "Mage", "Marksman", "Support", "Tank"] as const;
-export type ClassTag = (typeof CLASS_TAGS)[number];
-
-interface GridEntry {
-  champion: Champion;
-  /** Tier-list row for the mode (and role), when the tier list has the champion. */
-  row?: ChampionTierRow;
-}
-
-interface GridOptions {
-  query?: string;
-  /** Riot class tag; undefined = all. */
-  tag?: ClassTag;
-  /** Summoner's Rift role: only champions the tier list has in that role. */
-  position?: string;
-  sort?: GridSort;
-}
-
-/** Every champion for the guide grid: filtered by name / class / role and sorted by tier, win rate or name. */
-export function guideGrid(champions: Champion[], rows: ChampionTierRow[] | undefined, o: GridOptions = {}): GridEntry[] {
-  let list = o.tag ? champions.filter((c) => c.tags.includes(o.tag!)) : champions;
-  const q = o.query?.trim();
-  if (q) list = searchChampions(q, list, list.length);
-  const pool = o.position && rows?.length ? rowsForPosition(rows, o.position) : undefined;
-  const inRole = pool && pool !== rows ? new Set(pool.map((r) => r.championKey)) : undefined;
-  if (inRole) list = list.filter((c) => inRole.has(c.id));
-  const entries = list.map((champion): GridEntry => ({ champion, row: findTierRow(rows, champion.id, inRole ? o.position : undefined) }));
-  const sort = o.sort ?? "tier";
-  // A typed search keeps the search's relevance order; otherwise sort as asked.
-  if (q) return entries;
-  const byName = (a: GridEntry, b: GridEntry) => a.champion.name.localeCompare(b.champion.name);
-  if (sort === "name") return entries.sort(byName);
-  return entries.sort((a, b) => {
-    if (!a.row || !b.row) return a.row ? -1 : b.row ? 1 : byName(a, b);
-    return (sort === "winrate" ? b.row.winRate - a.row.winRate : compareTierRows(a.row, b.row)) || byName(a, b);
-  });
-}
-
 // ------------------------------------------------------------------ your record
 
 interface ChampionRecord {
@@ -128,13 +82,4 @@ export function championRecord(history: MatchRecord[], championId: string): Cham
     if (!r.last || Date.parse(m.date) > Date.parse(r.last)) r.last = m.date;
   }
   return r;
-}
-
-/** Your most-played champions (games, then latest game). */
-export function yourChampions(history: MatchRecord[], known: (id: string) => boolean, limit = 8): Array<{ id: string } & ChampionRecord> {
-  const ids = [...new Set(history.map((m) => m.champion))].filter(known);
-  return ids
-    .map((id) => ({ id, ...championRecord(history, id) }))
-    .sort((a, b) => b.games - a.games || Date.parse(b.last ?? "") - Date.parse(a.last ?? ""))
-    .slice(0, limit);
 }

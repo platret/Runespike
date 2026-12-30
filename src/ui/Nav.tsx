@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties } from "react";
-import { actions, gameHasOwnWindow, liveTabAvailable, sectionOf, useApp, useDerived, useLookup, type Section, type Tab } from "../app/store";
+import { actions, championsMode, gameHasOwnWindow, hasAugments, liveTabAvailable, sectionOf, useApp, useDerived, useLookup, type Section, type Tab } from "../app/store";
 import { rankLabel } from "../engine/sources/opggProfile";
 import { t, tf } from "../i18n";
 import { displayPatch } from "./format";
@@ -156,28 +156,21 @@ export function Nav() {
 }
 
 const CHAMPION_TABS: Array<{ id: Tab; label: string }> = [
-  { id: "build", label: "Champions" },
-  { id: "tiers", label: "Tier list" },
+  { id: "champions", label: "Champions" },
   { id: "pool", label: "Your pool" },
   { id: "augments", label: "Augments" },
 ];
 
-export function ChampionsTabs({ augments }: { augments: boolean }) {
+export function ChampionsTabs() {
   const tab = useApp((s) => s.tab);
-  const derived = useDerived();
+  const augments = useApp((s) => hasAugments(championsMode(s)));
+  const own = useDerived().baseChampion;
   const lookup = useLookup();
-  const mode = lookup ? "explore" : derived.mode;
-  const baseChampion = lookup ? lookup.champion : derived.baseChampion;
-  const onChampionPage = tab === "build" || tab === "guide";
-  if (sectionOf(tab) !== "champions" || (onChampionPage && baseChampion)) return null;
-  const open = (next: Tab) =>
-    fadeOver(() => {
-      if (next === "build" && mode === "explore") actions.setExploreChampion("");
-      actions.setTab(next);
-    });
+  const champion = lookup ? lookup.champion : own;
+  if (sectionOf(tab) !== "champions" || (tab === "build" && champion)) return null;
   return (
     <div className="page-tabs">
-      <SectionTabs<Tab> sections={CHAMPION_TABS.filter((x) => x.id !== "augments" || augments || tab === "augments")} value={onChampionPage ? "build" : tab} onChange={open} label="Champion pages" idPrefix="champions" />
+      <SectionTabs<Tab> sections={CHAMPION_TABS.filter((x) => x.id !== "augments" || augments || tab === "augments")} value={tab === "build" ? "champions" : tab} onChange={openTab} label="Champion pages" idPrefix="champions" />
     </div>
   );
 }

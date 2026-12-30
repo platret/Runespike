@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { actions, useApp, type Derived } from "../app/store";
+import { useApp, type Derived } from "../app/store";
 import { analyzeComp } from "../engine/comp";
 import { readEnemies } from "../engine/enemyRead";
 import { gamePlan, type GamePlanPoint } from "../engine/gamePlan";
@@ -14,13 +14,12 @@ import { threatLevel } from "../engine/threatLevel";
 import type { Champion, PlayerState, StaticData } from "../engine/types";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
-import { Empty, LEVEL_LABEL, LEVEL_TONE, Meter } from "../ui/controls";
+import { LEVEL_LABEL, LEVEL_TONE, Meter } from "../ui/controls";
 import { ARCHETYPE_LABEL } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { IntelFeed } from "../ui/IntelFeed";
 import { ItemIcon } from "../ui/ItemIcon";
-import { PageHeader } from "../ui/PageHeader";
 import { RolesCard } from "../ui/RoleEditor";
 import { RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
@@ -419,49 +418,5 @@ export function PlayersPanel({ d }: { d: Derived }) {
       {facing && <TeamComps d={d} data={data} />}
       {d.mode === "live" && <Scouting d={d} />}
     </>
-  );
-}
-
-export function EnemiesView({ d }: { d: Derived }) {
-  const data = useApp((s) => s.data)!;
-  const playing = inGame(d);
-  if (playing || d.game?.enemies.length)
-    return (
-      <div className="view view-live">
-        <PageHeader title="Players" sub={playing ? undefined : "The enemies you added on the build page."} />
-        {playing ? (
-          <PlayersPanel d={d} />
-        ) : (
-          <>
-            <EnemyTeam d={d} />
-            <Threats d={d} data={data} />
-          </>
-        )}
-      </div>
-    );
-  return (
-    <div className="view view-live">
-      <PageHeader title="Players" />
-      <div className="panel">
-        <Empty
-          title="No enemy team yet"
-          icon="enemies"
-          action={
-            d.mode === "explore" && (
-              <>
-                <button type="button" className="btn btn-sm" onClick={() => actions.setTab("build")}>
-                  {t("Add enemies")}
-                </button>
-                <button type="button" className="btn btn-sm btn-ghost" onClick={() => actions.setDemo(true)}>
-                  {t("Open a sample game")}
-                </button>
-              </>
-            )
-          }
-        >
-          {d.mode === "champselect" ? "Both teams show here when the game loads." : "Start a game to see both teams here, or add enemies on a build page."}
-        </Empty>
-      </div>
-    </div>
   );
 }

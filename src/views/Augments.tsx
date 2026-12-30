@@ -3,7 +3,7 @@ import { tf, t as tx } from "../i18n";
 import { te } from "../i18nText";
 import { augmentTargets, RARITY_ORDER, type AugmentTarget } from "../engine/augmentPlan";
 import { DataSourceBar } from "../ui/DataSourceBar";
-import { MODE_LABEL as GAME_MODE_LABEL, actions, hasAugments, useApp, webKey, type Derived } from "../app/store";
+import { MODE_LABEL as GAME_MODE_LABEL, actions, championsMode, hasAugments, useApp, useDerived, webKey, type Derived, type GameModeKind } from "../app/store";
 import { combosFor, rerollAdvice, synergiesFor, type AugmentScore, type AugmentSynergy } from "../engine/augments";
 import { buildLabel, type AugmentCombo } from "../engine/sources/combos";
 import { statName, type StatCardScore, type StatScore } from "../engine/statPicks";
@@ -16,10 +16,10 @@ import { AugmentTip, AugmentTooltip } from "../ui/GameTips";
 import { ItemIcon } from "../ui/ItemIcon";
 import { RARITY_LABEL } from "../ui/format";
 import { Icon } from "../ui/icons";
-import { ModeSelect } from "../ui/ModeSelect";
 import { Tip } from "../ui/Tip";
 import { PageHeader } from "../ui/PageHeader";
 import { ArenaPlacement } from "../ui/arenaText";
+import { ModeScope, PageMode } from "../ui/championControls";
 import { AugmentIcon } from "../ui/AugmentIcon";
 import "./augments.css";
 
@@ -699,82 +699,61 @@ function ChampionButton({ d }: { d: Derived }) {
   );
 }
 
+const AUGMENT_MODES: GameModeKind[] = ["mayhem", "arena"];
+
 function AugmentsHeader({ d }: { d: Derived }) {
   const updatedAt = useApp((s) => (s.settings.webStats ? s.web.fetchedAt : undefined));
   const name = (d.champion ?? d.baseChampion)?.name;
-  const has = hasAugments(d.gameMode);
   const style = d.variants.length > 1 && d.variant ? ` (${d.variant.label})` : "";
   return (
     <PageHeader
       title="Augments"
-      sub={
-        !has
-          ? undefined
-          : name
-            ? tf("Which ones to take on {name} in {mode}.", { name: name + style, mode: tx(GAME_MODE_LABEL[d.gameMode]) })
-            : "Pick a champion to see every augment rated for it."
-      }
-      updatedAt={has ? updatedAt : undefined}
+      sub={name && tf("Which ones to take on {name} in {mode}.", { name: name + style, mode: tx(GAME_MODE_LABEL[d.gameMode]) })}
+      updatedAt={updatedAt}
     >
       <ChampionButton d={d} />
-      <ModeSelect mode={d.gameMode} />
+      <PageMode mode={d.gameMode} modes={AUGMENT_MODES} />
     </PageHeader>
   );
 }
 
-export function AugmentsView({ d, embedded = false }: { d: Derived; embedded?: boolean }) {
+export function AugmentsView() {
+  const mode = useApp((s) => {
+    const picked = championsMode(s);
+    return hasAugments(picked) ? picked : "mayhem";
+  });
+  return (
+    <ModeScope mode={mode}>
+      <AugmentsPage />
+    </ModeScope>
+  );
+}
+
+function AugmentsPage() {
+  const d = useDerived();
   const ctx = useSynergyContext(d);
   const note = useRatingNote(d);
   const loading = useApp((s) => (d.baseChampion && s.settings.webStats ? s.web.champions[webKey(d.gameMode, d.baseChampion.id, d.position)] === "loading" : false));
   const champion = d.baseChampion;
-  const has = hasAugments(d.gameMode);
   return (
     <div className="view">
-      {!embedded && <AugmentsHeader d={d} />}
-      {has && <ScanBar />}
+      <AugmentsHeader d={d} />
+      <ScanBar />
       <StatOfferPanel d={d} />
       <AugmentOfferPanel d={d} ctx={ctx} />
-      {!has ? (
-        !d.offeredRanked.length &&
-        !d.statOfferRanked.length && (
-          <div className="panel">
-            <Empty
-              title={tf("No augments in {mode}", { mode: tx(GAME_MODE_LABEL[d.gameMode]) })}
-              icon="augments"
-              action={
-                <>
-                  <button type="button" className="btn btn-primary" onClick={() => actions.setMode("mayhem")}>
-                    {tx("Switch to ARAM: Mayhem")}
-                  </button>
-                  <button type="button" className="btn" onClick={() => actions.setMode("arena")}>
-                    {tx("Switch to Arena")}
-                  </button>
-                </>
-              }
-            >
-              {tx("Only ARAM: Mayhem and Arena have augments. Switch the mode to see them rated for your champion.")}
-            </Empty>
-          </div>
-        )
+      <MyAugments d={d} />
+      {champion && !loading && <LookForNext ranked={d.allRanked} ctx={ctx} championName={champion.name} />}
+      {loading && d.statsProvider !== "riot" ? (
+        <SkeletonCard title="Tier list" rows={5} label={tf("Rating augments for {name}…", { name: champion?.name ?? tx("your champion") })} />
       ) : (
-        <>
-          <MyAugments d={d} />
-          {champion && !loading && <LookForNext ranked={d.allRanked} ctx={ctx} championName={champion.name} />}
-          {loading && d.statsProvider !== "riot" ? (
-            <SkeletonCard title="Tier list" rows={5} label={tf("Rating augments for {name}…", { name: champion?.name ?? tx("your champion") })} />
-          ) : (
-            <TierList ranked={d.allRanked} ctx={ctx} note={note} />
-          )}
-          {ctx.combos?.length && champion && d.gameMode === "mayhem" ? <CombosCard ctx={ctx} championName={champion.name} /> : null}
-          {champion && <StatPriority ranked={d.statPriority} championName={champion.name} />}
-          {!embedded && (
-            <footer className="aug-foot">
-              {d.gameMode === "arena" && <ArenaPlacement stats={d.championStats} />}
-              <DataSourceBar d={d} />
-            </footer>
-          )}
-        </>
+        <TierList ranked={d.allRanked} ctx={ctx} note={note} />
       )}
+      {ctx.combos?.length && champion && d.gameMode === "mayhem" ? <CombosCard ctx={ctx} championName={champion.name} /> : null}
+      {champion && <StatPriority ranked={d.statPriority} championName={champion.name} />}
+      <footer className="aug-foot">
+        {d.gameMode === "arena" && <ArenaPlacement stats={d.championStats} />}
+        <DataSourceBar d={d} />
+      </footer>
     </div>
   );
 }

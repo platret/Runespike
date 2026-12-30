@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { act, expect, nav, pickOption, ready, storeValue, test } from "./support";
+import { act, expect, nav, pickOption, ready, showView, storeValue, test } from "./support";
 
 const mode = (page: Page) => page.getByRole("button", { name: "Game mode" });
 const pct = (s: string) => Number(s.replace(/[^\d.]/g, ""));
@@ -7,7 +7,7 @@ const pct = (s: string) => Number(s.replace(/[^\d.]/g, ""));
 async function openTiers(page: Page) {
   await act(page, "setExploreChampion", "");
   await nav(page, "Champions").click();
-  await page.getByRole("tab", { name: "Tier list" }).click();
+  await showView(page, "Tiers");
   await expect(page.locator(".tl-row .tl-champ").first()).toBeVisible();
 }
 
@@ -37,9 +37,9 @@ test("Tier list: modes, roles, class filter, sortable table and opening a champi
   const marksmen = await storeValue<string[]>(page, "(s) => s.data.champions.filter((c) => c.tags.includes('Marksman')).map((c) => c.id)");
   expect(shown.length).toBeGreaterThan(0);
   for (const id of shown) expect(marksmen).toContain(id);
-  await expect(page.locator(".tl-sub")).toContainText(`${shown.length} of`);
+  await expect(page.locator(".ch-count")).toContainText(`${shown.length} of`);
 
-  await page.getByRole("radio", { name: "Table" }).click();
+  await showView(page, "Table");
   const table = page.getByRole("table", { name: "Champion tiers" });
   const win = table.getByRole("columnheader", { name: "Win rate" });
   const rates = async () => (await table.locator("tbody .tl-wr .tl-num-v").allInnerTexts()).map(pct);
@@ -60,7 +60,7 @@ test("Tier list: modes, roles, class filter, sortable table and opening a champi
   await expect(page.locator(".ch-name")).toHaveText(await storeValue<string>(page, `(s) => s.data.championsById.get("${id}").name`));
 
   await page.getByRole("button", { name: "All champions" }).click();
-  await page.getByRole("tab", { name: "Tier list" }).click();
+  await expect(table).toBeVisible();
   await expect(mode(page)).toContainText("ARAM");
   expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe(appMode);
 });
@@ -79,10 +79,47 @@ test("Tier list: a champion opens its build, the star only favorites, hover show
   const wrap = page.locator(".tl-chip-wrap").first();
   await wrap.locator(".tl-fav").click();
   await expect.poll(() => storeValue<string[]>(page, "(s) => s.settings.favorites ?? []")).toContain(id);
-  await expect(page.locator(".tl-view")).toBeVisible();
+  await expect(page.locator(".tl-row").first()).toBeVisible();
   await tile.click();
   await expect(page.locator(".ch-hero")).toBeVisible();
   expect(await storeValue<string>(page, "(s) => s.explore.champion")).toBe(id);
+});
+
+test("Champions page: the three views share the role, the search and the class, and the view survives a restart", async ({ start }) => {
+  const page = await start();
+  await act(page, "setMode", "sr");
+  await openTiers(page);
+  const roles = page.getByRole("radiogroup", { name: "Role" });
+  await roles.getByRole("radio", { name: "Jungle" }).click();
+  await pickOption(page, "Class", "Tank");
+  const inTiers = await page.locator(".tl-champ").evaluateAll((els) => els.map((e) => e.getAttribute("data-champion")!).sort());
+  expect(inTiers.length).toBeGreaterThan(0);
+  await showView(page, "Table");
+  await expect(page.locator(".tl-table tbody tr")).toHaveCount(inTiers.length);
+  await showView(page, "Cards");
+  await expect(page.locator(".ch-tile")).toHaveCount(inTiers.length);
+  expect(await page.locator(".ch-tile .portrait").evaluateAll((els) => els.map((e) => e.getAttribute("data-champion")!).sort())).toEqual(inTiers);
+
+  await pickOption(page, "Class", "All classes");
+  await showView(page, "Tiers");
+  await page.getByRole("textbox", { name: "Search champions" }).fill("jinx");
+  await expect(page.locator(".tl-champ")).toHaveCount(1);
+  await expect(page.locator(".ch-count")).toContainText("found in all roles");
+  await page.getByRole("textbox", { name: "Search champions" }).fill("");
+  await roles.getByRole("radio", { name: "All" }).click();
+  const ids = await page.locator(".tl-champ").evaluateAll((els) => els.map((e) => e.getAttribute("data-champion")!));
+  expect(new Set(ids).size).toBe(ids.length);
+
+  await nav(page, "Play").click();
+  await nav(page, "Champions").click();
+  await expect(page.locator(".tl-champ").first()).toBeVisible();
+  await expect(roles.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("nexis:ui.json"))).toContain('"champList":"tiers"');
+  await page.reload();
+  await ready(page);
+  await act(page, "setExploreChampion", "");
+  await nav(page, "Champions").click();
+  await expect(page.locator(".tl-champ").first()).toBeVisible();
 });
 
 test("Tier list: the mode follows a change of the app's mode", async ({ start }) => {
@@ -119,7 +156,7 @@ test("Tier list: the table shows the win-rate change since the previous patch", 
   await act(page, "setMode", "mayhem");
   await seedPreviousPatch(page, "mayhem");
   await openTiers(page);
-  await page.getByRole("radio", { name: "Table" }).click();
+  await showView(page, "Table");
   const table = page.getByRole("table", { name: "Champion tiers" });
   const change = table.getByRole("columnheader", { name: "Change" });
   await expect(table.locator("tbody .tl-delta-up").first()).toBeVisible();

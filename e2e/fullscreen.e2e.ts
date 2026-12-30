@@ -23,7 +23,7 @@ test("fullscreen notice shows on Home and the Live game page, and Hide closes it
   // Hide: gone, also after a page switch...
   await notice(page).getByRole("button", { name: "Hide" }).click();
   await expect(notice(page)).toHaveCount(0);
-  await act(page, "setTab", "tiers");
+  await act(page, "setTab", "champions");
   await expect(notice(page)).toHaveCount(0);
   // ...until League leaves fullscreen and goes back to it.
   await emit(page, "fullscreen-exclusive", false);

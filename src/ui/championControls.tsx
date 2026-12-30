@@ -1,5 +1,5 @@
-import { useEffect, type RefObject } from "react";
-import { MODE_LABEL, actions, getState, looksUp, useApp, webKey, type Derived, type GameModeKind } from "../app/store";
+import { useEffect, type ReactNode, type RefObject } from "react";
+import { DerivedModeProvider, MODE_LABEL, actions, useApp, useDerived, webKey, type Derived, type GameModeKind, type Lookup } from "../app/store";
 import { opggPosition } from "../engine/sources/opgg";
 import { POSITION_LABEL, TIER_POSITIONS, type TierPosition } from "../engine/sources/tierlists";
 import { t as tx } from "../i18n";
@@ -13,13 +13,18 @@ export const ROLE_OPTIONS = TIER_POSITIONS.map((p) => ({ value: p, label: ROLE_L
 
 const MODES: GameModeKind[] = ["sr", "aram", "mayhem", "arena"];
 
-export function setChampionsMode(mode: GameModeKind) {
-  actions.setChampViewMode(mode);
-  actions.setTierViewMode(mode);
+export function PageMode({ mode, modes = MODES, onChange = actions.setChampViewMode }: { mode: GameModeKind; modes?: GameModeKind[]; onChange?: (m: GameModeKind) => void }) {
+  return <Dropdown<GameModeKind> label="Game mode" align="right" value={mode} options={modes.map((m) => ({ value: m, label: MODE_LABEL[m] }))} onChange={onChange} />;
 }
 
-export function PageMode({ mode, onChange = setChampionsMode }: { mode: GameModeKind; onChange?: (m: GameModeKind) => void }) {
-  return <Dropdown<GameModeKind> label="Game mode" align="right" value={mode} options={MODES.map((m) => ({ value: m, label: MODE_LABEL[m] }))} onChange={onChange} />;
+export function ModeScope({ mode, lookup, children }: { mode: GameModeKind; lookup?: Lookup; children: ReactNode }) {
+  const d = useDerived();
+  if (mode === d.gameMode && !lookup) return children;
+  return (
+    <DerivedModeProvider mode={mode} lookup={lookup}>
+      {children}
+    </DerivedModeProvider>
+  );
 }
 
 export type StatsState = "off" | "loading" | "error" | "ready";
@@ -45,13 +50,6 @@ let rolePick: { champion: string; role: string } | undefined;
 export function setRoleFor(champion: string, role: TierPosition | "") {
   rolePick = { champion, role };
   void actions.setSrRole(role);
-}
-
-export function openWithRole(champion: string, mode: GameModeKind, role?: TierPosition) {
-  const looking = looksUp(getState());
-  if (mode === "sr" && role && !looking && role !== opggPosition(getState().lastPosition)) setRoleFor(champion, role);
-  actions.setExploreChampion(champion);
-  if (mode === "sr" && role && looking) actions.setLookup(champion, role);
 }
 
 export function RoleFilter<T extends TierPosition | "all">({ value, onChange, all = false }: { value: T; onChange: (r: T) => void; all?: boolean }) {

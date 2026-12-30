@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { act, emit, expect, liveGame, nav, openHud, openSettings, riftGame, storeValue, test } from "./support";
+import { act, emit, expect, liveGame, nav, openHud, openSettings, riftGame, showView, storeValue, test } from "./support";
 
 const buyNext = (page: Page) => page.getByRole("region", { name: "Buy next" });
 const names = (page: Page) => buyNext(page).getByRole("heading", { level: 3 });
@@ -143,7 +143,7 @@ test("a new install starts with Tab as the key, games not recorded, and Bot as t
   await expect(bot).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("button", { name: /^Jinx,/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Thresh,/ })).toHaveCount(0);
-  await page.getByRole("tab", { name: "Tier list" }).click();
+  await showView(page, "Tiers");
   await expect(bot).toHaveAttribute("aria-checked", "true");
 });
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recentChampions, topPicks } from "./home";
-import type { ChampionTierRow } from "./sources/tierlists";
+import { recentChampions } from "./home";
 import type { MatchRecord } from "./types";
 
 let seq = 0;
@@ -41,22 +40,6 @@ describe("recentChampions", () => {
 
   it("is empty with nothing to go on", () => {
     expect(recentChampions([], [])).toEqual([]);
-  });
-});
-
-describe("topPicks", () => {
-  const row = (championKey: string, tier: ChampionTierRow["tier"], winRate: number, position?: ChampionTierRow["position"], rank?: number): ChampionTierRow => ({
-    championKey,
-    tier,
-    winRate,
-    position,
-    rank,
-  });
-  it("takes the best rows, one per champion, filtered by role", () => {
-    const rows = [row("A", "A", 0.55), row("B", "S", 0.52, "mid", 2), row("C", "S", 0.51, "mid", 1), row("B", "S", 0.5, "top", 1), row("D", "S", 0.53, "top", 2)];
-    expect(topPicks(rows, 2, "mid").map((r) => r.championKey)).toEqual(["C", "B"]);
-    expect(topPicks(rows, 5).map((r) => r.championKey)).toEqual(["C", "B", "D", "A"]);
-    expect(topPicks(undefined)).toEqual([]);
   });
 });
 

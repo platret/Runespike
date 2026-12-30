@@ -68,18 +68,16 @@ import type { ChampionSpell } from "../engine/types";
 import { useEffect, useRef, useState } from "react";
 import type { Champion, ChampionStats, GameSnapshot, MatchRecord, PlayerState, Playstyle, StaticData, StatsDataset } from "../engine/types";
 
-export type Tab = "live" | "champselect" | "home" | "build" | "augments" | "guide" | "tiers" | "pool" | "enemies" | "history" | "overlays" | "settings";
+export type Tab = "live" | "champselect" | "home" | "champions" | "build" | "augments" | "pool" | "history" | "overlays" | "settings";
 export type Section = "play" | "champions" | "matches" | "overlay" | "settings";
 const TAB_SECTION: Record<Tab, Section> = {
   home: "play",
   live: "play",
   champselect: "play",
-  enemies: "play",
+  champions: "champions",
   build: "champions",
-  tiers: "champions",
   pool: "champions",
   augments: "champions",
-  guide: "champions",
   history: "matches",
   overlays: "overlay",
   settings: "settings",
@@ -89,6 +87,7 @@ export const hasAugments = (mode: GameModeKind) => mode === "mayhem" || mode ===
 
 /** Sections of the Champions page. */
 export type ChampSection = "build" | "augments" | "counters" | "guide";
+export type ChampList = "cards" | "tiers" | "table";
 
 /** Pages where you change settings: champ select or a game starting never pulls you away from them
  *  (unless the page was only restored from the last session and not opened since). */
@@ -96,10 +95,10 @@ const keepsTab = (tab: Tab) => !tabRestored && (tab === "settings" || tab === "o
 
 // ------------------------------------------------------------------ last page (ui.json)
 
-/** Where the main window was when it closed: page, Champions section, Profile tab, Settings section. */
 export interface UiPlace {
   tab?: Tab;
   champSection?: ChampSection;
+  champList?: ChampList;
   profileTab?: string;
   settingsSection?: string;
   /** Post-game / match Stats: everyone's table shown under your stats. */
@@ -107,8 +106,14 @@ export interface UiPlace {
 }
 const UI_STORE = "ui.json";
 /** Pages reopened at startup (the Live game page needs a game, so it never is). */
-const RESTORABLE_TABS: readonly Tab[] = ["home", "build", "augments", "guide", "tiers", "pool", "history", "overlays", "settings"];
+const RESTORABLE_TABS: readonly Tab[] = ["home", "champions", "build", "augments", "pool", "history", "overlays", "settings"];
 const CHAMP_SECTIONS: readonly ChampSection[] = ["build", "augments", "counters", "guide"];
+const CHAMP_LISTS: readonly ChampList[] = ["cards", "tiers", "table"];
+const OLD_TABS: Record<string, UiPlace> = {
+  tiers: { tab: "champions", champList: "tiers" },
+  guide: { tab: "build", champSection: "guide" },
+  enemies: { tab: "home" },
+};
 /** The open page came from ui.json and hasn't been picked since: a game starting still takes over. */
 let tabRestored = false;
 let uiPlace: UiPlace = {};
@@ -121,10 +126,11 @@ export function cleanUiPlace(raw: unknown): UiPlace {
   const out: UiPlace = {};
   if (RESTORABLE_TABS.includes(r.tab as Tab)) out.tab = r.tab as Tab;
   if (CHAMP_SECTIONS.includes(r.champSection as ChampSection)) out.champSection = r.champSection as ChampSection;
+  if (CHAMP_LISTS.includes(r.champList as ChampList)) out.champList = r.champList as ChampList;
   if (typeof r.profileTab === "string" && r.profileTab.length < 32) out.profileTab = r.profileTab;
   if (typeof r.settingsSection === "string" && r.settingsSection.length < 32) out.settingsSection = r.settingsSection;
   if (typeof r.eogShowAll === "boolean") out.eogShowAll = r.eogShowAll;
-  return out;
+  return { ...out, ...OLD_TABS[String(r.tab)] };
 }
 
 /** Remember part of the place (written shortly after, once per burst of changes). Main window only. */
@@ -649,14 +655,11 @@ export interface State {
   recovery: { champion: string; mode: string; augments: string[]; gameTime: number } | null;
   /** Champion tier lists per mode (HexMayhem / OP.GG). */
   tierLists: Partial<Record<GameModeKind, TierListState>>;
-  /** Role shown on the Summoner's Rift tier list (defaults to your champ-select role). */
-  tierPosition?: TierPosition;
-  /** Mode picked on the Tiers tab's own mode tabs; only while the app's mode is still `base`. */
-  tierView?: { mode: GameModeKind; base: GameModeKind };
-  /** Mode picked on the Champions page's own mode tabs; only while the app's mode is still `base`. */
+  tierPosition?: TierPosition | "all";
   champView?: { mode: GameModeKind; base: GameModeKind };
   /** Last section opened on the Champions page (remembered in ui.json). */
   champSection?: ChampSection;
+  champList?: ChampList;
   /** Last tab opened on the Profile page (remembered in ui.json). */
   profileTab?: string;
   /** Last section opened in Settings (remembered in ui.json). */
@@ -832,6 +835,11 @@ export function effectiveMode(s: State): GameModeKind {
   if (s.settings.mode !== "auto" && !s.demoStage) return s.settings.mode;
   return detectedMode(s) ?? s.settings.lastMode ?? "sr";
 }
+
+export const championsMode = (s: State): GameModeKind => {
+  const mode = effectiveMode(s);
+  return s.champView?.base === mode ? s.champView.mode : mode;
+};
 
 /** Key for per-mode champion stats in `state.web.champions`. */
 export function webKey(mode: GameModeKind, championId: string, position?: string, vs?: string): string {
@@ -1402,12 +1410,8 @@ export const actions = {
     if (state.demoStage === "postgame") return setDemoStage(null);
     set({ postGame: null });
   },
-  setTierPosition(position: TierPosition) {
+  setTierPosition(position: TierPosition | "all") {
     set({ tierPosition: position });
-  },
-  /** Show another mode's tier list on the Tiers tab (the app's own mode setting stays as it is). */
-  setTierViewMode(mode: GameModeKind) {
-    set({ tierView: { mode, base: effectiveMode(state) } });
   },
   /** Show another mode on the Champions page (the app's own mode setting stays as it is). */
   setChampViewMode(mode: GameModeKind) {
@@ -1416,6 +1420,10 @@ export const actions = {
   setChampSection(section: ChampSection) {
     set({ champSection: section });
     rememberPlace({ champSection: section });
+  },
+  setChampList(champList: ChampList) {
+    set({ champList });
+    rememberPlace({ champList });
   },
   setProfileTab(tab: string) {
     set({ profileTab: tab });
@@ -2864,11 +2872,11 @@ async function restorePlace() {
   } catch {
     uiPlace = {};
   }
-  const { tab, champSection, profileTab, settingsSection, eogShowAll } = uiPlace;
+  const { tab, champSection, champList, profileTab, settingsSection, eogShowAll } = uiPlace;
   // Something may have opened a page already (champ select, a deep link): keep it.
   const restoreTab = tab && state.tab === "home" ? tab : undefined;
   tabRestored = !!restoreTab && restoreTab !== "home";
-  set({ ...(restoreTab ? { tab: restoreTab } : {}), champSection, profileTab, settingsSection, eogShowAll: !!eogShowAll });
+  set({ ...(restoreTab ? { tab: restoreTab } : {}), champSection, champList, profileTab, settingsSection, eogShowAll: !!eogShowAll });
 }
 
 /** The League client is past champ select, loading or running the game. */

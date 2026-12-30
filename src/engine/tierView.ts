@@ -1,4 +1,4 @@
-// Filtering / sorting for the Tiers tab (views/TierList.tsx). Pure: the view builds the entries
+// Filtering / sorting for the Champions page (views/ChampionList.tsx). Pure: the view builds the entries
 // (tier rows + champion names / classes + win-rate change since the previous patch's snapshot).
 
 import { searchChampions } from "./championSearch";
@@ -31,19 +31,9 @@ export const defaultSortDesc = (key: TierSortKey) => key !== "tier" && key !== "
 /** Clicking a column: same column flips the direction, a new one starts at its natural direction. */
 export const nextSort = (cur: TierSort, key: TierSortKey): TierSort => (cur.key === key ? { key, desc: !cur.desc } : { key, desc: defaultSortDesc(key) });
 
-/** Search (forgiving champion search) and class tag filter. */
-export function filterTierEntries<E extends TierEntry>(entries: E[], opts: { query?: string; tag?: TierClass | "all" }): E[] {
-  let out = entries;
-  if (opts.tag && opts.tag !== "all") {
-    const tag = opts.tag;
-    out = out.filter((e) => e.tags.includes(tag));
-  }
-  const q = opts.query ?? "";
-  if (norm(q)) {
-    const hit = new Set(searchChampions(q, out.map((e) => ({ id: e.row.championKey, name: e.name })), out.length).map((c) => c.id));
-    out = out.filter((e) => hit.has(e.row.championKey));
-  }
-  return out;
+export function filterChampions<C extends { id: string; name: string; tags: string[] }>(champions: C[], { query = "", tag = "all" }: { query?: string; tag?: TierClass | "all" }): C[] {
+  const list = tag === "all" ? champions : champions.filter((c) => c.tags.includes(tag));
+  return norm(query) ? searchChampions(query, list, list.length) : list;
 }
 
 function value(e: TierEntry, key: TierSortKey): number | string | undefined {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discordActivity } from "./discordStatus";
+import { discordActivity, validDiscordAppId } from "./discordStatus";
 
 describe("Discord status text", () => {
   it("in game: champion, mode and elapsed time", () => {
@@ -10,5 +10,10 @@ describe("Discord status text", () => {
     expect(discordActivity({ mode: "champselect", gameMode: "sr", game: null } as never)?.details).toBe("In champ select");
     expect(discordActivity({ mode: "explore", gameMode: "sr", game: null } as never)).toBeNull();
     expect(discordActivity({ mode: "demo", gameMode: "sr", game: {} } as never)).toBeNull();
+  });
+
+  it("only accepts a real application ID", () => {
+    expect(validDiscordAppId(" 123456789012345678 ")).toBe(true);
+    for (const id of ["", "abc", "12345"]) expect(validDiscordAppId(id), id).toBe(false);
   });
 });

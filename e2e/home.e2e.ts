@@ -27,6 +27,7 @@ test("the home page shows who is signed in, their rank and their matches without
   const side = page.getByRole("complementary");
   await expect(side).toContainText("Test Player");
   await expect(side).toContainText("Gold II · 45 LP");
+  await expect(side).toContainText("League open");
   await side.getByRole("button", { name: /Test Player/ }).click();
   await expect(profile).toBeVisible();
 });

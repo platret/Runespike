@@ -2,9 +2,10 @@
 
 import { championMatchScore } from "../engine/championSearch";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { MODE_LABEL, THEME_PRESETS, actions, liveTabAvailable, useApp, type ChampSection, type GameModeKind, type Tab, type ThemePreset } from "../app/store";
+import { MODE_LABEL, THEME_PRESETS, actions, getState, liveTabAvailable, useApp, type ChampSection, type GameModeKind, type Tab, type ThemePreset } from "../app/store";
 import { openSettingsSection, type SettingsSection } from "../views/settingsUi";
 import { openShortcuts } from "./Shortcuts";
+import { toast } from "./Toasts";
 import { norm } from "../engine/text";
 import { GameIcon } from "./GameIcon";
 import { Icon, type IconName } from "./icons";
@@ -37,7 +38,7 @@ const TABS: Array<{ tab: Tab; label: string; icon: IconName; keywords?: string }
   { tab: "pool", label: "Champion pool", icon: "enemies", keywords: "Your pool Matchups Counters" },
   { tab: "enemies", label: "Players", icon: "enemies" },
   { tab: "history", label: "Matches", icon: "history", keywords: "Matches Profile History" },
-  { tab: "overlays", label: "Overlay", icon: "layers", keywords: "Overlay HUD in-game badges pick bar Discord" },
+  { tab: "overlays", label: "Overlay", icon: "layers", keywords: "Overlay HUD in-game badges pick bar" },
   { tab: "settings", label: "Settings", icon: "settings" },
 ];
 
@@ -56,7 +57,7 @@ const PROFILE_TABS: Array<{ id: string; label: string }> = [
   { id: "form", label: "Form" },
 ];
 const SETTINGS_SECTIONS: Array<{ id: SettingsSection; label: string; icon: IconName; keywords?: string }> = [
-  { id: "general", label: "General", icon: "settings", keywords: "language startup tray streamer" },
+  { id: "general", label: "General", icon: "settings", keywords: "language startup tray streamer game mode updates Discord" },
   { id: "hotkeys", label: "Shortcuts", icon: "keyboard", keywords: "keybind hotkeys" },
   { id: "appearance", label: "Look", icon: "spark", keywords: "appearance theme color scale" },
   { id: "client", label: "League client", icon: "window", keywords: "import runes item sets borderless" },
@@ -192,7 +193,7 @@ export function CommandPalette() {
     const act = (id: string, label: string, icon: IconName, keywords: string, run: () => void) =>
       out.push({ id, group: "Actions", label: tx(label), icon, keywords: `${keywords} ${label}`, run: close(run) });
     act("act:refresh", "Refresh stats now", "history", "update data reload", () => void actions.refreshData());
-    act("act:update", "Check for updates", "refresh", "new version install", () => void actions.checkForUpdate());
+    act("act:update", "Check for updates", "refresh", "new version install", () => void actions.checkForUpdate().then(() => getState().update?.stage === "current" && toast(tx("You have the newest version."), "good", { id: "update" })));
     act("act:demo", demo ? "Stop the sample game" : "Try a sample game", "play", "demo example preview", () => actions.setDemo(!demo));
     act("act:scan", "Scan screen for augments", "augments", "ocr detect", () => void actions.scan());
     act("act:lastgame", "Last game stats", "history", "post-game summary", actions.openLastGame);

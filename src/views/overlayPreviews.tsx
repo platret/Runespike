@@ -1,10 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, type ReactNode } from "react";
-import { MODE_LABEL, actions, useApp, type ChampSelectState, type Derived } from "../app/store";
-import { t, tf } from "../i18n";
+import { actions, useApp, type ChampSelectState, type Derived } from "../app/store";
 import { te } from "../i18nText";
-import { LogoMark } from "../ui/LogoMark";
 import { OverlayScene } from "./OverlayStage";
-import { AbilityArrow, Badge, CheckIcon } from "./layerParts";
+import { AbilityArrow, Badge } from "./layerParts";
 import { CoachCard, SAMPLE_COACH } from "./LaneCoach";
 import { SAMPLE_TIMERS, TimerBar } from "./ObjectiveTimers";
 import { SAMPLE_GOLD, ScoreboardSample } from "./ScoreboardGold";
@@ -76,31 +74,12 @@ function PickBarPreview({ d }: { d: Derived }) {
   ) : null;
 }
 
-function DiscordPreview() {
-  return (
-    <div className="ov-discord">
-      <LogoMark size={44} />
-      <span>
-        <b>Runespike</b>
-        <span>{tf("Playing {name}", { name: "Vayne" })}</span>
-        <small>{MODE_LABEL.sr}</small>
-      </span>
-    </div>
-  );
-}
-
 const SCENES: Partial<Record<OverlayId, () => ReactNode>> = {
   timers: () => <TimerBar timers={SAMPLE_TIMERS} now={0} />,
   coach: () => <CoachCard coach={SAMPLE_COACH} now={0} />,
   scoreboard: () => <ScoreboardSample gold={SAMPLE_GOLD} />,
   levelup: () => <LevelPreview />,
   augments: () => <Badge name="Draw Your Sword" sample={{ grade: "S", line: "57.2% WR" }} best style={{}} />,
-  picks: () => (
-    <div className="nl-pick-reminder nl-picked">
-      <CheckIcon />
-      {t("Picked")} <b>Draw Your Sword</b>
-    </div>
-  ),
 };
 
 export function OverlayPreview({ id, d }: { id: OverlayId; d: Derived }) {
@@ -111,7 +90,6 @@ export function OverlayPreview({ id, d }: { id: OverlayId; d: Derived }) {
       {scene?.()}
       {id === "loadingtags" && <LoadingPreview />}
       {id === "champselect" && <PickBarPreview d={d} />}
-      {id === "discord" && <DiscordPreview />}
     </div>
   );
 }

@@ -38,6 +38,15 @@ describe("pickNote", () => {
   });
 });
 
+describe("pickNote and peel", () => {
+  const warn = { key: "peel", tone: "warn" as const, text: "Little peel. Your carries are on their own." };
+  const base = { fixes: [warn], adds: [], summary: "" };
+  it("credits peel only when the pick brings some", () => {
+    expect(pickNote({ ...base, deltas: [{ axis: "peel", delta: -0.1 }] })).toBe("");
+    expect(pickNote({ ...base, deltas: [{ axis: "peel", delta: 0.3 }] })).toBe("Adds peel");
+  });
+});
+
 describe("yourChampions", () => {
   const rows = [row("Jinx", 0.51), row("MissFortune", 0.52), row("Ezreal", 0.49), row("Lux", 0.53, "support")];
   const base = { data, mode: "sr" as const, rows, position: "bottom", team: [champ("Garen")] };

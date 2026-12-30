@@ -6,6 +6,7 @@ import { recommendBuild } from "../engine/build";
 import { DATA_SOURCE_LABEL, defaultWebSource } from "../engine/dataSource";
 import { datasetMode, matchMode } from "../engine/mode";
 import { baselineFor, roleOf } from "../engine/riftBaseline";
+import { opggPosition } from "../engine/sources/opgg";
 import { getItemMap, itemMapFor, setItemMap } from "../engine/staticData";
 import { analyzeEnemies } from "../engine/threat";
 import type { ChampionStats, Item, MatchRecord, PlayerState, StaticData } from "../engine/types";
@@ -88,7 +89,7 @@ export function useReview(record: MatchRecord) {
   const lastRole = useApp(rolePosition);
   const mode = matchMode(record);
   const base = data?.championsById.get(record.champion);
-  const position = record.role ?? (Date.now() - Date.parse(record.date) < JUST_ENDED_MS ? lastRole : undefined);
+  const position = opggPosition(record.role) ?? (Date.now() - Date.parse(record.date) < JUST_ENDED_MS ? lastRole : undefined);
 
   const variant = useMemo(() => (base ? pickVariant(base, settings.buildStyles[base.id]) : undefined), [base, settings.buildStyles]);
   const champion = useMemo(() => (base ? applyVariant(base, variant) : undefined), [base, variant]);

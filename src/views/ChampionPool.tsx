@@ -7,7 +7,7 @@ import { t, tf } from "../i18n";
 import { ChampionPicker } from "../ui/ChampionPicker";
 import { GameIcon } from "../ui/GameIcon";
 import { PageHeader } from "../ui/PageHeader";
-import { ROLE_LABEL, RoleFilter, TurnOnStats } from "../ui/championControls";
+import { ROLE_LABEL, RoleFilter, TurnOnStats, showRole } from "../ui/championControls";
 import { Empty, Segmented, Spinner } from "../ui/controls";
 import { pct } from "../ui/format";
 import { Icon } from "../ui/icons";
@@ -64,14 +64,18 @@ export function ChampionPoolView() {
     [data, rows, role, wanted, matchups],
   );
   const report = useMemo(() => input && poolReport(pool, input), [pool, input]);
-  const swap = useMemo(() => input && bestSwap(pool, candidates, input), [pool, candidates, input]);
+  const missing = pool.filter((c) => !input?.matchups[c.id]?.length);
+  const swap = useMemo(() => (input && !missing.length ? bestSwap(pool, candidates, input) : undefined), [pool, candidates, input, missing.length]);
 
   if (!data) return null;
   const save = (next: Champion[]) => void actions.updateSettings({ pools: { ...pools, [role]: next.map((c) => c.id) } });
   const usual = new Map(rowsForPosition(rows ?? [], role).map((r) => [r.championKey, r.winRate]));
   const status = (c: Champion) => matchups[matchupKey(c.id, role)]?.status;
   const loading = wanted.some((c) => (status(c) ?? "loading") === "loading");
-  const failed = pool.filter((c) => status(c) === "error" && !input?.matchups[c.id]?.length);
+  const failed = missing.filter((c) => status(c) === "error");
+  const retry = async () => {
+    for (const c of failed) await actions.loadMatchups(c.id, role, true);
+  };
   const known = report?.foes.filter((f) => f.answers.length) ?? [];
   const foes = show === "open" ? known.filter((f) => !f.covered) : known;
   const shown = more ? foes : foes.slice(0, SHOWN);
@@ -114,7 +118,10 @@ export function ChampionPoolView() {
                 const rate = usual.get(c.id);
                 return (
                   <li key={c.id}>
-                    <button type="button" className="cp-champ" onClick={() => openBuild(c.id, "sr")} aria-label={tf("{name}: open build", { name: c.name })}>
+                    <button type="button" className="cp-champ" onClick={() => {
+                        openBuild(c.id, "sr");
+                        showRole(c.id, role);
+                      }} aria-label={tf("{name}: open build", { name: c.name })}>
                       <GameIcon src={c.icon} name={c.name} size={56} round />
                       <strong>{c.name}</strong>
                       <span className="row-note tnum">{rate === undefined ? t("Rare here") : tf("{wr} win rate", { wr: pct(rate, 1) })}</span>
@@ -137,7 +144,7 @@ export function ChampionPoolView() {
               )}
             </ul>
             <div className="cp-cover">
-              {known.length ? (
+              {known.length && missing.length === failed.length ? (
                 <>
                   <b>{pct(report!.coverage)}</b>
                   <span>{tf("of {lane} lose to someone in your pool", { lane: t(LANE[role]) })}</span>
@@ -146,8 +153,18 @@ export function ChampionPoolView() {
                   </span>
                 </>
               ) : (
-                <span className="row-note" role="status">
-                  {t(!pool.length ? "Add your first champion to see what it covers." : failed.length === pool.length ? "OP.GG has no matchups for these champions in this role." : "Loading matchups")}
+                missing.length === failed.length && failed.length > 0 ? null : (
+                  <span className="row-note" role="status">
+                    {t(pool.length ? "Loading matchups" : "Add your first champion to see what it covers.")}
+                  </span>
+                )
+              )}
+              {failed.length > 0 && (
+                <span className="cp-failed row-note" role="status">
+                  {tf("No matchup numbers for {names}.", { names: names(failed) })}
+                  <button type="button" className="btn btn-sm" onClick={() => void retry()}>
+                    {t("Try again")}
+                  </button>
                 </span>
               )}
             </div>

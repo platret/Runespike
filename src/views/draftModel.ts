@@ -20,8 +20,9 @@ function gainSentence([a, b]: string[]): string {
 
 export const headline = (n: CompNote) => t(n.text).split(". ")[0]!;
 
-export function pickNote({ balance, fixes, adds }: PickImpact): string {
-  const repaired = fixes.filter((n) => !n.key.startsWith("dmg-")).map((n) => word(n.key === "early" ? "Early game" : AXIS_LABEL[n.key as CompAxis]));
+export function pickNote({ balance, fixes, adds, deltas }: PickImpact): string {
+  const real = (n: CompNote) => n.key !== "peel" || deltas.some((d) => d.axis === "peel" && d.delta > 0);
+  const repaired = fixes.filter((n) => !n.key.startsWith("dmg-") && real(n)).map((n) => word(n.key === "early" ? "Early game" : AXIS_LABEL[n.key as CompAxis]));
   return [gainSentence([...(balance ? [word(balance)] : []), ...repaired]), ...adds.slice(0, 1).map(headline)].filter(Boolean).join(". ");
 }
 

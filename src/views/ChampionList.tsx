@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { actions, championsMode, looksUp, getState, useApp, useDerived, type ChampList } from "../app/store";
+import { actions, championsMode, useApp, useDerived, type ChampList } from "../app/store";
 import { roleOf } from "../engine/riftBaseline";
 import { opggPosition } from "../engine/sources/opgg";
 import { findTierRow, rowsForPosition, type ChampionTierRow, type TierPosition } from "../engine/sources/tierlists";
@@ -7,7 +7,7 @@ import { TIER_CLASSES, filterChampions, type TierClass } from "../engine/tierVie
 import type { Champion } from "../engine/types";
 import { tf, t as tx } from "../i18n";
 import { rateName } from "../ui/arenaText";
-import { PageMode, RoleFilter, setRoleFor, useSlashFocus } from "../ui/championControls";
+import { PageMode, RoleFilter, showRole, useSlashFocus } from "../ui/championControls";
 import { Empty, Segmented } from "../ui/controls";
 import { Dropdown } from "../ui/Dropdown";
 import { FavStar } from "../ui/FavStar";
@@ -83,9 +83,7 @@ export function ChampionList() {
   const open = (c: Champion) => {
     openBuild(c.id, mode);
     const at = rowOf(c.id)?.position ?? role;
-    if (!sr || !at) return;
-    if (looksUp(getState())) actions.setLookup(c.id, at);
-    else if (at !== opggPosition(getState().lastPosition)) setRoleFor(c.id, at);
+    if (sr && at) showRole(c.id, at);
   };
   const clear = () => {
     setQ("");

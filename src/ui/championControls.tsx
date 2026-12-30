@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode, type RefObject } from "react";
-import { DerivedModeProvider, MODE_LABEL, actions, useApp, useDerived, webKey, type Derived, type GameModeKind, type Lookup } from "../app/store";
+import { DerivedModeProvider, MODE_LABEL, actions, getState, looksUp, useApp, useDerived, webKey, type Derived, type GameModeKind, type Lookup } from "../app/store";
 import { opggPosition } from "../engine/sources/opgg";
 import { POSITION_LABEL, TIER_POSITIONS, type TierPosition } from "../engine/sources/tierlists";
 import { t as tx } from "../i18n";
@@ -51,6 +51,11 @@ let rolePick: { champion: string; role: string } | undefined;
 export function setRoleFor(champion: string, role: TierPosition | "") {
   rolePick = { champion, role };
   void actions.setSrRole(role);
+}
+
+export function showRole(champion: string, role: TierPosition) {
+  if (looksUp(getState())) actions.setLookup(champion, role);
+  else if (role !== opggPosition(getState().lastPosition)) setRoleFor(champion, role);
 }
 
 export function RoleFilter<T extends TierPosition | "all">({ value, onChange, all = false }: { value: T; onChange: (r: T) => void; all?: boolean }) {

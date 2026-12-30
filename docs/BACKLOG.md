@@ -24,7 +24,7 @@ What Runespike took from a look at [iTero](https://www.itero.gg) and [Porofessor
 |---|---|---|
 | Champions | Your pool: which three champions cover the most enemies in your lane, and the best swap | Champions |
 | After a game | The report card uses real players from your lobbies for farming, deaths and vision, and shows your lane opponent's numbers | Popup, match page |
-| After a game | Which items Runespike suggested and which were your own, and your win rate with both | Match page, Your stats |
+| After a game | On the Rift, which items Runespike suggested and which were your own, and your win rate with both | Match page, Your stats |
 | Cleaner | One page per game instead of two, and a short popup right after it | Matches |
 | Cleaner | The Play page is only about playing. Switches live on the Overlay page and in Settings, each in one place | Play, Overlay, Settings |
 | Cleaner | One champion list with cards, tiers and a table | Champions |

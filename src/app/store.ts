@@ -1046,7 +1046,7 @@ function useChampionStats(on: boolean, mode: GameModeKind, id: string | undefine
   });
   useEffect(() => {
     if (!on || !id) return;
-    const load = () => void ensureChampionStats(mode, id, false, position, vs);
+    const load = () => void ensureChampionStats(mode, id, false, position ?? "", vs);
     load();
     if (got !== "error" && got !== "partial") return;
     const timer = setInterval(load, STATS_RETRY_MS + 1000);
@@ -1373,12 +1373,12 @@ export const actions = {
       set((s) => ({ tierLists: { ...s.tierLists, [mode]: { ...s.tierLists[mode], status: "error", error: String(e) } } }));
     }
   },
-  async loadMatchups(championId: string, position: TierPosition) {
+  async loadMatchups(championId: string, position: TierPosition, force = false) {
     if (!state.settings.webStats) return;
     const key = matchupKey(championId, position);
     const cur = state.matchups[key];
     const maxAge = cur?.status === "error" ? 60_000 : STATS_MAX_AGE_H * 3600e3;
-    if (cur && (cur.status === "loading" || Date.now() - cur.at < maxAge)) return;
+    if (cur && (cur.status === "loading" || (!force && Date.now() - cur.at < maxAge))) return;
     const put = (table: MatchupTable) => set((s) => ({ matchups: { ...s.matchups, [key]: table } }));
     put({ status: "loading", rows: cur?.rows ?? [], at: Date.now() });
     try {
@@ -2522,7 +2522,7 @@ const providers: Partial<Record<GameModeKind, ChampionStatsProvider>> = {
 const opggProvider =
   (mode: OpggMode): ChampionStatsProvider =>
   async (id, data, maxAge, pos, vs) => {
-    const position = mode === "ranked" ? pos : undefined;
+    const position = (mode === "ranked" && pos) || undefined;
     if (vs) {
       const page = parseOpggChampionPage(await bridge.fetchText(opggChampionUrl(mode, id, position, "build", vs), `opgg-${mode}-${id.toLowerCase()}-${position ?? "main"}-vs-${vs.toLowerCase()}.html`, maxAge));
       return page && opggToChampionStats(page, data);
@@ -2553,15 +2553,17 @@ async function ensureChampionStats(mode: GameModeKind, id: string, force = false
   if (!state.data || (!force && prev && !retryable)) return;
   const provider = providers[mode];
   if (!provider) return;
+  const data = state.data;
   webTriedAt.set(key, Date.now());
   if (!known) set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "loading" } } }));
   try {
-    const cs = await provider(id, state.data!, force ? 0 : STATS_MAX_AGE_H, position, vs);
+    const cs = await provider(id, data, force ? 0 : STATS_MAX_AGE_H, position, vs);
+    if (state.data !== data) return;
     if (!cs) throw new Error("No stats on page");
     set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: cs }, version: s.web.version + 1, fetchedAt: Date.now() } }));
   } catch (e) {
     noteNet(false, e);
-    if (!known) set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "error" } } }));
+    if (!known && state.data === data) set((s) => ({ web: { ...s.web, champions: { ...s.web.champions, [key]: "error" } } }));
   }
 }
 const webTriedAt = new Map<string, number>();
@@ -2573,7 +2575,14 @@ async function refreshGameData() {
     const [latest] = await patchVersions();
     if (!latest || latest === version) return;
     const data = await loadStaticData();
-    if (data.version !== version) set({ data });
+    if (data.version === version) return;
+    webTriedAt.clear();
+    set((s) => ({
+      data,
+      tierLists: Object.fromEntries(Object.entries(s.tierLists).map(([mode, list]) => [mode, { ...list, fetchedAt: 0 }])),
+      web: { ...s.web, champions: {}, version: s.web.version + 1 },
+    }));
+    for (const mode of Object.keys(state.tierLists)) void actions.loadTierList(mode as GameModeKind);
   } catch (e) {
     noteNet(false, e);
   }
@@ -2993,9 +3002,11 @@ export function gameHasOwnWindow(s: State): boolean {
 
 export const looksUp = (s: State): boolean => !s.demo && (!!s.live || gameHasOwnWindow(s));
 
+const ownChampion = (s: State): string => (s.live ? s.live.me.champion : (s.champSelect?.me ?? s.champSelect?.hover))?.id ?? "";
+
 function lookedUp(s: State): string | undefined {
   if (!looksUp(s)) return undefined;
-  const mine = (s.live ? s.live.me.champion : (s.champSelect?.me ?? s.champSelect?.hover))?.id ?? "";
+  const mine = ownChampion(s);
   const picked = s.lookup?.champion;
   if (gameHasOwnWindow(s)) return picked ?? mine;
   return picked === mine ? undefined : picked;
@@ -3003,7 +3014,7 @@ function lookedUp(s: State): string | undefined {
 
 export function useLookup(): Lookup | undefined {
   const champion = useApp(lookedUp);
-  const role = useApp((s) => s.lookup?.role ?? "");
+  const role = useApp((s) => s.lookup?.role || (lookedUp(s) === ownChampion(s) && rolePosition(s)) || "");
   return useMemo(() => (champion === undefined ? undefined : { champion, role }), [champion, role]);
 }
 

@@ -138,7 +138,7 @@ Pick up to three champions for your lane. You see how many of the enemies you me
 <td valign="top">
 
 **Was the advice any good?**<br>
-After a game, every item says whether Runespike suggested it or it was your own pick. Over time you see your win rate when you followed the advice and when you didn't.
+After a Rift game, your finished items say whether Runespike suggested them or they were your own pick. Over time you see your win rate when you followed the advice and when you didn't.
 
 </td>
 </tr>
@@ -282,7 +282,7 @@ Runespike has no server. It never reads game memory, never injects anything, nev
 | Player lookup | Sends the Riot IDs and region of the players in your game to op.gg | Settings > Data |
 | Champion and item data | Downloads data and pictures from Riot's Data Dragon and CommunityDragon | Needed |
 | Updates | Asks GitHub for the newest release when the app starts | Settings > General |
-| Shop and augment detection | Reads part of the screen on your PC. The picture is never saved or sent | Settings > Screen reading |
+| Shop and augment detection | Reads part of the screen on your PC. The picture is never saved or sent | Overlay page |
 | Gold on the scoreboard | Looks for the scoreboard on your screen while you hold Tab. The picture is never saved or sent | Overlay page |
 | League client | Reads your profile, champ select and match history, and the level, rank, mastery and recent games of the players in your game. They stay on your PC, except for the player lookup | Close the app |
 | Set runes and items | Writes rune pages and item sets to your client. The introduction turns it on unless you say no | Settings > League client |

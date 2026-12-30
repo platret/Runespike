@@ -124,7 +124,11 @@ export function gradeGame(m: MatchRecord, data: StaticData | null | undefined): 
 }
 
 export function usualMarks(m: MatchRecord, history: MatchRecord[], data: StaticData | null | undefined): Partial<Record<Area, number>> {
-  const before = history.filter((g) => g.champion === m.champion && g.date < m.date).flatMap((g) => gradeGame(g, data)?.marks ?? []);
+  const role = gradeGame(m, data)?.role;
+  const before = history
+    .filter((g) => g.champion === m.champion && g.date < m.date)
+    .map((g) => gradeGame(g, data))
+    .flatMap((g) => (g?.role === role ? (g?.marks ?? []) : []));
   return Object.fromEntries(
     AREAS.flatMap((area) => {
       const own = before.filter((x) => x.area === area);

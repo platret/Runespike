@@ -84,8 +84,23 @@ test("starts from the saved patch, then moves to the new one", async ({ start, p
   });
   await start();
   expect(await storeValue(page, "(s) => s.data.version")).toBe("16.23.1");
+  await act(page, "loadTierList", "sr");
+  const loadedAt = () => storeValue<number>(page, "(s) => (s.tierLists.sr?.status === 'ok' ? s.tierLists.sr.fetchedAt : 0)");
+  await expect.poll(loadedAt).toBeGreaterThan(0);
+  const before = await loadedAt();
   answer();
   await expect.poll(() => storeValue(page, "(s) => s.data.version")).toBe("16.24.1");
+  await expect.poll(loadedAt).toBeGreaterThan(before);
+});
+
+test("a champion looked up during a game loads without a role too", async ({ start }) => {
+  const page = await start({ settings: { mode: "sr" } });
+  await emit(page, "live-game", riftGame());
+  await page.evaluate(() => (window as unknown as { __nexis: { devHooks: { set: (x: object) => void } } }).__nexis.devHooks.set({ lastPosition: "jungle" }));
+  await act(page, "setExploreChampion", "Caitlyn");
+  await act(page, "setTab", "build");
+  await expect(page.getByRole("heading", { level: 1, name: "Caitlyn" })).toBeVisible();
+  await expect.poll(() => storeValue(page, `(s) => typeof s.web.champions["sr:Caitlyn:main"]`)).toBe("object");
 });
 
 test("a game that comes up during a slow first start shows once the data is there", async ({ start, page }) => {

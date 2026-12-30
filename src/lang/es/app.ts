@@ -1864,7 +1864,7 @@ const words: Words = {
   "bot laners": "bot laners",
   "supports": "supports",
   "Add your first champion to see what it covers.": "Añade tu primer campeón para ver qué cubre.",
-  "OP.GG has no matchups for these champions in this role.": "OP.GG no tiene enfrentamientos de estos campeones en este rol.",
+  "No matchup numbers for {names}.": "No hay datos de enfrentamientos de {names}.",
   "Loading matchups": "Cargando enfrentamientos",
   "Best change": "Mejor cambio",
   "{b} instead of {a} covers {now}": "{b} en lugar de {a} cubre el {now}",

@@ -1,0 +1,190 @@
+:root {
+  --paper: #e8ecef;
+  --ink: #0c1216;
+  --ink-2: #232d33;
+  --soft: #4b565d;
+  --teal: #07757b;
+  --night: #050a09;
+  --edge: clamp(24px, 4.45vw, 96px);
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--paper);
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+}
+/* Geologica can cut its stems at an angle, like the mitred gold and the cut glass of the mark. Headlines do, text doesn't. */
+body {
+  margin: 0;
+  font: 350 clamp(20px, 1.36vw, 27px) / 1.5 "Geologica Variable", system-ui, sans-serif;
+  letter-spacing: -0.012em;
+  color: var(--ink);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  overflow-x: clip;
+}
+h1,
+h2,
+p,
+ol,
+ul,
+figure {
+  margin: 0;
+  padding: 0;
+}
+ol,
+ul {
+  list-style: none;
+}
+h1,
+h2,
+.item {
+  font-weight: 420;
+  font-variation-settings: "SHRP" 100;
+  letter-spacing: -0.046em;
+  line-height: 1;
+  text-wrap: balance;
+}
+b {
+  font-weight: 450;
+}
+p {
+  text-wrap: pretty;
+}
+img,
+canvas {
+  display: block;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+section {
+  position: relative;
+}
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+::selection {
+  background: #b9efe9;
+  color: var(--ink);
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.whole {
+  white-space: nowrap;
+}
+.skip {
+  position: fixed;
+  z-index: 50;
+  top: 10px;
+  left: 10px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  transform: translateY(-200%);
+}
+.skip:focus {
+  transform: none;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.15em;
+  padding: 0 1.47em 0.05em;
+  border-radius: 0.63em;
+  background: var(--ink);
+  color: #fff;
+  font-size: clamp(18px, 1.3vw, 25px);
+  font-weight: 450;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 1px rgb(20 38 50 / 0.22), -10px 14px 22px -8px rgb(40 66 82 / 0.3);
+  transition: background 0.2s, transform 0.16s var(--out);
+}
+.button:active {
+  transform: scale(0.98);
+}
+.button:focus-visible {
+  border-radius: 0.63em;
+}
+@media (hover: hover) {
+  .button:hover {
+    background: #1f2a31;
+  }
+}
+.free {
+  margin-top: 18px;
+  font-size: clamp(15px, 1.08vw, 21px);
+  color: var(--soft);
+}
+
+.lost {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 32px;
+  padding: var(--edge);
+  text-align: center;
+}
+.lost-mark {
+  width: 96px;
+}
+.lost h1 {
+  font-size: clamp(2.5rem, 6vw, 5rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+@media (forced-colors: active) {
+  .button,
+  .hold button {
+    border: 1px solid ButtonText;
+  }
+  .foes [aria-pressed="true"] img {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+}

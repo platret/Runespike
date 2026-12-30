@@ -23,7 +23,7 @@ It reads the enemy team and tells you each buy, right next to the items you own.
 
 ### [Download for Windows](https://github.com/platret/Runespike/releases/latest/download/Runespike.zip)
 
-[Features](#features) · [Get started](#get-started) · [Shortcuts](#shortcuts) · [How it decides](#how-it-decides) · [Privacy](#privacy) · [Build it](#build-it-yourself)
+[Website](https://runespike.alexplatret.com) · [Features](#features) · [Get started](#get-started) · [Shortcuts](#shortcuts) · [How it decides](#how-it-decides) · [Privacy](#privacy) · [Build it](#build-it-yourself)
 
 <br>
 

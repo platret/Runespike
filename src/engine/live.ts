@@ -166,10 +166,10 @@ export function withArenaTeam(snap: GameSnapshot, picks: string[]): GameSnapshot
 }
 
 /**
- * @param meHint champion id/name you were on in champ select — identifies you during the loading
+ * @param meHint champion you locked in and your saved Riot ID: they identify you during the loading
  *               screen, when the API may not have an active player yet.
  */
-export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHint?: string): GameSnapshot | null {
+export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHint: { champion?: string; riotId?: string } = {}): GameSnapshot | null {
   const players = (Array.isArray(raw?.allPlayers) ? raw.allPlayers : []).filter(
     (p) => !!p && (p.team === "ORDER" || p.team === "CHAOS") && !!(str(p.championName) || str(p.rawChampionName)),
   );
@@ -212,9 +212,11 @@ export function parseLiveGame(raw: AllGameDataRaw, data: StaticData | null, meHi
   });
   const seen: Record<string, number> = {};
   for (const p of mapped) p.slot = (seen[p.team] = (seen[p.team] ?? -1) + 1);
-  const hint = meHint && data ? (findChampion(data, meHint)?.name ?? meHint) : meHint;
+  const picked = meHint.champion && data ? (findChampion(data, meHint.champion)?.name ?? meHint.champion) : meHint.champion;
+  const savedId = meHint.riotId?.toLowerCase();
   const matched = mapped.find((p) => p.isMe);
-  const hinted = matched || !hint ? undefined : mapped.filter((p) => p.championName.toLowerCase() === hint.toLowerCase());
+  const byId = matched || !savedId ? undefined : mapped.filter((p) => p.riotId.toLowerCase() === savedId);
+  const hinted = matched || byId?.length || !picked ? byId : mapped.filter((p) => p.championName.toLowerCase() === picked.toLowerCase());
   const me = matched ?? hinted?.[0] ?? mapped[0];
   mapped.forEach((p) => (p.isMe = p === me));
   // Everyone else counts as what their items say they're building (AD Katarina, AP Shaco…).

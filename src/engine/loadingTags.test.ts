@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { loadingTagSpot, loadingTags } from "./loadingTags";
-import type { GameSnapshot, PlayerState } from "./types";
+import type { Champion, GameSnapshot, PlayerState } from "./types";
 import type { PlayerProfile } from "./sources/opggProfile";
 
-const pl = (name: string, team: "ORDER" | "CHAOS", slot: number, isMe = false): PlayerState => ({
+const pl = (name: string, team: "ORDER" | "CHAOS", slot: number, isMe = false, position?: string): PlayerState => ({
   championName: name,
+  champion: { id: name, name } as Champion,
+  ...(position ? { position } : {}),
   riotId: `${name}#X`,
   team,
   slot,
@@ -44,6 +46,37 @@ const streak = (): PlayerProfile => ({
     assists: 5,
     playedAt: new Date(Date.now() - i * 3_600_000).toISOString(),
   })),
+});
+
+const LANES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"];
+const TEAM = { ORDER: ["Garen", "Kayn", "Ahri", "Yunara", "Lulu"], CHAOS: ["Aatrox", "Viego", "Zed", "MissFortune", "Leona"] };
+const rift = (side: "ORDER" | "CHAOS", mine: number, listed = [3, 0, 4, 1, 2], lanes = LANES): GameSnapshot => {
+  const all = (["ORDER", "CHAOS"] as const).flatMap((t) => listed.map((lane, slot) => pl(TEAM[t][lane]!, t, slot, t === side && lane === mine, lanes[lane])));
+  const me = all.find((p) => p.isMe)!;
+  return game({ gameMode: "CLASSIC", me, allies: all.filter((p) => p !== me && p.team === side), enemies: all.filter((p) => p.team !== side) });
+};
+const known = (points: number, key: string): PlayerProfile => ({ riotId: "X#X", level: 200, ranks: [], topChampions: [], source: "json", recent: [], mastery: [{ key: "Teemo", level: 90, points: 900_000 }, { key, level: 11, points }] });
+const everyone = Object.fromEntries([...TEAM.ORDER, ...TEAM.CHAOS].map((c) => [`${c}#X`, known(86_600, c)]));
+
+describe("loadingTags on Summoner's Rift", () => {
+  it("lines both teams up by lane, whatever your role, your side or the list's order", () => {
+    for (const side of ["ORDER", "CHAOS"] as const)
+      for (const mine of [0, 1, 2, 3, 4]) {
+        const out = loadingTags(rift(side, mine), everyone, ["Lulu", "Yunara", "Ahri", "Kayn", "Garen"]);
+        expect(out.map((p) => [p.row, p.col, p.champion])).toEqual([...TEAM.ORDER.map((c, i) => ["top", i, c]), ...TEAM.CHAOS.map((c, i) => ["bottom", i, c])]);
+      }
+  });
+  it("keeps the game's own order when the roles aren't complete", () => {
+    const out = loadingTags(rift("ORDER", 3, [3, 0, 4, 1, 2], ["TOP", "TOP", "MIDDLE", "BOTTOM", "UTILITY"]), everyone);
+    expect(out.slice(0, 5).map((p) => p.champion)).toEqual(["Yunara", "Garen", "Lulu", "Kayn", "Ahri"]);
+  });
+  it("shows a plain mastery fact, never that they're new, at mastery 11", () => {
+    const out = loadingTags(rift("ORDER", 3), everyone);
+    expect(out.find((p) => p.champion === "MissFortune")!.tags).toEqual([{ label: "Mastery 11 · 86k", tone: "info" }]);
+  });
+  it("draws nothing while it isn't known who you are", () => {
+    expect(loadingTags({ ...rift("ORDER", 3), meUnknown: true }, everyone)).toEqual([]);
+  });
 });
 
 describe("loadingTags", () => {

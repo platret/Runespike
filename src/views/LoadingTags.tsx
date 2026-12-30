@@ -1,4 +1,4 @@
-// The loading screen's scouting tags: each player's strongest one or two tags, drawn by the HUD
+// The loading screen's scouting tags: each player's champion with one or two tags, drawn by the HUD
 // layer in the gap between the two rows of cards (top row under its cards, bottom row above its
 // own), so they don't cover the art, names or the tip line between the rows.
 import { useEffect, useState } from "react";
@@ -36,6 +36,7 @@ export function LoadingTags() {
             data-col={p.col}
             style={{ left: spot.x, top: spot.y, maxWidth: spot.cardWidth }}
           >
+            <b className="nl-lt-champ">{p.champion}</b>
             {p.tags.map((t) => (
               <span key={t.label} className={`nl-lt-tag nl-lt-${t.tone}`}>
                 <i />

@@ -15,11 +15,11 @@ const ChampSelectMini = lazy(() => import("./ChampSelectMini").then((m) => ({ de
 const ART = "https://ddragon.leagueoflegends.com/cdn/img/champion/loading";
 const CARDS: Array<{ id: string; row: "top" | "bottom"; tag?: [string, string] }> = [
   { id: "Vayne", row: "top" },
-  { id: "Thresh", row: "top", tag: ["Hot streak", "good"] },
+  { id: "Thresh", row: "top", tag: ["Won last 5", "good"] },
   { id: "Ahri", row: "top" },
   { id: "Syndra", row: "bottom", tag: ["One-trick", "info"] },
   { id: "Ezreal", row: "bottom" },
-  { id: "Lulu", row: "bottom", tag: ["Loss streak", "bad"] },
+  { id: "Lulu", row: "bottom", tag: ["Lost last 4", "bad"] },
 ];
 
 function LoadingPreview() {

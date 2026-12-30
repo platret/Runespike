@@ -941,7 +941,7 @@ test("scouting fills recent games from the League client's match history when OP
       playerHistory: ({ puuid, count }: { puuid: string; count: number }) => {
         calls.push(`history ${puuid} ${count}`);
         if (puuid.endsWith("2")) throw new Error("The League client refused the request (not authorised).");
-        return { puuid, games: { games: Array.from({ length: 10 }, (_, i) => game(i)) } };
+        return { puuid, games: { games: Array.from({ length: 12 }, (_, i) => game(i)) } };
       },
     };
   });
@@ -951,7 +951,7 @@ test("scouting fills recent games from the League client's match history when OP
   type P = { recent: Array<{ firstBlood?: boolean }>; recentSource?: string; source: string } | string;
   await expect.poll(() => storeValue<P>(page, '(s) => s.scout.profiles["Powder#NA1"]')).toMatchObject({ source: "lcu", recentSource: "lcu" });
   const powder = await storeValue<{ recent: Array<{ firstBlood?: boolean }> }>(page, '(s) => s.scout.profiles["Powder#NA1"]');
-  expect(powder.recent).toHaveLength(10);
+  expect(powder.recent).toHaveLength(12);
   await expect.poll(() => storeValue<P>(page, '(s) => s.scout.profiles["Dawnbringer#NA1"]')).toBe("error");
   await expect.poll(() => storeValue<P>(page, '(s) => s.scout.profiles["LadyOfLight#NA1"]')).toBe("error");
   await expect(page.locator(".toast, [role=alert]").filter({ hasText: /League client|not found/ })).toHaveCount(0);

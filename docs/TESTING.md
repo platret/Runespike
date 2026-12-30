@@ -13,7 +13,7 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 
 ## On the loading screen
 - [ ] The match window shows all ten players, and marks who queued together.
-- [ ] Small tags such as "Hot streak" appear between the two rows of players, if op.gg knows them. They need live stats and a normal game, not Practice Tool.
+- [ ] Small tags such as "Mastery 11 · 87k" or "Won last 5" appear between the two rows of players, if op.gg knows them. They need live stats and a normal game, not Practice Tool.
 - [ ] They cover no names, and they are gone when the game starts.
 
 ## In the game

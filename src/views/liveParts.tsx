@@ -24,7 +24,7 @@ export function useScoutTags(gameMode: string): (p: PlayerState) => ScoutTag[] {
   return (p) => {
     const profile = p.riotId ? profiles[p.riotId] : undefined;
     if (typeof profile !== "object") return [];
-    return scoutTags(profile, { id: p.champion?.id ?? p.championName, name: p.champion?.name ?? p.championName }, queueOf(gameMode), { position: p.position });
+    return scoutTags(profile, p.champion, queueOf(gameMode), { position: p.position });
   };
 }
 

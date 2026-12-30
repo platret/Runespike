@@ -128,6 +128,7 @@ export interface RecentGame {
   durationSec?: number;
   /** Vision score (League client history only). */
   vision?: number;
+  roughRole?: boolean;
 }
 
 export interface ChampionRecord {
@@ -163,7 +164,7 @@ export interface PlayerProfile {
   updatedAt?: string;
   /** Latest match OP.GG knows about (ISO). */
   latestGameAt?: string;
-  /** Highest points first (League client). */
+  /** Highest points first (League client). Undefined: not known. */
   mastery?: Mastery[];
   /** "client": rank and level from the League client; "lcu": its match history alone (OP.GG had nothing). */
   source: "json" | "html" | "client" | "lcu";
@@ -432,7 +433,7 @@ export function parseProfileHtml(html: string): PlayerProfile | undefined {
     ranks,
     recent: sorted,
     topChampions: head?.topChampions ?? [],
-    topChampionsSource: head?.topChampions.length ? "most-champion-stats" : undefined,
+    topChampionsSource: head?.topChampions.length ? SEASON : undefined,
     profileIcon,
     updatedAt,
     latestGameAt: sorted[0]?.playedAt,
@@ -495,12 +496,14 @@ export function sameChamp(a: { key?: string; name?: string }, b: { id: string; n
   return k === champKey(b.id) || k === champKey(b.name);
 }
 
+const SEASON = "most-champion-stats";
+
 export function championExperience(profile: PlayerProfile, champ: { id: string; name: string }): ChampionExperience {
   const rec = profile.recent.filter((g) => g.result !== "REMAKE" && sameChamp({ key: g.championKey, name: g.champion }, champ));
   const rw = rec.filter((g) => g.result === "WIN").length;
   const idx = profile.topChampions.findIndex((c) => sameChamp(c, champ));
   const top = idx >= 0 ? profile.topChampions[idx] : undefined;
-  if (top && top.wins + top.losses >= rec.length) {
+  if (top && profile.topChampionsSource === SEASON && top.wins + top.losses >= rec.length) {
     return { games: top.wins + top.losses, wins: top.wins, losses: top.losses, winRate: top.winRate, source: "season", recentGames: rec.length, topIndex: idx };
   }
   return {
@@ -583,6 +586,7 @@ export interface ScoutTag {
   tone: ScoutTone;
   /** One-sentence explanation of what the tag is based on (tooltip). */
   detail: string;
+  kind?: "champion" | "form" | "account";
 }
 
 export interface ScoutOptions {
@@ -594,19 +598,75 @@ export interface ScoutOptions {
 
 // ARAM Mayhem's game mode is "KIWI": it plays like ARAM (one lane, constant fights).
 const isAram = (q?: string) => !!q && /ARAM|KIWI/i.test(q);
-const isArena = (q?: string) => !!q && /ARENA|CHERRY/i.test(q);
+const RIFT_QUEUES = new Set(["CLASSIC", "SOLORANKED", "FLEXRANKED", "RANKED", "RANKED5S", "NORMAL", "SWIFTPLAY", "CLASH"]);
+type PlayMode = "rift" | "aram" | "other";
+const playMode = (q: string): PlayMode => (isAram(q) ? "aram" : RIFT_QUEUES.has(q.toUpperCase()) ? "rift" : "other");
 const DAY = 86_400_000;
 /** Deaths that make one game a "feeding" game. */
 const FEED_DEATHS_SR = 10;
 const FEED_DEATHS_ARAM = 14;
-const MILLION = 1_000_000;
-const LOVES = 300_000;
+const MIN_GAMES = 8;
+const MIN_FIRST_BLOOD_GAMES = 12;
+const STREAK = 4;
+const STREAK_AGE = 2 * DAY;
+const FRESH = 3 * DAY;
+const NEW_POINTS = 6_000;
+const MAIN_POINTS = 100_000;
+const DEVOTED_POINTS = 300_000;
 const FULL_GAME = 600;
 const LANERS = new Set(["TOP", "MID", "ADC"]);
 const GOOD_CS = 7.5;
 const LOW_CS = 5;
 const GOOD_VISION = 1;
 const GOOD_VISION_SUPPORT = 2.2;
+
+const CHAMPION_TAGS: Record<string, [weight: number, tone: ScoutTone]> = { "First time": [88, "bad"], "Few games": [70, "warn"], "One-trick": [75, "warn"], Main: [66, "info"] };
+const LEARNING = new Set(["First time", "Few games"]);
+const ROLE_NAMES: Record<string, string> = { BOTTOM: "ADC", UTILITY: "SUPPORT", MIDDLE: "MID" };
+const roleName = (p: string) => ROLE_NAMES[p] ?? p;
+const samePick = (key: string, champ: { id: string; name: string }) => sameChamp({ key }, champ);
+
+export function masteryOf(profile: PlayerProfile): Mastery[] | undefined {
+  const list = profile.mastery;
+  if (!list || list.length) return list;
+  return (profile.level ?? 30) >= 30 || profile.recent.length || profile.topChampions.length ? undefined : list;
+}
+
+function oneTrick(profile: PlayerProfile, games: RecentGame[]): { key: string; name: string; detail: string } | undefined {
+  const mastery = masteryOf(profile);
+  const top = mastery?.[0];
+  if (!mastery || !top || top.points < MAIN_POINTS || top.points < 0.4 * mastery.reduce((t, m) => t + m.points, 0)) return undefined;
+  const on = games.filter((g) => sameChamp({ key: g.championKey }, { id: top.key, name: top.key }));
+  if (games.length < 10 || on.length < games.length / 2) return undefined;
+  const name = on[0]!.champion;
+  return { key: top.key, name, detail: `${name} in ${on.length} of their last ${games.length} games` };
+}
+
+function championTag(profile: PlayerProfile, champ: { id: string; name: string }, games: RecentGame[]): Omit<ScoutTag, "tone"> | undefined {
+  const mastery = masteryOf(profile);
+  if (!mastery) return undefined;
+  const at = mastery.findIndex((m) => samePick(m.key, champ));
+  const points = at < 0 ? 0 : mastery[at]!.points;
+  const detail = `${points.toLocaleString("en-US")} mastery points on ${champ.name}.`;
+  if (!points) {
+    const seen = profile.recent.some((g) => sameChamp({ key: g.championKey, name: g.champion }, champ)) || profile.topChampions.some((c) => sameChamp(c, champ));
+    return seen ? undefined : { label: "First time", detail: `No mastery and no games on ${champ.name}.` };
+  }
+  if (points < NEW_POINTS) return { label: "Few games", detail };
+  const otp = at === 0 ? oneTrick(profile, games) : undefined;
+  if (otp) return { label: "One-trick", detail: `${otp.detail}.` };
+  if (points >= DEVOTED_POINTS || (at === 0 && points >= MAIN_POINTS)) return { label: "Main", detail };
+  return undefined;
+}
+
+const short = (points: number) => (points >= 1_000_000 ? `${(points / 1_000_000).toFixed(1)}M` : points >= 1000 ? `${Math.floor(points / 1000)}k` : String(points));
+
+export function loadingScoutTags(profile: PlayerProfile, champ: { id: string; name: string } | undefined, queue: string, opts: ScoutOptions = {}): ScoutTag[] {
+  const tags = scoutTags(profile, champ, queue, opts);
+  const mastery = champ && masteryOf(profile)?.find((m) => samePick(m.key, champ));
+  const fact: ScoutTag | undefined = mastery && mastery.points && mastery.level ? { label: `Mastery ${mastery.level} · ${short(mastery.points)}`, tone: "info", detail: "" } : undefined;
+  return [tags.find((t) => t.kind === "champion") ?? fact, tags.find((t) => t.kind === "form" || t.kind === "account")].filter((t): t is ScoutTag => !!t);
+}
 
 /**
  * Quick, honest scouting tags from the profile. Only states what the data supports: e.g. we
@@ -615,52 +675,49 @@ const GOOD_VISION_SUPPORT = 2.2;
  */
 export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string; name: string }, gameModeQueue?: string, opts: ScoutOptions = {}): ScoutTag[] {
   const tags: Array<ScoutTag & { w: number }> = [];
-  const add = (w: number, tone: ScoutTone, label: string, detail: string) => tags.push({ w, tone, label, detail });
+  const add = (w: number, tone: ScoutTone, label: string, detail: string, kind?: ScoutTag["kind"]) => tags.push({ w, tone, label, detail, ...(kind ? { kind } : {}) });
+  const now = opts.now ?? Date.now();
 
   const all = profile.recent.filter((g) => g.result !== "REMAKE");
-  // Compare like with like: ARAM games are far bloodier than Summoner's Rift.
-  const modeAram = gameModeQueue ? isAram(gameModeQueue) : undefined;
-  const same = modeAram === undefined ? all : all.filter((g) => isAram(g.queue) === modeAram);
-  const games = same.length >= 5 ? same : all;
-  const scope = games === same && modeAram !== undefined && same.length !== all.length ? (modeAram ? " ARAM" : " Summoner's Rift") : "";
+  // Compare like with like: ARAM games are far bloodier than Summoner's Rift, and other modes say
+  // nothing about either.
+  const inMode = (m: PlayMode) => all.filter((g) => playMode(g.queue) === m);
+  const mode: PlayMode = gameModeQueue ? playMode(gameModeQueue) : inMode("aram").length > inMode("rift").length ? "aram" : "rift";
+  const games = mode === "other" ? [] : inMode(mode);
+  const scope = games.length === all.length ? "" : mode === "aram" ? " ARAM" : " Summoner's Rift";
   const n = games.length;
   const s = summarizeProfile({ ...profile, recent: games }, playingChampion);
 
-  // ---- play-style habits over every recent game (not just this champion)
-  // Thresholds are per game mode: ARAM games are bloodier than Summoner's Rift (more kills, deaths
-  // and assists for everyone), so each threshold is shifted by the ARAM share of the sample. Arena
-  // games (different scoring, 16 players) are left out. OP.GG has no first-blood, kill
-  // participation, damage, vision or game-length data; first blood comes from the League client's
-  // history when it fills the recent games (no kill participation: it lists one player per game).
-  const habits = games.filter((g) => !isArena(g.queue));
-  const hn = habits.length;
-  const hAram = hn ? habits.filter((g) => isAram(g.queue)).length / hn : 0;
+  // ---- play-style habits over the games in this mode (not just this champion)
+  // OP.GG has no first-blood, kill participation, damage, vision or game-length data; first blood
+  // comes from the League client's history (no kill participation: it lists one player per game).
+  const hAram = mode === "aram" ? 1 : 0;
   // Feeding lately: the newest 3+ games in a row all with 10+ deaths (14+ in ARAM), while the
   // overall average isn't already "Dies a lot" (that tag says it better).
   let run = 0;
-  for (const g of habits) {
-    if (g.deaths < (isAram(g.queue) ? FEED_DEATHS_ARAM : FEED_DEATHS_SR)) break;
+  for (const g of games) {
+    if (g.deaths < (hAram ? FEED_DEATHS_ARAM : FEED_DEATHS_SR)) break;
     run++;
   }
-  const avgDeaths = hn ? habits.reduce((t, g) => t + g.deaths, 0) / hn : 0;
+  const avgDeaths = s.avg?.deaths ?? 0;
   const feeding = run >= 3 && avgDeaths < 8 + 3 * hAram;
   if (feeding) {
-    const list = habits.slice(0, run).map((g) => g.deaths).join(", ");
+    const list = games.slice(0, run).map((g) => g.deaths).join(", ");
     add(86, "bad", "Feeding lately", `Deaths in their last ${run}${scope} games: ${list}.`);
   }
-  if (hn >= 6) {
-    const avgK = round1(habits.reduce((t, g) => t + g.kills, 0) / hn);
-    const avgA = round1(habits.reduce((t, g) => t + g.assists, 0) / hn);
+  if (n >= MIN_GAMES) {
+    const avgK = s.avg!.kills;
+    const avgA = s.avg!.assists;
     // Kill-hungry: 8.5+ kills a game on the Rift (12.5+ in ARAM).
-    if (avgK >= 8.5 + 4 * hAram) add(64, "warn", "Kill-hungry", `Averages ${avgK} kills per game over their last ${hn}${scope} games.`);
+    if (avgK >= 8.5 + 4 * hAram) add(64, "warn", "Kill-hungry", `Averages ${avgK} kills per game over their last ${n}${scope} games.`);
     // Playmaker: 10+ assists a game on the Rift (22+ in ARAM) — not for support mains, where
     // that's just the role.
-    if (s.mainRole !== "SUPPORT" && avgA >= 10 + 12 * hAram) add(38, "info", "Playmaker", `Averages ${avgA} assists per game over their last ${hn}${scope} games.`);
+    if (s.mainRole !== "SUPPORT" && avgA >= 10 + 12 * hAram) add(38, "info", "Playmaker", `Averages ${avgA} assists per game over their last ${n}${scope} games.`);
   }
   // OP Score rank within the game (1 = best of the 10). Needs 5+ games with a rank. Often MVP:
   // #1 in 4+ of them and 40%+ (chance would be 10%). Low impact: 9th/10th in 40%+ (4+ games); only when the
   // ranks clearly go past 5, so a per-team 1–5 scale can never read as "bottom of the lobby".
-  const ranked = habits.filter((g) => typeof g.opScoreRank === "number" && g.opScoreRank > 0);
+  const ranked = games.filter((g) => typeof g.opScoreRank === "number" && g.opScoreRank > 0);
   const rn = ranked.length;
   let mvp = false;
   let lowImpact = false;
@@ -676,11 +733,11 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
       add(68, "bad", "Low impact", `Ranked 9th or 10th by OP Score in ${bottom} of their last ${rn}${scope} games.`);
     }
   }
-  // First blood: took it (the kill, not an assist) in 35%+ of 8+ games with first-blood data.
+  // First blood: took it (the kill, not an assist) in 35%+ of 12+ games with first-blood data.
   // With 10 players a typical player takes it in ~10% of games, so 35% is 3–4× the norm; 50%+
   // reads as "usually". Only the League client's history has this (OP.GG doesn't).
-  const fb = habits.filter((g) => typeof g.firstBlood === "boolean");
-  if (fb.length >= 8) {
+  const fb = games.filter((g) => typeof g.firstBlood === "boolean");
+  if (fb.length >= MIN_FIRST_BLOOD_GAMES) {
     const took = fb.filter((g) => g.firstBlood).length;
     const share = took / fb.length;
     const detail = `Took first blood in ${took} of their last ${fb.length}${scope} games (about 1 in 10 is typical).`;
@@ -688,102 +745,56 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
     else if (share >= 0.35) add(70, "warn", "First blood often", detail);
   }
   // Fills: no role in 40%+ of 8+ Summoner's Rift games with a role, and 4+ different roles.
-  if (modeAram !== true) {
-    const pos = habits.filter((g) => g.position && !isAram(g.queue)).map((g) => g.position!.replace("BOTTOM", "ADC").replace("UTILITY", "SUPPORT"));
+  // Off-role: 70%+ of them in one role, and another one this game.
+  const pos = games.filter((g) => g.position && !g.roughRole).map((g) => roleName(g.position!));
+  if (mode === "rift" && pos.length >= MIN_GAMES) {
     const pc = new Map<string, number>();
     for (const p of pos) pc.set(p, (pc.get(p) ?? 0) + 1);
-    const most = Math.max(0, ...pc.values());
-    if (pos.length >= 8 && pc.size >= 4 && most / pos.length < 0.4) add(34, "info", "Fills", `No main role: ${pc.size} different roles in their last ${pos.length} games.`);
+    const [main, most] = [...pc].sort((a, b) => b[1] - a[1])[0]!;
+    if (pc.size >= 4 && most / pos.length < 0.4) add(34, "info", "Fills", `No main role: ${pc.size} different roles in their last ${pos.length} games.`);
+    const cur = opts.position && roleName(opts.position.toUpperCase());
+    if (cur && cur !== main && most / pos.length >= 0.7) add(65, "warn", "Off-role", `Usually plays ${positionLabel(main)} recently; ${positionLabel(cur)} this game.`, "account");
   }
 
   // ---- deaths / KDA
-  if (n >= 4 && s.avg) {
-    const aramShare = games.filter((g) => isAram(g.queue)).length / n;
-    const bump = 3 * aramShare; // ARAM averages ~3 more deaths than SR
+  if (n >= MIN_GAMES && s.avg) {
+    const bump = 3 * hAram; // ARAM averages ~3 more deaths than SR
     const d = s.avg.deaths;
     const detail = `Averages ${d} deaths per game over their last ${n}${scope} games (${s.avg.kills}/${d}/${s.avg.assists}).`;
     if (d >= 8 + bump) add(90, "bad", "Dies a lot", detail);
-    else if (d >= 6 + bump && !feeding) add(60, "warn", "Dies often", detail);
-    else if (d <= 3.5 + bump * 0.8 && s.avg.kda >= 3) add(45, "good", "Plays safe", detail);
-    if (s.avg.kda >= 4.5) add(55, "good", "High KDA", `${s.avg.kda} KDA over their last ${n}${scope} games.`);
+    else if (!feeding && d <= 3.5 + bump * 0.8 && s.avg.kda >= 3) add(45, "good", "Plays safe", detail);
+    if (s.avg.kda >= 4.5 && !feeding) add(55, "good", "High KDA", `${s.avg.kda} KDA over their last ${n}${scope} games.`);
     else if (s.avg.kda < 1.6 && d < 8 + bump) add(50, "warn", "Low KDA", `${s.avg.kda} KDA over their last ${n}${scope} games.`);
   }
 
-  // ---- streaks (all queues, newest first)
-  const first = all[0]?.result;
-  let streak = 0;
-  for (const g of all) {
-    if (g.result !== first) break;
-    streak++;
-  }
-  if (streak >= 3 && first === "LOSE") add(85, "bad", "Loss streak", `Lost their last ${streak} games.`);
-  if (streak >= 3 && first === "WIN") add(80, "good", "Hot streak", `Won their last ${streak} games.`);
-  if (streak < 3 && all.length >= 8) {
-    const recWr = Math.round((all.filter((g) => g.result === "WIN").length / all.length) * 100);
-    if (recWr >= 75) add(58, "good", "In form", `Won ${recWr}% of their last ${all.length} games.`);
-    else if (recWr <= 25) add(58, "bad", "Struggling", `Won only ${recWr}% of their last ${all.length} games.`);
+  // ---- streaks (this mode, newest first, while it's still fresh)
+  const first = games[0]?.result;
+  const broken = games.findIndex((g) => g.result !== first);
+  const streak = broken < 0 ? n : broken;
+  if (streak >= STREAK && now - time(games[0]!.playedAt) < STREAK_AGE) {
+    if (first === "LOSE") add(85, "bad", `Lost last ${streak}`, `Lost their last ${streak}${scope} games.`, "form");
+    else add(80, "good", `Won last ${streak}`, `Won their last ${streak}${scope} games.`, "form");
+  } else if (n >= MIN_GAMES) {
+    const recWr = s.recentWinRate!;
+    if (recWr >= 75) add(58, "good", "In form", `Won ${recWr}% of their last ${n}${scope} games.`);
+    else if (recWr <= 25) add(58, "bad", "Struggling", `Won only ${recWr}% of their last ${n}${scope} games.`);
   }
 
-  // ---- champion pool
-  const counts = new Map<string, { name: string; key: string; n: number }>();
-  for (const g of all) {
-    const c = counts.get(g.championKey) ?? { name: g.champion, key: g.championKey, n: 0 };
-    c.n++;
-    counts.set(g.championKey, c);
-  }
-  const topRecent = [...counts.values()].sort((a, b) => b.n - a.n)[0];
-  const tc = profile.topChampions;
-  const tcTotal = tc.reduce((s2, c) => s2 + c.wins + c.losses, 0);
-  let otp: { name: string; key: string; detail: string } | undefined;
-  if (topRecent && all.length >= 6 && topRecent.n / all.length >= 0.5) {
-    otp = { name: topRecent.name, key: topRecent.key, detail: `${topRecent.name} in ${topRecent.n} of their last ${all.length} games` };
-  } else if (tc[0] && tcTotal >= 30 && (tc[0].wins + tc[0].losses) / tcTotal >= 0.5) {
-    const g = tc[0].wins + tc[0].losses;
-    otp = { name: tc[0].name, key: tc[0].key, detail: `${tc[0].name} is ${Math.round((g / tcTotal) * 100)}% of their most-played games (${g} games, ${tc[0].winRate}% won)` };
-  }
-  // Season champion pool (OP.GG's most-played list; still served when the recent games aren't).
-  // Needs 40+ games over the listed champions. Many champions: 6+ listed and none above 25% of the
-  // listed games. Small pool: 5+ listed (so it isn't just a short list) and the top
-  // 3 make 75%+ of the listed games (and it isn't already a one-trick).
-  if (tcTotal >= 40 && !otp) {
-    const share = (c: ChampionRecord) => (c.wins + c.losses) / tcTotal;
-    const byShare = tc.slice().sort((a, b) => share(b) - share(a));
-    const top3 = byShare.slice(0, 3);
-    const top3Share = top3.reduce((t, c) => t + share(c), 0);
-    if (tc.length >= 6 && share(byShare[0]) < 0.25) {
-      add(36, "info", "Plays many champions", `${tc.length} champions in their ${tcTotal} most-played games, none above ${Math.round(share(byShare[0]) * 100)}%.`);
-    } else if (tc.length >= 5 && top3Share >= 0.75) {
-      add(40, "info", "Small pool", `${Math.round(top3Share * 100)}% of their ${tcTotal} most-played games are on ${top3.map((c) => c.name).join(", ")}.`);
-    }
-  }
-  const onOtp = !!(otp && playingChampion && sameChamp({ key: otp.key, name: otp.name }, playingChampion));
-  if (otp) {
-    if (!playingChampion || onOtp) add(75, onOtp ? "warn" : "info", "One-trick", `${otp.detail}.`);
-    else add(62, "info", `One-trick ${otp.name}`, `${otp.detail}, but not this game.`);
-  }
-
-  if (playingChampion && s.champion) {
+  // ---- the champion they're on
+  const otp = oneTrick(profile, games);
+  const onOtp = !!otp && !!playingChampion && samePick(otp.key, playingChampion);
+  if (otp && !onOtp) add(62, "info", `One-trick ${otp.name}`, playingChampion ? `${otp.detail}, but not this game.` : `${otp.detail}.`);
+  if (playingChampion) {
+    const tag = championTag(profile, playingChampion, games);
+    const [w, tone] = CHAMPION_TAGS[tag?.label ?? ""] ?? [];
+    if (tag && w && tone) add(w, mode === "aram" && LEARNING.has(tag.label) ? "info" : tone, tag.label, tag.detail, "champion");
     const c = s.champion;
-    const nm = playingChampion.name;
-    const sample = `their last ${all.length} games`;
-    const listed = tc.length ? ` or their ${tc.length} most-played champions` : "";
-    if (c.games === 0 && all.length >= 8) {
-      add(88, isAram(gameModeQueue) ? "info" : "bad", `First time on ${nm}?`, `No ${nm} games in ${sample}${listed}. They may still have older games on it.`);
-    } else if (c.games > 0 && c.games <= 2 && c.topIndex === undefined) {
-      add(70, isAram(gameModeQueue) ? "info" : "warn", `New to ${nm}`, `Only ${c.games} ${nm} game${c.games > 1 ? "s" : ""} in ${sample}${listed}.`);
-    } else if (!onOtp && c.source === "season" && c.games >= 20) {
-      const strong = c.winRate >= 55;
-      add(strong ? 72 : 52, strong ? "warn" : "info", strong ? `Strong ${nm}` : `${nm} main`, `${c.games} games on ${nm} this season, ${c.winRate}% win rate${c.topIndex === 0 ? " (most played)" : ""}.`);
-    }
+    if (c?.source === "season" && c.games >= 20 && c.winRate >= 55)
+      add(72, "warn", `Strong ${playingChampion.name}`, `${c.games} games on ${playingChampion.name} this season, ${c.winRate}% win rate${c.topIndex === 0 ? " (most played)" : ""}.`);
   }
-
-  const points = playingChampion ? (profile.mastery?.find((m) => m.key === playingChampion.id)?.points ?? 0) : 0;
-  const detail = `${points.toLocaleString("en-US")} mastery points on ${playingChampion?.name}.`;
-  if (points >= MILLION) add(66, "good", `Millionaire: ${playingChampion!.name}`, detail);
-  else if (points >= LOVES) add(54, "good", `Loves ${playingChampion!.name}`, detail);
 
   // ---- farm and vision per minute, by role (League client history only)
-  const timed = habits.filter((g) => !isAram(g.queue) && g.position && (g.durationSec ?? 0) >= FULL_GAME);
+  const timed = (mode === "rift" ? games : []).filter((g) => g.position && (g.durationSec ?? 0) >= FULL_GAME);
   const perMinute = (list: RecentGame[], of: (g: RecentGame) => number) => round1(list.reduce((t, g) => t + of(g), 0) / (list.reduce((t, g) => t + g.durationSec!, 0) / 60));
   const farmed = timed.filter((g) => LANERS.has(g.position!) && g.cs !== undefined);
   if (farmed.length >= 6) {
@@ -798,14 +809,8 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
     if (vision >= good) add(39, "good", "Good vision", `Averages ${vision} vision score a minute over their last ${watched.length} games.`);
   }
 
-  // ---- role
-  if (s.mainRole && opts.position) {
-    const cur = opts.position.toUpperCase().replace("BOTTOM", "ADC").replace("UTILITY", "SUPPORT");
-    if (cur !== s.mainRole) add(65, "warn", "Off-role", `Usually plays ${positionLabel(s.mainRole)} recently; ${positionLabel(cur)} this game.`);
-  }
-
   // ---- OP score
-  if (s.avgOpScore !== undefined && n >= 5) {
+  if (s.avgOpScore !== undefined && n >= MIN_GAMES) {
     if (s.avgOpScore >= 7 && !mvp) add(50, "good", "High OP Score", `Average OP Score ${s.avgOpScore} over their last ${n}${scope} games.`);
     else if (s.avgOpScore <= 4.5 && !lowImpact) add(40, "warn", "Low OP Score", `Average OP Score ${s.avgOpScore} over their last ${n}${scope} games.`);
   }
@@ -813,9 +818,8 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
   // ---- ranked record & account
   const r = profile.rank;
   const rg = r ? r.wins + r.losses : 0;
-  const lowLevel = profile.level !== undefined && profile.level < 100;
-  if (r && rg >= 20 && r.winRate >= 65 && (lowLevel || profile.level === undefined)) {
-    add(78, "warn", "Smurf?", `${r.winRate}% win rate over ${rg} ranked games${profile.level !== undefined ? ` at level ${profile.level}` : ""}.`);
+  if (r && rg >= 30 && r.winRate >= 65 && profile.level !== undefined && profile.level < 100) {
+    add(87, "warn", "Smurf?", `${r.winRate}% win rate over ${rg} ranked games at level ${profile.level}.`, "account");
   } else if (r && rg >= 50 && r.winRate >= 60) {
     add(48, "good", "High win rate", `${r.winRate}% in ${rg} ${r.queue === "FLEXRANKED" ? "Flex" : "Solo/Duo"} games this season.`);
   } else if (r && rg >= 50 && r.winRate <= 44) {
@@ -823,6 +827,8 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
   }
   // No ranked record to go on (unranked, or a small ranked sample): the season win rate over
   // their most-played champions (50+ games) instead.
+  const tc = profile.topChampions;
+  const tcTotal = profile.topChampionsSource === SEASON ? tc.reduce((t, c) => t + c.wins + c.losses, 0) : 0;
   if (rg < 50 && tcTotal >= 50) {
     const wr = Math.round((tc.reduce((t, c) => t + c.wins, 0) / tcTotal) * 100);
     if (wr >= 58) add(47, "good", "High win rate", `${wr}% over ${tcTotal} games on their most-played champions this season.`);
@@ -832,13 +838,10 @@ export function scoutTags(profile: PlayerProfile, playingChampion?: { id: string
 
   // ---- activity
   const latest = time(profile.latestGameAt ?? all[0]?.playedAt);
-  const now = opts.now ?? Date.now();
+  const sure = profile.recentSource === "lcu" || now - time(profile.updatedAt) < FRESH;
   if (!Number.isNaN(latest)) {
     const days = Math.floor((now - latest) / DAY);
-    if (days > 30) {
-      const detail = profile.recentSource === "lcu" ? `Last game in their match history was ${days} days ago, so they may be rusty.` : `Last game OP.GG knows of was ${days} days ago, so they may be rusty (or OP.GG is out of date).`;
-      add(56, "warn", "Inactive", detail);
-    }
+    if (days > 30 && sure) add(56, "warn", "Inactive", `Last game in their match history was ${days} days ago, so they may be rusty.`);
   } else if (!all.length && !profile.ranks.length && !tc.length) {
     // OP.GG sometimes leaves the matches out (empty recentGames, no latest-game time) while the
     // rank and champion pool still come through: that's missing data, not an inactive player.

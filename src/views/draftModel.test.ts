@@ -64,11 +64,11 @@ describe("yourChampions", () => {
 
 describe("lockedChampion", () => {
   const recent = Array.from({ length: 10 }, (_, i) => ({ result: i % 2 ? "WIN" : "LOSE", champion: `Champ ${i}`, championKey: `Champ${i}`, kills: 5, deaths: 5, assists: 5, queue: "SOLORANKED" }));
-  const profile = { ranks: [], topChampions: [], recent } as unknown as PlayerProfile;
-  const labels = (championName: string) => scoutTags(profile, lockedChampion({ championName })).map((t) => t.label);
+  const profile = { ranks: [], topChampions: [], recent, mastery: [{ key: "Zed", level: 9, points: 70_000 }] } as unknown as PlayerProfile;
+  const labels = (championName: string, championId?: string) => scoutTags(profile, lockedChampion({ championId, championName })).map((t) => t.label);
 
   it("gives no champion tag before a champion is picked", () => {
-    expect(labels("").filter((l) => /First time|New to/.test(l))).toEqual([]);
-    expect(labels("Lee Sin")).toContain("First time on Lee Sin?");
+    expect(labels("").filter((l) => /First time|Few games/.test(l))).toEqual([]);
+    expect(labels("Lee Sin", "LeeSin")).toContain("First time");
   });
 });

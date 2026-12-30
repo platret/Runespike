@@ -1982,8 +1982,10 @@ function samePlayersSubset(snap: GameSnapshot, key: string): boolean {
 let parkedAugments: { key: string; augs: string[]; at: number } | null = null;
 const PARK_MS = 10 * 60_000;
 
+let lockedPick: string | undefined;
+
 function onLiveGame(raw: AllGameDataRaw) {
-  const read = parseLiveGame(raw, state.data, state.champSelect?.me?.id || state.explore.champion || state.settings.lastChampion);
+  const read = parseLiveGame(raw, state.data, { champion: lockedPick, riotId: state.settings.myRiotId });
   if (!read) return;
   const parsed = withQuestBoots(state.live, withArenaTeam(read, state.teamOrder), state.data);
   // A real game ends the demo (and clears its sample champ select / offers first).
@@ -2037,7 +2039,7 @@ function onLiveGame(raw: AllGameDataRaw) {
     if (!keepsTab(state.tab)) set({ tab: "live" });
   }
   void scoutPlayers(snap, lastGameKey);
-  if (snap.me.champion) rememberChampion(snap.me.champion.id);
+  if (snap.me.champion && !snap.meUnknown) rememberChampion(snap.me.champion.id);
   rememberMode(modeFromGameMode(snap.gameMode));
   // Only the main window records history (the HUD window has no augment picks), and never
   // spectated games (no active player).
@@ -2605,7 +2607,7 @@ async function scoutPlayers(snap: GameSnapshot, gameKey: string) {
   await scoutRiotIds([snap.me, ...snap.allies, ...snap.enemies].map((p) => p.riotId), gameKey);
 }
 
-const SCOUT_RETRIES = 2;
+const SCOUT_RETRIES_MS = [20_000, 60_000, STATS_RETRY_MS];
 const unanswered = new Set<string>();
 
 /** Fetch OP.GG profiles for these Riot IDs (game or champ select), 3 at a time, cached ~1 h. */
@@ -2630,8 +2632,10 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
       } catch {
         unanswered.add(id);
       }
-      // OP.GG no longer lists recent matches: the League client fills them in, with mastery.
-      found = withClientPlayer(found, id, await client);
+      const known = await client;
+      if (known.failed) unanswered.add(id);
+      // The League client has the newest matches, and mastery.
+      found = withClientPlayer(found, id, known);
       const result: PlayerProfile | "error" = found ?? "error";
       if (state.scout.gameKey !== gameKey) return; // a new game started
       set((s) => ({ scout: { ...s.scout, profiles: { ...s.scout.profiles, [id]: result } } }));
@@ -2639,10 +2643,10 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
-  for (let i = 0; i < SCOUT_RETRIES; i++) {
+  for (const wait of SCOUT_RETRIES_MS) {
     queue = players.filter((id) => unanswered.has(id));
     if (!queue.length) return;
-    await new Promise((r) => setTimeout(r, STATS_RETRY_MS));
+    await new Promise((r) => setTimeout(r, wait));
     if (state.scout.gameKey !== gameKey) return;
     await Promise.all([worker(), worker(), worker()]);
   }
@@ -2667,13 +2671,11 @@ async function clientPlayer(riotId: string): Promise<ClientPlayer> {
     const puuid = await bridge.lcuPuuid(riotId);
     const [history, about] = await Promise.all([bridge.lcuPlayerHistory(puuid, 20).catch(() => null), bridge.lcuPlayer(puuid).catch(() => null)]);
     const player = { games: parseLcuHistory(history, champions, puuid), ...parseClientPlayer(about, champions) };
+    if (!history || !player.mastery?.length) return { ...player, failed: true };
     clientPlayers.set(riotId, { at: Date.now(), player });
     return player;
   } catch {
-    // Client closed or player not found: try again in a couple of minutes at most.
-    const player = { games: [] };
-    clientPlayers.set(riotId, { at: Date.now() - CLIENT_PLAYER_TTL + 2 * 60_000, player });
-    return player;
+    return { games: [], failed: true };
   }
 }
 
@@ -2750,6 +2752,7 @@ function onChampSelect(raw: ChampSelectRaw | null, demo = false) {
     if (cs) void actions.loadTierList(effectiveMode(state));
     return;
   }
+  if (cs) lockedPick = cs.me?.id;
   if (cs?.position && cs.position !== state.lastPosition) set({ lastPosition: cs.position });
   if (fresh) {
     rememberMe(cs?.mates?.find((m) => m.isMe)?.riotId);
@@ -2951,6 +2954,7 @@ async function listenToLeague() {
     pendingCards = "";
     pickTracker = NEW_TRACKER;
     // The game is over (its record already holds the augments): nothing carries into the next one.
+    lockedPick = undefined;
     set({ live: null, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
     void refreshGameData();
   });

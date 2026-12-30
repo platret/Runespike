@@ -37,16 +37,16 @@ test("HUD layer draws the tags in the gap between the rows, and drops them once 
   const model = { path: [], threats: [], augments: [], canShop: false, stats: [] };
   const base = { settings, augments: false, live: { loading: true }, game: null, demo: false, model, sample: model, wake: false, shopOpen: false, cards: [], cardsUp: false, augmentBadges: [], statBadges: [], reroll: null, myAugments: [] };
   await emit(page, "hud-view", { full: true, view: { ...base, loadingTags: [
-    { row: "top", col: 0, tags: [{ label: "Loss streak", tone: "bad" }, { label: "One-trick", tone: "info" }] },
-    { row: "top", col: 3, tags: [{ label: "Win streak", tone: "good" }] },
-    { row: "bottom", col: 2, tags: [{ label: "First time", tone: "warn" }, { label: "Smurf?", tone: "warn" }] },
-    { row: "bottom", col: 4, tags: [{ label: "Tilted", tone: "bad" }] },
+    { row: "top", col: 0, champion: "Garen", tags: [{ label: "Lost last 5", tone: "bad" }, { label: "One-trick", tone: "info" }] },
+    { row: "top", col: 3, champion: "Yunara", tags: [{ label: "Win streak", tone: "good" }] },
+    { row: "bottom", col: 2, champion: "Aurelion Sol", tags: [{ label: "First time", tone: "warn" }, { label: "Smurf?", tone: "warn" }] },
+    { row: "bottom", col: 4, champion: "Leona", tags: [{ label: "Tilted", tone: "bad" }] },
   ] } });
   const top = page.locator('.nl-lt[data-row="top"]');
   const bottom = page.locator('.nl-lt[data-row="bottom"]');
   await expect(top).toHaveCount(2);
   await expect(bottom).toHaveCount(2);
-  await expect(top.first()).toContainText("Loss streak");
+  await expect(top.first()).toContainText("GarenLost last 5");
   // Inside the gap: the top row's tags start under the cards (48.7%), the bottom row's end above
   // its cards (54.9%), and the two don't overlap.
   for (const el of await top.all()) {

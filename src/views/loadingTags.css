@@ -49,3 +49,12 @@
 .nl-lt-info {
   --tg: #7fa6ff;
 }
+.nl-lt-champ {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-2, var(--text));
+  font-weight: 600;
+  line-height: 1.45em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

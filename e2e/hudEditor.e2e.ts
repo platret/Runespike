@@ -58,7 +58,7 @@ test("layout editor: every piece has a frame, the toolbar and a backdrop", async
   await expect(bar.getByRole("button", { name: "Reset all" })).toBeVisible();
   await expect(bar.getByRole("button", { name: /Snapping/ })).toHaveAttribute("aria-pressed", "true");
   await expect(frame(page, "badges")).toContainText("Augment badges");
-  await expect(frame(page, "levelup")).toContainText("Level-up arrow");
+  await expect(frame(page, "levelup")).toContainText("Level-up marker");
   await expect(frame(page, "notices")).toContainText("Notices");
   // sample placeholders for the pieces that only show sometimes
   await expect(page.locator(".nl-ed-content .nl-badge")).toHaveCount(3);

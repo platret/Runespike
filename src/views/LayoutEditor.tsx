@@ -24,7 +24,7 @@ import "./layoutEditor.css";
 const LABEL: Record<HudElementId, string> = {
   hud: "Item panel",
   badges: "Augment badges",
-  levelup: "Level-up arrow",
+  levelup: "Level-up marker",
   notices: "Notices",
   timers: "Objective timers",
   coach: "Lane coach",

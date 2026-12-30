@@ -349,8 +349,6 @@ const words: Words = {
   "Left / right": "Esquerda / direita",
   "Up / down": "Para cima / para baixo",
   "Line it up in game": "Alinhar na partida",
-  "Shows all four arrows over League while you adjust": "Mostra as quatro setas sobre o League enquanto você ajusta",
-  "Show arrows": "Mostrar setas",
   "Opens as": "Abre como",
   "This window, with the full pick helper.": "Esta janela, com o assistente completo.",
   "Full window": "Janela completa",
@@ -358,7 +356,6 @@ const words: Words = {
   "One-time setup: open discord.com/developers/applications, click New Application, name it “Runespike”, then copy its Application ID here. Runespike only talks to the Discord app on this PC.": "Só uma vez: abra discord.com/developers/applications, clique em New Application, dê o nome “Runespike” e copie o Application ID aqui. O Runespike só fala com o app do Discord neste PC.",
   "Your next items and why, on screen for the whole game.": "Seus próximos itens e o motivo, na tela a partida toda.",
   "Short notes on each player, like a loss streak, between the two rows of cards.": "Notas curtas de cada jogador, como uma sequência de derrotas, entre as duas fileiras de cartas.",
-  "Points at the ability to level next, on League's ability bar.": "Aponta a habilidade para subir agora, na barra do League.",
   "Brings a faded item panel back while League's shop is open.": "Traz de volta o painel esmaecido enquanto a loja do League está aberta.",
   "Grades the augment and stat cards on offer and marks the best one.": "Dá nota às cartas de aumento e de atributos, e marca a melhor.",
   "Opens a short recap when a game ends.": "Abre um resumo curto quando a partida acaba.",
@@ -1898,6 +1895,9 @@ const words: Words = {
   "Automatic follows the HUD size set in League": "Automático segue o tamanho do HUD do League",
   "HUD size in League": "Tamanho do HUD no League",
   "Not known, using the usual size": "Desconhecido, usando o tamanho comum",
+  "Show markers": "Mostrar marcadores",
+  "Shows all four markers over League while you adjust": "Mostra os quatro marcadores sobre o League enquanto você ajusta",
+  "Frames the ability to level next, on League's ability bar.": "Destaca a habilidade a subir, na barra de habilidades do League.",
 };
 
 export default words;

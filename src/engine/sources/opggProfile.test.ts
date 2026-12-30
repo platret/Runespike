@@ -291,7 +291,7 @@ describe("scoutTags", () => {
     for (const games of [ten(() => "Ahri"), ten((i) => (i ? "Ahri" : "MissFortune"))]) {
       const p = withMastery(games, [{ key: "Ahri", level: 40, points: 600_000 }, { key: "MissFortune", level: 11, points: 86_600 }]);
       expect(experience(p, MF)).toEqual([]);
-      expect(loadingScoutTags(p, MF, "SOLORANKED", { now: NOW })[0]).toMatchObject({ label: "Mastery 11 · 86k", tone: "info" });
+      expect(loadingScoutTags(p, MF, "SOLORANKED", { now: NOW })[0]).toMatchObject({ label: "M11 · 86k", tone: "info" });
     }
   });
   it("says nothing about experience when mastery isn't known", () => {
@@ -429,7 +429,7 @@ describe("scoutTags: habits over every recent game", () => {
   });
   it("translates the mastery and streak tags", () => {
     setLanguage("es");
-    expect(te("Mastery 11 · 86k")).toBe("Maestría 11 · 86k");
+    expect(te("M11 · 86k")).toBe("M11 · 86k");
     expect(te("Lost last 5")).toBe("Perdió las últimas 5");
     setLanguage("pt");
     expect(te("67% over 60 games on their most-played champions this season.")).toBe("67% em 60 partidas com os campeões mais jogados nesta temporada.");

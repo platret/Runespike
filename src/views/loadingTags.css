@@ -8,11 +8,11 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0 0.9em;
+  gap: 0 0.7em;
   width: max-content;
   height: 1.45em;
   overflow: hidden;
-  padding: 0 0.7em;
+  padding: 0 0.5em;
   border-radius: 3px;
   background: rgba(var(--nl-plate), 0.94);
   transform: translateX(-50%);

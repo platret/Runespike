@@ -72,7 +72,7 @@ describe("loadingTags on Summoner's Rift", () => {
   });
   it("shows a plain mastery fact, never that they're new, at mastery 11", () => {
     const out = loadingTags(rift("ORDER", 3), everyone);
-    expect(out.find((p) => p.champion === "MissFortune")!.tags).toEqual([{ label: "Mastery 11 · 86k", tone: "info" }]);
+    expect(out.find((p) => p.champion === "MissFortune")!.tags).toEqual([{ label: "M11 · 86k", tone: "info" }]);
   });
   it("draws nothing while it isn't known who you are", () => {
     expect(loadingTags({ ...rift("ORDER", 3), meUnknown: true }, everyone)).toEqual([]);

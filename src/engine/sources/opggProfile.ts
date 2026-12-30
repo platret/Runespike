@@ -664,7 +664,7 @@ const short = (points: number) => (points >= 1_000_000 ? `${(points / 1_000_000)
 export function loadingScoutTags(profile: PlayerProfile, champ: { id: string; name: string } | undefined, queue: string, opts: ScoutOptions = {}): ScoutTag[] {
   const tags = scoutTags(profile, champ, queue, opts);
   const mastery = champ && masteryOf(profile)?.find((m) => samePick(m.key, champ));
-  const fact: ScoutTag | undefined = mastery && mastery.points && mastery.level ? { label: `Mastery ${mastery.level} · ${short(mastery.points)}`, tone: "info", detail: "" } : undefined;
+  const fact: ScoutTag | undefined = mastery && mastery.points && mastery.level ? { label: `M${mastery.level} · ${short(mastery.points)}`, tone: "info", detail: "" } : undefined;
   return [tags.find((t) => t.kind === "champion") ?? fact, tags.find((t) => t.kind === "form" || t.kind === "account")].filter((t): t is ScoutTag => !!t);
 }
 

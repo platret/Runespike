@@ -344,7 +344,7 @@ export function AbilityBarRows() {
       </Row>
       {!auto && <HandBarRows hud={hud} />}
       {isTauri && (
-        <ActionRow title="Line it up in game" hint="Shows all four arrows over League while you adjust" label="Show arrows" onClick={() => void setHudPreview(true)} />
+        <ActionRow title="Line it up in game" hint="Shows all four markers over League while you adjust" label="Show markers" onClick={() => void setHudPreview(true)} />
       )}
     </>
   );

@@ -1,6 +1,6 @@
 // The "hud" window: a full-monitor, transparent, click-through layer drawn over the game.
 // It renders (1) tier badges under the in-game augment cards detected by OCR,
-// (2) notices, the level-up arrow and (3) the persistent mini HUD (MiniHud.tsx). The layer is only
+// (2) notices, the level-up marker and (3) the persistent mini HUD (MiniHud.tsx). The layer is only
 // interactive while the on-screen layout editor (LayoutEditor.tsx) is open: it then draws sample
 // versions of every piece so each can be dragged into place.
 //
@@ -302,7 +302,7 @@ function PickedNotice() {
 // ------------------------------------------------------------------ level-up arrow
 
 /**
- * A glowing arrow over League's own ability bar on the ability your build levels next, while a
+ * A frame on League's own ability bar around the ability your build levels next, while a
  * skill point is waiting. It follows League's own HUD size, or the spot set by hand.
  */
 function LevelUpArrow() {

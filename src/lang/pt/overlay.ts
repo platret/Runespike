@@ -107,7 +107,6 @@ const words: Words = {
   "Score": "Pontuação",
   "Not rated": "Sem avaliação",
   "Augment badges": "Selos dos aumentos",
-  "Level-up arrow": "Seta de subir de nível",
   "Notices": "Avisos",
   "Reset all": "Redefinir tudo",
   "Sample augment {n}": "Aumento de exemplo {n}",
@@ -204,6 +203,7 @@ const words: Words = {
   "free ~{time}": "livre ~{time}",
   "Go for it": "Vale ir",
   "Leave it": "Deixe",
+  "Level-up marker": "Marcador de subir nível",
 };
 
 export default words;

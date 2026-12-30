@@ -139,7 +139,7 @@ export function ChampionPoolView() {
             <div className="cp-cover">
               {known.length ? (
                 <>
-                  <b className="tnum">{pct(report!.coverage)}</b>
+                  <b>{pct(report!.coverage)}</b>
                   <span>{tf("of {lane} lose to someone in your pool", { lane: t(LANE[role]) })}</span>
                   <span className="cp-track" aria-hidden="true">
                     <i style={{ width: pct(report!.coverage) }} />

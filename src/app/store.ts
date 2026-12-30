@@ -61,6 +61,7 @@ import { findChampion, loadSavedData, loadStaticData, patchVersions } from "../e
 import { loadPages } from "../engine/sources/pages";
 import { analyzeEnemies, type ThreatReport } from "../engine/threat";
 import { applyVariant, pickVariant, variantsFor, type BuildVariant } from "../engine/variants";
+import { skillRules } from "../engine/skillRules";
 import { guideFor, levelSequence, matchupAdvice, skillPlanFor, type ChampionGuide, type CoachAdvice, type SkillKey, type SkillPlan } from "../engine/guide";
 import type { SpellBook } from "../engine/counterplay";
 import { loadChampionDetail, loadChampionSpells, type ChampionDetail } from "../engine/staticData";
@@ -666,6 +667,7 @@ export interface State {
   web: WebStatsState;
   /** Queue / phase / region reported by the League client. */
   clientInfo: ClientInfo | null;
+  hudScale: number | null;
   /** OP.GG profiles of the players in your current game, keyed by Riot ID. */
   scout: { region?: string; profiles: Record<string, PlayerProfile | "loading" | "error" | "private">; gameKey?: string };
   /** Scoreboard intel for the current game (oldest → newest). */
@@ -758,6 +760,7 @@ let state: State = {
   statsStatus: "none",
   web: { champions: {}, global: null, globalAvgWr: 0.5, status: "idle", version: 0 },
   clientInfo: null,
+  hudScale: null,
   account: null,
   syncing: false,
   scout: { profiles: {} },
@@ -991,6 +994,8 @@ export interface Derived {
   statOfferRanked: StatCardScore[];
   /** Every stat option ranked for your champion (the "Stat picks" priority list). */
   statPriority: StatScore[];
+  /** The real skill order is still loading: don't advise a point from the fallback. */
+  skillWaiting: boolean;
   skillPlan?: SkillPlan & { source: "stats" | "curated" | "generic" };
   /** 18 entries: which ability to level at each champion level. */
   levelOrder: SkillKey[];
@@ -1262,7 +1267,8 @@ function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derive
     () => (baseChampion ? skillPlanFor(baseChampion, variant, variantIsDefault && statsSource === "global" ? championStats : undefined) : undefined),
     [baseChampion, variant, variantIsDefault, championStats, statsSource],
   );
-  const levelOrder = useMemo(() => (skillPlan ? levelSequence(skillPlan) : []), [skillPlan]);
+  const skillWaiting = gameMode === "sr" && settings.webStats && variantIsDefault && !!baseChampion && web.champions[webKey(gameMode, baseChampion.id, lastPosition)] === "loading";
+  const levelOrder = useMemo(() => (skillPlan ? levelSequence(skillPlan, skillRules(baseChampion?.id)) : []), [skillPlan, baseChampion?.id]);
   const guide = useMemo(() => (baseChampion ? guideFor(baseChampion) : undefined), [baseChampion]);
   const advice = useMemo(() => (baseChampion ? matchupAdvice(baseChampion, game?.enemies ?? []) : []), [baseChampion, game?.enemies]);
   const shop = useMemo(
@@ -1274,7 +1280,7 @@ function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derive
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const power = useMemo(() => scoreboardPower(game, data, { mode: gameMode, myChampion: champion }), [data, game?.me, game?.allies, game?.enemies, game?.gameMode, !game, gameMode, champion]);
   const mode: Derived["mode"] = live ? "live" : demo ? "demo" : champSelect ? "champselect" : "explore";
-  return { game, mode, lookup: looking, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
+  return { game, mode, lookup: looking, champion, baseChampion, variants, variant, threat, plan, championStats, statsSource, statsProvider, source, position: lastPosition, roleGame: roleKey, roleOverridden: roles !== NO_OVERRIDES, gameMode, gameModeDetected, offeredRanked, cardsRanked, allRanked, statOfferRanked, statPriority, skillPlan, skillWaiting, levelOrder, guide, advice, shop, power, choiceKey, choice, picks, builds, buildIndex, ...(laner ? { laner } : {}), matchup };
 }
 
 /** Passive + Q/W/E/R info (names, icons, descriptions) for a champion; [] while loading. */
@@ -1430,6 +1436,10 @@ export const actions = {
     if (coached === calls) return;
     timelineRec = { ...timelineRec, timeline: { ...timelineRec.timeline, coach: coached } };
     noteSessionChange();
+  },
+  async readHudScale() {
+    const hudScale = await bridge.leagueHudScale().catch(() => null);
+    if (hudScale !== null && hudScale !== state.hudScale) set({ hudScale });
   },
   logAdvice(top: number[], gameTime: number) {
     if (!state.live || !timelineRec) return;
@@ -1943,6 +1953,7 @@ let intelPrev: GameSnapshot | null = null;
 let intelPlan: { key: string; sig: string; plan: BuildPlan } | null = null;
 const toastedBuild = new Set<string>();
 let recordedGame = "";
+let roleSetFor = "";
 /** Post-game timeline of the current game (main window only). */
 let timelineRec: TimelineRecorder | null = null;
 
@@ -2039,6 +2050,11 @@ function onLiveGame(raw: AllGameDataRaw) {
     if (!keepsTab(state.tab)) set({ tab: "live" });
   }
   void scoutPlayers(snap, lastGameKey);
+  const role = snap.meUnknown || modeFromGameMode(snap.gameMode) !== "sr" ? undefined : opggPosition(snap.me.position);
+  if (role && roleSetFor !== lastGameKey) {
+    roleSetFor = lastGameKey;
+    if (role !== opggPosition(state.lastPosition)) set({ lastPosition: role });
+  }
   if (snap.me.champion && !snap.meUnknown) rememberChampion(snap.me.champion.id);
   rememberMode(modeFromGameMode(snap.gameMode));
   // Only the main window records history (the HUD window has no augment picks), and never

@@ -303,14 +303,16 @@ function PickedNotice() {
 
 /**
  * A glowing arrow over League's own ability bar on the ability your build levels next, while a
- * skill point is waiting (like other companion apps). Position from the calibration in Settings.
+ * skill point is waiting. It follows League's own HUD size, or the spot set by hand.
  */
 function LevelUpArrow() {
   const hud = useLayer((s) => s.settings.hud);
   const live = useLayer((s) => s.view?.live);
   const key = useLayer((s) => s.view?.model.skill?.levelUp);
-  if (!hud.levelArrows || !live || live.loading || !key) return null;
-  return <AbilityArrow slot={abilitySlotCss(hud, key)} label={key} />;
+  const offBar = useLayer((s) => s.view?.model.skill?.offBar);
+  const hudScale = useLayer((s) => s.view?.hudScale);
+  if (!hud.levelArrows || !live || live.loading || !key || offBar) return null;
+  return <AbilityArrow slot={abilitySlotCss(hud, key, hudScale)} label={key} />;
 }
 
 /**
@@ -324,6 +326,7 @@ function CalibrationPreview() {
   const placement = useLayer((s) => s.settings.badgePlacement);
   const hud = useLayer((s) => s.settings.hud);
   const realCards = useLayer((s) => !!s.view?.cards.length);
+  const hudScale = useLayer((s) => s.view?.hudScale);
   useEffect(() => {
     let alive = true;
     let off: (() => void) | undefined;
@@ -346,7 +349,7 @@ function CalibrationPreview() {
         <span>{tx("Scan region: augment names must be inside")}</span>
       </div>
       {(["Q", "W", "E", "R"] as const).map((k) => (
-        <AbilityArrow key={k} slot={abilitySlotCss(hud, k)} label={k} sample />
+        <AbilityArrow key={k} slot={abilitySlotCss(hud, k, hudScale)} label={k} sample />
       ))}
       {!realCards &&
         SAMPLE_CARDS.map((x, i) => (

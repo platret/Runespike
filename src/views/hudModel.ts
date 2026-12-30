@@ -12,13 +12,13 @@ import { findChampion, findItem } from "../engine/staticData";
 import { nextStackGoal } from "../data/stackGoals";
 import type { Champion, StaticData } from "../engine/types";
 import type { BuildPlan } from "../engine/build";
-import { damageSplit, nextSkill, pendingPoints, powerOf, shopOf, type HudCounter, type HudCue } from "./hudLogic";
+import { nextSkill, pendingPoints, skillRules } from "../engine/skillRules";
+import { damageSplit, powerOf, shopOf, type HudCounter, type HudCue } from "./hudLogic";
 import type { BuildOption } from "../engine/buildList";
 import { winRateOf } from "../engine/options";
 import { hudItem, sampleModel, type HudBuild, type HudModel } from "./MiniHud";
 import { BENCH_DEFAULTS, normalizeBench, type HudBench } from "./hudSettings";
 
-type Basic = "Q" | "W" | "E";
 
 /** The first seconds of a game, when you're still at the fountain and can shop. */
 export const SHOP_START_S = 75;
@@ -52,7 +52,7 @@ export function counterOf(me: Champion | undefined, enemy: Champion | undefined)
 /** HUD model from the current game / explore state (empty fields when nothing is known). */
 export function useHudModel(): HudModel {
   const derived = useDerived();
-  const { plan, threat, skillPlan, levelOrder, game, champion, picks, builds, buildIndex, laner } = derived;
+  const { plan, threat, skillPlan, skillWaiting, levelOrder, game, champion, picks, builds, buildIndex, laner } = derived;
   const shopRaw = shopOf(derived);
   const power = useMemo(() => powerOf(derived), [derived.power, derived.shop]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useApp((s) => s.data);
@@ -141,7 +141,9 @@ export function useHudModel(): HudModel {
             tip: shopRaw.tips?.[0],
           }
         : undefined;
-    const pending = pendingPoints(ranks, level);
+    const rules = skillRules(baseId);
+    const pending = pendingPoints(ranks, level, rules);
+    const upcoming = ranks ? nextSkill(levelOrder, ranks, level + 1, rules) : levelOrder[level];
     return {
       ...(picks ? { picks } : {}),
       ...(picks && builds[buildIndex] ? { build: shownBuild(builds, buildIndex, laner?.name, game?.me.items ?? []) } : {}),
@@ -174,18 +176,20 @@ export function useHudModel(): HudModel {
       quest: questOf(plan),
       skill: skillPlan
         ? {
-            max: skillPlan.max as Basic[],
-            start: skillPlan.start as Basic[],
+            max: skillPlan.max,
+            start: skillPlan.start,
             pending,
             levelUp:
-              ranks && pending > 0
-                ? nextSkill(levelOrder, ranks, level)
+              ranks && pending > 0 && !skillWaiting
+                ? nextSkill(levelOrder, ranks, level, rules)
                 : undefined,
             upcoming:
-              level > 0 && level < 18 && levelOrder[level]
-                ? { level: level + 1, key: levelOrder[level]! }
+              level > 0 && level < 18 && upcoming
+                ? { level: level + 1, key: upcoming }
                 : undefined,
             ...(ranks ? { ranks } : {}),
+            maxRanks: rules.max,
+            ...(rules.anyLevel ? { offBar: true } : {}),
           }
         : undefined,
       damage,
@@ -215,7 +219,9 @@ export function useHudModel(): HudModel {
     plan,
     threat,
     skillPlan,
+    skillWaiting,
     levelOrder,
+    baseId,
     shopRaw,
     data,
     myAugments,

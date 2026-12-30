@@ -348,7 +348,6 @@ const words: Words = {
   "Above keeps the reroll buttons clear": "Encima deja libres los botones de cambio",
   "Left / right": "Izquierda / derecha",
   "Up / down": "Arriba / abajo",
-  "Match the HUD size in League's settings": "Según el tamaño del HUD en los ajustes de League",
   "Line it up in game": "Ajustar en la partida",
   "Shows all four arrows over League while you adjust": "Muestra las cuatro flechas sobre League mientras ajustas",
   "Show arrows": "Mostrar flechas",
@@ -1895,6 +1894,10 @@ const words: Words = {
   "As advised": "Como se aconsejó",
   "In the top 3": "En el top 3",
   "Your own pick": "Elección tuya",
+  "By hand": "A mano",
+  "Automatic follows the HUD size set in League": "Automático sigue el tamaño del HUD de League",
+  "HUD size in League": "Tamaño del HUD en League",
+  "Not known, using the usual size": "Desconocido, se usa el tamaño habitual",
 };
 
 export default words;

@@ -1132,6 +1132,11 @@ fn reset_window(app: AppHandle) {
     }
 }
 
+#[tauri::command]
+async fn league_hud_scale(app: AppHandle) -> Option<f64> {
+    window::league_hud_scale(&app).await
+}
+
 /// League's display mode (fullscreen / windowed / borderless), read-only.
 #[tauri::command]
 async fn league_window_mode(app: AppHandle) -> Value {
@@ -1374,6 +1379,7 @@ pub fn run() {
             get_mini_mode,
             reset_window,
             league_window_mode,
+            league_hud_scale,
             get_fullscreen_exclusive,
             live::get_league_state,
             set_tray_labels,

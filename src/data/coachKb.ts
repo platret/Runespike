@@ -7,9 +7,9 @@ type Basic = "Q" | "W" | "E";
 
 export interface SkillPlan {
   /** Max priority order of the three basic abilities, e.g. ["Q","E","W"]. */
-  max: Basic[];
+  max: SkillKey[];
   /** Abilities taken at levels 1, 2, 3. */
-  start: Basic[];
+  start: SkillKey[];
   note?: string;
 }
 

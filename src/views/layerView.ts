@@ -153,6 +153,8 @@ export interface LayerView {
   myAugments: string[];
   /** Scouting tags on the loading screen (empty when it isn't up or the setting is off). */
   loadingTags: LoadingPlayerTags[];
+  /** League's HUD size setting, 0..1 (null: not known). */
+  hudScale: number | null;
   timers: LayerTimers | null;
   coach: LayerCoach | null;
   goal: LayerGoal | null;

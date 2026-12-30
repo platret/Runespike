@@ -85,6 +85,18 @@ function useTimers(game: GameSnapshot | null, on: boolean, started: number, held
   }, [game, on, started, held]);
 }
 
+const HUD_SCALE_MS = 20_000;
+
+function useHudScale(playing: boolean): number | null {
+  useEffect(() => {
+    void actions.readHudScale();
+    if (!playing) return;
+    const timer = window.setInterval(actions.readHudScale, HUD_SCALE_MS);
+    return () => window.clearInterval(timer);
+  }, [playing]);
+  return useApp((s) => s.hudScale);
+}
+
 interface Coaching {
   coach: LayerCoach | null;
   goal: LayerGoal | null;
@@ -215,6 +227,8 @@ export function useLayerView(): LayerView {
   }, [game, demo, coach, item, settings.voice, settings.language]);
   const lanes = useMemo(() => (game && settings.scoreboardGold ? laneGold(derived.power) : null), [game, settings.scoreboardGold, derived.power]);
 
+  const hudScale = useHudScale(!!live);
+
   return {
     settings: layerSettings,
     live: live && !live.ended ? { loading: !!live.loading } : null,
@@ -232,6 +246,7 @@ export function useLayerView(): LayerView {
     reroll,
     myAugments,
     loadingTags,
+    hudScale,
     timers,
     coach,
     goal,

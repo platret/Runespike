@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSettings } from "../app/store";
-import { BAR, HUD_DEFAULTS, LAYOUT_DEFAULTS, abilitySlot, normalizeHud, normalizeLayout, sameLayout, withLayoutOf, withReset } from "./hudSettings";
+import { BAR, HUD_DEFAULTS, LAYOUT_DEFAULTS, normalizeHud, normalizeLayout, sameLayout, withLayoutOf, withReset } from "./hudSettings";
 import { bigFit, dragRect, hudUnit, keepOnScreen, moveElement, nudgeStep, resizeElement, snapRect, toFreeFrac, unionRect, type Rect } from "./layoutMath";
 import { badgeStyle } from "./layerParts";
 
@@ -169,11 +169,6 @@ describe("layout settings", () => {
     expect(style.left).toBe("50vw");
     expect(style["--nl-shift"]).toBe("-100%");
     expect((badgeStyle(region, 0.5, s.hud.layout.badges, "below") as Record<string, string>).top).toBe("calc(64vh + 8px)");
-  });
-
-  it("ability slots follow the moved bar", () => {
-    const h = moveElement("levelup", HUD_DEFAULTS, box(0, 0), 96, 0, SCREEN);
-    expect(abilitySlot(h, "Q", 1920, 1080).x - abilitySlot(HUD_DEFAULTS, "Q", 1920, 1080).x).toBeCloseTo(96, 0);
   });
 });
 

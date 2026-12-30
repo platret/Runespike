@@ -346,10 +346,11 @@ export function parseOpggChampionPage(html: string): OpggChampion | undefined {
     } else if (cap.startsWith("skillorder") || cap.startsWith("skill table")) {
       for (const r of t.rows) {
         const letters = r.pre.split(" ").filter((w) => SKILLS.has(w)) as Skill[];
-        const order = letters.slice(0, 3).join("");
-        if (!/^[QWE]{3}$/.test(order)) continue;
+        const ranked = new Set(letters.slice(0, 4)).size === 4 ? 4 : 3;
+        const order = letters.slice(0, ranked).join("");
+        if (ranked === 3 && !/^[QWE]{3}$/.test(order)) continue;
         (res.skillOrder ??= []).push({ order, ...r.rate });
-        const seq = letters.slice(3, 21);
+        const seq = letters.slice(ranked, ranked + 18);
         if (!res.skillSequence && seq.length >= 6) res.skillSequence = seq;
       }
     } else if (cap === "builds table" || (cap.startsWith("core items") && /core builds\s*$/.test(head))) {

@@ -580,22 +580,47 @@ fn league_client_rect() -> Option<Rect> {
 
 // ---------------------------------------------------------------- League display mode (read-only)
 
-/// `WindowMode` from League's game.cfg `[General]` section: 0 fullscreen, 1 windowed, 2 borderless.
-pub fn parse_window_mode(cfg: &str) -> Option<u8> {
-    let mut in_general = false;
+fn cfg_value<'a>(cfg: &'a str, section: &str, key: &str) -> Option<&'a str> {
+    let mut inside = false;
     for line in cfg.lines() {
         let line = line.trim();
-        if line.starts_with('[') {
-            in_general = line.eq_ignore_ascii_case("[General]");
-        } else if in_general {
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            inside = name.eq_ignore_ascii_case(section);
+        } else if inside {
             if let Some((k, v)) = line.split_once('=') {
-                if k.trim().eq_ignore_ascii_case("WindowMode") {
-                    return v.trim().parse().ok();
+                if k.trim().eq_ignore_ascii_case(key) {
+                    return Some(v.trim());
                 }
             }
         }
     }
     None
+}
+
+/// `WindowMode` from League's game.cfg `[General]` section: 0 fullscreen, 1 windowed, 2 borderless.
+pub fn parse_window_mode(cfg: &str) -> Option<u8> {
+    cfg_value(cfg, "General", "WindowMode")?.parse().ok()
+}
+
+fn hud_scale(value: f64) -> Option<f64> {
+    value.is_finite().then(|| value.clamp(0.0, 1.0))
+}
+
+pub fn parse_hud_scale(cfg: &str) -> Option<f64> {
+    hud_scale(cfg_value(cfg, "HUD", "GlobalScale")?.parse().ok()?)
+}
+
+/// Read (never write) League's HUD size: from game.cfg, else the running client's settings.
+pub async fn league_hud_scale(app: &AppHandle) -> Option<f64> {
+    let creds = app.state::<crate::AppState>().lcu_creds.lock().ok().and_then(|c| c.clone());
+    let api = creds.map(|c| crate::lcu::LcuApi::new(crate::live::local_client(), c));
+    let file = crate::replay::config_file(app, api.as_ref()).await;
+    if let Some(scale) = file.and_then(|p| std::fs::read_to_string(p).ok()).and_then(|cfg| parse_hud_scale(&cfg)) {
+        return Some(scale);
+    }
+    let settings = api?.get("/lol-game-settings/v1/game-settings").await.ok()?;
+    let value = settings.pointer("/HUD/GlobalScale")?;
+    hud_scale(value.as_f64().or_else(|| value.as_str()?.parse().ok())?)
 }
 
 pub fn mode_label(mode: u8) -> &'static str {
@@ -808,6 +833,16 @@ mod tests {
         for other in ["", "Chrome_WidgetWin_1", "Notepad", "riotwindowclass", "CabinetWClass"] {
             assert!(!is_league_class(other), "{other}");
         }
+    }
+
+    #[test]
+    fn reads_the_hud_size_from_game_cfg() {
+        let cfg = "[General]\r\nGlobalScale=0.9\r\n[HUD]\r\nGlobalScaleReplay=1.0000\r\nGlobalScale=0.2500\r\n";
+        assert_eq!(parse_hud_scale(cfg), Some(0.25));
+        assert_eq!(parse_hud_scale("[hud]\nglobalscale = 7\n"), Some(1.0));
+        assert_eq!(parse_hud_scale("[HUD]\nGlobalScaleReplay=1.0000\n"), None);
+        assert_eq!(parse_hud_scale("[HUD]\nGlobalScale=nan\n"), None);
+        assert_eq!(parse_hud_scale(""), None);
     }
 
     #[test]

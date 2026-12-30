@@ -657,6 +657,18 @@ const words: Words = {
   "First time": "Primera vez",
   "Few games": "Pocas partidas",
   "Main": "Main",
+  "Lost last {n}": "Perdió las últimas {n}",
+  "Won last {n}": "Ganó las últimas {n}",
+  "Mastery {n} · {points}": "Maestría {n} · {points}",
+  "No mastery and no games on {champ}.": "Sin maestría ni partidas con {champ}.",
+  "Lost their last {n} Summoner's Rift games.": "Perdió sus últimas {n} partidas de la Grieta del Invocador.",
+  "Lost their last {n} ARAM games.": "Perdió sus últimas {n} partidas de ARAM.",
+  "Won their last {n} Summoner's Rift games.": "Ganó sus últimas {n} partidas de la Grieta del Invocador.",
+  "Won their last {n} ARAM games.": "Ganó sus últimas {n} partidas de ARAM.",
+  "Won {pct}% of their last {n} Summoner's Rift games.": "Ganó el {pct}% de sus últimas {n} partidas de la Grieta del Invocador.",
+  "Won {pct}% of their last {n} ARAM games.": "Ganó el {pct}% de sus últimas {n} partidas de ARAM.",
+  "Won only {pct}% of their last {n} Summoner's Rift games.": "Solo ganó el {pct}% de sus últimas {n} partidas de la Grieta del Invocador.",
+  "Won only {pct}% of their last {n} ARAM games.": "Solo ganó el {pct}% de sus últimas {n} partidas de ARAM.",
 };
 
 export default words;

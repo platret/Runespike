@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { riftData } from "../dev/riftData";
 import type { Champion, PlayerState } from "../engine/types";
-import { counterRows, damageSplit, nextSkill, pendingPoints, powerOf, shopOf } from "./hudLogic";
+import { levelSequence } from "../engine/guide";
+import { nextSkill, pendingPoints, skillRules } from "../engine/skillRules";
+import { counterRows, damageSplit, powerOf, shopOf } from "./hudLogic";
 import { counterOf } from "./hudModel";
-import { BENCH_DEFAULTS, HUD_DEFAULTS, HUD_WIDGETS, hudFrac, hudPreset, moveWidget, normalizeHud, normalizeOrder, presetFrac } from "./hudSettings";
+import { BENCH_DEFAULTS, HUD_DEFAULTS, HUD_WIDGETS, abilitySlotCss, besideItemsCss, handBar, hudFrac, hudPreset, isAutoBar, moveWidget, normalizeHud, normalizeOrder, presetFrac } from "./hudSettings";
 import { bigFit, fullFit } from "./layoutMath";
 
 
@@ -47,6 +49,8 @@ describe("hud settings migration", () => {
   });
 });
 
+const SKILLS = ["Q", "W", "E", "R"] as const;
+
 describe("next skill", () => {
   // Q max, then W, R at 6/11/16
   const order = ["Q", "W", "E", "Q", "Q", "R", "Q", "W", "Q", "W", "R", "W", "W", "E", "E", "R", "E", "E"] as const;
@@ -66,6 +70,31 @@ describe("next skill", () => {
     expect(nextSkill([...order], { Q: 1, W: 1, E: 1, R: 0 }, 3)).toBeUndefined();
     expect(pendingPoints({ Q: 1, W: 1, E: 0, R: 0 }, 3)).toBe(1);
     expect(pendingPoints(undefined, 3)).toBe(0);
+    expect(pendingPoints({ Q: 5, W: 5, E: 5, R: 3 }, 20)).toBe(0);
+  });
+  it("says what the next point goes into after a detour", () => {
+    expect(nextSkill(levelSequence({ max: ["Q", "W", "E"], start: ["Q", "W", "E"] }), { Q: 2, W: 3, E: 1, R: 1 }, 8)).toBe("Q");
+  });
+  it("doesn't count a free ultimate as a spent point", () => {
+    const karma = skillRules("Karma");
+    expect(pendingPoints({ Q: 0, W: 0, E: 0, R: 1 }, 1, karma)).toBe(1);
+    expect(nextSkill([...order], { Q: 3, W: 1, E: 1, R: 1 }, 6, karma)).toBe("R");
+    expect(pendingPoints({ Q: 3, W: 1, E: 1, R: 2 }, 6, karma)).toBe(0);
+  });
+  it("never advises an ultimate that can't be levelled", () => {
+    for (const id of ["Jayce", "Aphelios"]) {
+      const rules = skillRules(id);
+      const seq = levelSequence({ max: ["Q", "W", "E"], start: ["Q", "W", "E"] }, rules);
+      expect(seq).toHaveLength(18);
+      expect(seq).not.toContain("R");
+      expect(nextSkill(seq, { Q: 3, W: 1, E: 1, R: 1 }, 6, rules)).toBe(id === "Jayce" ? "W" : "Q");
+    }
+    expect(levelSequence({ max: ["Q", "W", "E"], start: ["Q", "Q", "Q"] }, skillRules("Aphelios")).slice(0, 6)).toEqual(Array(6).fill("Q"));
+  });
+  it("treats Udyr's four stances alike", () => {
+    const seq = levelSequence({ max: ["Q", "E", "W", "R"], start: ["Q", "W", "E"] }, skillRules("Udyr"));
+    expect(seq.slice(0, 7)).toEqual(["Q", "W", "E", "Q", "Q", "E", "Q"]);
+    expect(seq.filter((k) => k === "Q")).toHaveLength(6);
   });
 });
 
@@ -180,14 +209,48 @@ describe("HUD fade during play", () => {
 });
 
 describe("level-up arrow position", () => {
-  it("places Q W E R symmetrically around the bar center, scaled by height", async () => {
-    const { abilitySlot } = await import("./hudSettings");
-    const cal = { barX: 0.5, barY: 0.9, barGap: 0.05 };
-    const q = abilitySlot(cal, "Q", 1920, 1080);
-    const r = abilitySlot(cal, "R", 1920, 1080);
-    expect(q.y).toBeCloseTo(972);
-    expect((q.x + r.x) / 2).toBeCloseTo(960);
-    expect(abilitySlot(cal, "W", 1920, 1080).x - q.x).toBeCloseTo(54);
+  const at = (css: string, w: number, h: number) => {
+    const [, vw, vh] = /^calc\(([-\d.]+)vw \+ ([-\d.]+)vh\)$/.exec(css) ?? [undefined, "0", parseFloat(css)];
+    return (Number(vw) * w + Number(vh) * h) / 100;
+  };
+  const slot = (key: "Q" | "W" | "E" | "R", scale: number | null, w: number, h: number, hud = HUD_DEFAULTS) => {
+    const css = abilitySlotCss(hud, key, scale);
+    return { x: at(css.left, w, h), y: at(css.top, w, h), size: at(css.size, w, h) };
+  };
+  it("sits on League's own ability bar at every HUD size", () => {
+    const rows: Array<[number, number[], number]> = [
+      [0, [827.5, 871.5, 915.4, 959.4], 1012.3],
+      [0.5, [793.4, 848.7, 904, 959.3], 994.8],
+      [1, [759.3, 825.9, 892.5, 959.1], 977.4],
+    ];
+    for (const [scale, xs, y] of rows) {
+      const slots = SKILLS.map((k) => slot(k, scale, 1920, 1080));
+      slots.forEach((s, i) => expect(Math.abs(s.x - xs[i]!)).toBeLessThan(0.2));
+      expect(Math.abs(slots[0]!.y - y)).toBeLessThan(0.1);
+    }
+    expect(slot("Q", 1, 2560, 1440).size).toBeCloseTo(76.8, 1);
+  });
+  it("keeps the same distance from the middle on an ultrawide", () => {
+    for (const scale of [0, 0.5, 1]) expect(slot("Q", scale, 3440, 1440).x - 1720).toBeCloseTo(slot("Q", scale, 2560, 1440).x - 1280, 1);
+  });
+  it("keeps today's size when League's HUD size isn't known", () => {
+    expect(Math.abs(slot("Q", null, 1920, 1080).x - 818.7)).toBeLessThan(0.3);
+  });
+  it("a bar lined up by hand wins over League's HUD size", () => {
+    const mine = { ...HUD_DEFAULTS, barX: 0.5, barY: 0.9, barGap: 0.05 };
+    for (const scale of [null, 0, 1]) {
+      expect(slot("Q", scale, 1920, 1080, mine)).toMatchObject({ x: 879, y: 972 });
+      expect(slot("W", scale, 1920, 1080, mine).x).toBe(933);
+    }
+  });
+  it("turns into hand-set numbers without moving", () => {
+    const hand = handBar(HUD_DEFAULTS, 1, { width: 1920, height: 1080 });
+    for (const k of SKILLS) expect(Math.abs(slot(k, null, 1920, 1080, hand).x - slot(k, 1, 1920, 1080).x)).toBeLessThan(0.5);
+    expect(Math.abs(slot("Q", null, 1920, 1080, hand).y - slot("Q", 1, 1920, 1080).y)).toBeLessThan(0.5);
+    expect(isAutoBar(hand)).toBe(false);
+  });
+  it("puts the item panel right of League's items at every HUD size", () => {
+    for (const [scale, questEdge] of [[0.13, 1269], [0.5, 1325], [1, 1399]] as const) expect(at(besideItemsCss(HUD_DEFAULTS, scale), 1920, 1080)).toBeGreaterThan(questEdge);
   });
 });
 
@@ -204,20 +267,6 @@ describe("ability bar default", () => {
   it("is League's measured bar and a calibrated one is kept", () => {
     expect(normalizeHud({})).toMatchObject({ barX: 0.463, barY: 0.932, barGap: 0.0435 });
     expect(normalizeHud({ barX: 0.48, barY: 0.94, barGap: 0.05 })).toMatchObject({ barX: 0.48, barY: 0.94, barGap: 0.05 });
-  });
-});
-
-describe("level-up arrow position in viewport units", () => {
-  it("matches the pixel slot at any window size", async () => {
-    const { abilitySlot, abilitySlotCss, HUD_DEFAULTS: H } = await import("./hudSettings");
-    const css = abilitySlotCss(H, "E");
-    for (const [w, h] of [[1920, 1080], [2560, 1440], [363, 220]]) {
-      const px = abilitySlot(H, "E", w, h);
-      const ev = (s: string) => Function("vw", "vh", `return ${s.replace(/calc\(|\)/g, "").replace(/([\d.]+)vw/g, "$1*vw").replace(/([\d.]+)vh/g, "$1*vh")}`)(w / 100, h / 100);
-      expect(ev(css.left)).toBeCloseTo(px.x, 1);
-      expect(ev(css.top)).toBeCloseTo(px.y, 1);
-      expect(ev(css.size)).toBeCloseTo(px.size, 1);
-    }
   });
 });
 

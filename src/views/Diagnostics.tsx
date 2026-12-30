@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { tf, t as tx } from "../i18n";
-import { BUILD, REPO_URL, getState, useApp, type Settings } from "../app/store";
+import { BUILD, REPO_URL, actions, getState, useApp, type Settings } from "../app/store";
 import {
   getAppInfo,
   getDiagnostics,
@@ -50,6 +50,7 @@ function useDiagnostics() {
   }, [tick]);
   useEffect(() => {
     let alive = true;
+    void actions.readHudScale();
     leagueWindowMode()
       .then((m) => alive && setMode(m))
       .catch(() => alive && setMode({ mode: null }));
@@ -109,6 +110,7 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
   const cards = useApp((s) => s.cards);
   const scan = useApp((s) => s.scan);
   const autoDetect = useApp((s) => s.settings.autoDetectAugments);
+  const hudScale = useApp((s) => s.hudScale);
   const desktopOnly = "Desktop app only";
   const rows: StatusRow[] = [];
   const now = Date.now();
@@ -148,6 +150,13 @@ function useRows(diag: Diagnostics | null | undefined, mode: LeagueWindowMode | 
     level: windowModeLevel(m),
     value: m ? `${WINDOW_LABEL[m] ?? m}${mode?.source ? ` (from ${mode.source})` : ""}` : isTauri ? "Unknown (League not found)" : desktopOnly,
     hint: m === "fullscreen" ? "The overlay can't show over it. In League, press Esc and set Video > Window Mode to Borderless." : undefined,
+  });
+
+  rows.push({
+    id: "hudsize",
+    label: "HUD size in League",
+    level: hudScale === null ? "off" : "ok",
+    value: hudScale === null ? (isTauri ? "Not known, using the usual size" : desktopOnly) : `${Math.round(hudScale * 100)}%`,
   });
 
   // Exclusive fullscreen, as seen live from the game window (the row above reads League's settings)

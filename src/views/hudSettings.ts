@@ -125,25 +125,42 @@ export const HUD_HOVER_OPACITY = { min: 0.05, max: 0.9 } as const;
 export const HUD_IDLE_OPACITY = { min: 0.05, max: 0.6 } as const;
 export const BAR = { x: { min: 0.2, max: 0.8 }, y: { min: 0.6, max: 0.995 }, gap: { min: 0.025, max: 0.09 } } as const;
 
-/** Screen position (px) of League's Q / W / E / R from the calibration (`barX` / `barY` / `barGap`). */
-export function abilitySlot(h: Pick<HudSettings, "barX" | "barY" | "barGap">, key: "Q" | "W" | "E" | "R", width: number, height: number): { x: number; y: number; size: number } {
-  const i = ["Q", "W", "E", "R"].indexOf(key);
-  const gap = h.barGap * height;
-  return { x: h.barX * width + (i - 1.5) * gap, y: h.barY * height, size: gap * 0.85 };
-}
+export type AbilityKeyName = "Q" | "W" | "E" | "R";
+type BarSettings = Pick<HudSettings, "barX" | "barY" | "barGap">;
+const SLOTS: AbilityKeyName[] = ["Q", "W", "E", "R"];
+
+const SLOT_GAP = 74 / 12;
+const BAR_MIDDLE = -112 / 12;
+const BAR_RAISE = 9.5;
+const ICON = 64 / 74;
+const USUAL_HUD_SCALE = 0.13;
+
+export const isAutoBar = (h: BarSettings) => h.barX === HUD_DEFAULTS.barX && h.barY === HUD_DEFAULTS.barY && h.barGap === HUD_DEFAULTS.barGap;
 
 /**
- * The same slot as CSS lengths in viewport units, so it always follows the layer window's real
- * size (a pixel size measured once can be stale if the window was still small when measured).
+ * The middle of League's Q W E R: `x` vw + `dx` vh from the left, `y` vh from the top, `gap` vh
+ * between two abilities. League draws it from its HUD scale (0..1), centered at the bottom; a bar
+ * lined up by hand wins.
  */
-export function abilitySlotCss(h: Pick<HudSettings, "barX" | "barY" | "barGap">, key: "Q" | "W" | "E" | "R"): { left: string; top: string; size: string } {
-  const i = ["Q", "W", "E", "R"].indexOf(key);
+export function abilityBar(h: BarSettings, hudScale: number | null = null): { x: number; dx: number; y: number; gap: number } {
+  if (!isAutoBar(h)) return { x: h.barX * 100, dx: 0, y: h.barY * 100, gap: h.barGap * 100 };
+  const size = 0.66 + 0.34 * (hudScale ?? USUAL_HUD_SCALE);
+  return { x: 50, dx: BAR_MIDDLE * size, y: 100 - BAR_RAISE * size, gap: SLOT_GAP * size };
+}
+
+/** The automatic bar as hand-set numbers, to move it from where it is. */
+export function handBar<T extends BarSettings>(h: T, hudScale: number | null, screen: { width: number; height: number }): T {
+  if (!isAutoBar(h)) return h;
+  const bar = abilityBar(h, hudScale);
+  const r = (n: number) => +(n / 100).toFixed(4);
+  return { ...h, barX: r(bar.x + (bar.dx * screen.height) / Math.max(1, screen.width)), barY: r(bar.y), barGap: r(bar.gap) };
+}
+
+/** Where one ability sits, in viewport units, so it always follows the layer window's real size. */
+export function abilitySlotCss(h: BarSettings, key: AbilityKeyName, hudScale: number | null = null): { left: string; top: string; size: string } {
+  const bar = abilityBar(h, hudScale);
   const r = (n: number) => +n.toFixed(4);
-  return {
-    left: `calc(${r(h.barX * 100)}vw + ${r((i - 1.5) * h.barGap * 100)}vh)`,
-    top: `${r(h.barY * 100)}vh`,
-    size: `${r(h.barGap * 85)}vh`,
-  };
+  return { left: `calc(${r(bar.x)}vw + ${r(bar.dx + (SLOTS.indexOf(key) - 1.5) * bar.gap)}vh)`, top: `${r(bar.y)}vh`, size: `${r(bar.gap * ICON)}vh` };
 }
 
 export const HUD_WIDGETS: HudWidget[] = ["shop", "path", "skill", "threats", "augments", "power", "farm", "stats"];
@@ -260,7 +277,10 @@ const QUEST_EDGE = 8.35;
 
 export const besideItems = (h: Pick<HudSettings, "position" | "x">) => h.position === "items" && h.x === null;
 
-export const besideItemsCss = (h: Pick<HudSettings, "barX" | "barGap">) => `calc(${+(h.barX * 100).toFixed(3)}vw + ${+(h.barGap * QUEST_EDGE * 100).toFixed(3)}vh)`;
+export function besideItemsCss(h: BarSettings, hudScale: number | null = null): string {
+  const bar = abilityBar(h, hudScale);
+  return `calc(${+bar.x.toFixed(3)}vw + ${+(bar.dx + bar.gap * QUEST_EDGE).toFixed(3)}vh)`;
+}
 
 /** Where the panel is drawn: the saved free position, else the preset's equivalent. */
 export function hudFrac(h: Pick<HudSettings, "x" | "y" | "position">): { x: number; y: number } {

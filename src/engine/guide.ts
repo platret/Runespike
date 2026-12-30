@@ -2,30 +2,20 @@
 // Riot's third-party policy forbids apps that tell you when to press abilities mid-fight).
 
 import { GUIDES, SKILL_ORDERS, type ChampionGuide, type SkillKey, type SkillPlan } from "../data/coachKb";
+import { pointCap, skillRules, type SkillLevels } from "./skillRules";
 import type { Champion, ChampionStats, PlayerState } from "./types";
 import type { BuildVariant } from "./variants";
 
 export type { ChampionGuide, SkillKey, SkillPlan };
 
-/** Expand a skill plan into the 18-level sequence (R at 6/11/16, 5 points per basic ability). */
-export function levelSequence(plan: SkillPlan): SkillKey[] {
+/** Expand a skill plan into the level-by-level sequence of points to spend. */
+export function levelSequence(plan: SkillPlan, rules = skillRules()): SkillKey[] {
   const seq: SkillKey[] = [];
-  const pts: Record<SkillKey, number> = { Q: 0, W: 0, E: 0, R: 0 };
-  const cap: Record<SkillKey, (lvl: number) => number> = {
-    Q: (l) => Math.min(5, Math.ceil(l / 2)),
-    W: (l) => Math.min(5, Math.ceil(l / 2)),
-    E: (l) => Math.min(5, Math.ceil(l / 2)),
-    R: (l) => (l >= 16 ? 3 : l >= 11 ? 2 : l >= 6 ? 1 : 0),
-  };
+  const pts: SkillLevels = { Q: 0, W: 0, E: 0, R: 0 };
   for (let lvl = 1; lvl <= 18; lvl++) {
-    let pick: SkillKey | undefined;
-    if (pts.R < cap.R(lvl)) pick = "R";
-    else if (lvl <= plan.start.length) {
-      const s = plan.start[lvl - 1];
-      if (pts[s] < cap[s](lvl)) pick = s;
-    }
-    if (!pick) pick = plan.max.find((k) => pts[k] < cap[k](lvl));
-    if (!pick) pick = (["Q", "W", "E"] as SkillKey[]).find((k) => pts[k] < cap[k](lvl));
+    const open = (k: SkillKey | undefined): k is SkillKey => !!k && pts[k] < pointCap(rules, k, lvl);
+    const ult = !rules.basicUlt && open("R") ? "R" : undefined;
+    const pick = ult ?? [plan.start[lvl - 1], ...plan.max, "Q" as const, "W" as const, "E" as const].find(open);
     if (!pick) break;
     pts[pick]++;
     seq.push(pick);
@@ -33,15 +23,19 @@ export function levelSequence(plan: SkillPlan): SkillKey[] {
   return seq;
 }
 
+const FULL_START = 3;
+const START_GAMES = 50;
+
 export function skillPlanFor(champion: Champion, variant?: BuildVariant, stats?: ChampionStats): SkillPlan & { source: "stats" | "curated" | "generic" } {
   // Highest-sample skill order from aggregated match data wins when available (default style only).
   const top = stats?.skillOrders?.filter((s) => s.games >= 20).sort((a, b) => b.games - a.games)[0];
-  if (top && /^[QWE]{3}$/.test(top.order)) {
-    const max = top.order.split("") as ("Q" | "W" | "E")[];
+  if (top && /^[QWER]{3,4}$/.test(top.order)) {
+    const max = top.order.split("") as SkillKey[];
+    const played = top.games >= START_GAMES ? (stats?.skillSequence ?? []).filter((k) => max.includes(k)).slice(0, FULL_START) : [];
     const curated = SKILL_ORDERS[champion.id];
     return {
       max,
-      start: curated?.start ?? max,
+      start: played.length === FULL_START ? played : (curated?.start ?? max),
       note: `Most common order · ${(top.wins / top.games * 100).toFixed(1)}% ${stats?.mode === "arena" ? "top 3" : "win rate"} over ${top.games} games`,
       source: "stats",
     };

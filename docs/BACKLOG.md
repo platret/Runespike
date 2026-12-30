@@ -7,6 +7,7 @@ What Runespike took from a look at [iTero](https://www.itero.gg) and [Porofessor
 | | What | Where |
 |---|---|---|
 | Look | New design: near-black, one teal accent, gold only for gold and stars, new typefaces | Everywhere |
+| Look | New logo: Raidho, the old rune for R, with a spike as its stem | App, icons |
 | Draft | Your team against theirs: early, mid and late game, frontline, engage, peel, crowd control, poke, waveclear | Champ select, loading screen, Players |
 | In game | Your CS and item gold against your own usual pace on that champion | Your match |
 | In game | Who holds Baron and Elder, also in the match window | Your match |
@@ -19,7 +20,6 @@ What Runespike took from a look at [iTero](https://www.itero.gg) and [Porofessor
 
 ## Later
 
-- Pick a new logo. Six ideas are in [docs/brand/ideas](brand/ideas/overview.png). The current one stays until then.
 - Champion pool: which three champions cover the most enemy picks in your lane.
 - Draft practice: build both teams by hand and see the comparison, without a game.
 - Check the yardsticks of the report card against real games. They are our own estimate for now.

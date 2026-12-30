@@ -198,19 +198,19 @@
   border-color: var(--gold);
   background: var(--gold);
 }
-.ob .logo-gem {
-  animation: ob-gem 620ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+.ob .logo-spike {
+  animation: ob-spike 620ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
-.ob .logo-ring {
-  animation: ob-ring 460ms ease-out 120ms both;
+.ob .logo-rune {
+  animation: ob-rune 460ms ease-out 120ms both;
 }
-@keyframes ob-gem {
+@keyframes ob-spike {
   from {
     opacity: 0;
     transform: translateY(-60px);
   }
 }
-@keyframes ob-ring {
+@keyframes ob-rune {
   from {
     opacity: 0;
   }

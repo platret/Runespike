@@ -62,6 +62,12 @@
 .logo-mark {
   flex: none;
 }
+.logo-rune {
+  fill: currentColor;
+}
+.logo-spike {
+  fill: var(--gold);
+}
 .side-nav {
   display: flex;
   flex: 1;

@@ -30,6 +30,15 @@ What Runespike took from a look at [iTero](https://www.itero.gg) and [Porofessor
 | Cleaner | One champion list with cards, tiers and a table | Champions |
 | Cleaner | The match window shows what to buy and how to play your lane first, and no longer lists runes during the game | Your match |
 
+## Done in 2.7.0
+
+| | What | Where |
+|---|---|---|
+| In game | The coach calls Dragon, Baron and the other objectives when the numbers are on your side, and says when to leave them | Overlay |
+| Fixed | Loading screen tags use each player's real champion mastery, sit on the right card and name the champion | Loading screen |
+| Fixed | The level-up marker follows the HUD size set in League, on any screen | Overlay |
+| Fixed | Level-up advice follows how the champion is really played, and knows the ones with their own rules (Jayce, Udyr, Karma, Elise, Nidalee, Yuumi, Aphelios) | Overlay |
+
 ## Later
 
 - Draft practice: build both teams by hand and see the comparison, without a game.

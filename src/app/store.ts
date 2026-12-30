@@ -696,6 +696,8 @@ export interface State {
   net: "online" | "offline";
   /** Last role from champ select (used to pick the right OP.GG build on Summoner's Rift). */
   lastPosition?: string;
+  /** Your role as the live Rift game itself reports it. */
+  gameRole?: string;
   statsError?: string;
   myAugments: string[]; // augments taken this game
   offered: string[]; // augments currently offered (scan or manual)
@@ -876,7 +878,8 @@ export function webKey(mode: GameModeKind, championId: string, position?: string
 /** Your Summoner's Rift role for stats: picked on the Build tab, else champ select's assignment. */
 export function rolePosition(s: State): string | undefined {
   // One spelling everywhere ("middle" / "MIDDLE" / "mid" → "mid"), so cache and saved-pick keys match.
-  return opggPosition(s.settings.srRole || s.lastPosition) ?? (s.settings.srRole || s.lastPosition);
+  const role = s.settings.srRole || s.gameRole || s.lastPosition;
+  return opggPosition(role) ?? role;
 }
 
 export function currentGame(s: State, mode?: GameModeKind): GameSnapshot | null {
@@ -2024,7 +2027,7 @@ function onLiveGame(raw: AllGameDataRaw) {
     const parked = parkedAugments && parkedAugments.key === key && Date.now() - parkedAugments.at < PARK_MS ? parkedAugments.augs : [];
     parkedAugments = null;
     // The main window owns your augments (the HUD layer draws them from its view, app/hudFeed.tsx).
-    set({ myAugments: parked, offered: [], scan: { status: "idle" }, intel: [], lookup: null });
+    set({ gameRole: undefined, myAugments: parked, offered: [], scan: { status: "idle" }, intel: [], lookup: null });
   }
   // Nexis restarted mid-game (it or the PC crashed): bring back this game's picks, if it's the same game.
   if (savedSession && !snap.loading && !snap.ended) restoreSession(snap, key);
@@ -2053,7 +2056,7 @@ function onLiveGame(raw: AllGameDataRaw) {
   const role = snap.meUnknown || modeFromGameMode(snap.gameMode) !== "sr" ? undefined : opggPosition(snap.me.position);
   if (role && roleSetFor !== lastGameKey) {
     roleSetFor = lastGameKey;
-    if (role !== opggPosition(state.lastPosition)) set({ lastPosition: role });
+    set({ gameRole: role });
   }
   if (snap.me.champion && !snap.meUnknown) rememberChampion(snap.me.champion.id);
   rememberMode(modeFromGameMode(snap.gameMode));
@@ -2971,7 +2974,8 @@ async function listenToLeague() {
     pickTracker = NEW_TRACKER;
     // The game is over (its record already holds the augments): nothing carries into the next one.
     lockedPick = undefined;
-    set({ live: null, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
+    roleSetFor = "";
+    set({ live: null, gameRole: undefined, cards: [], statCards: [], shopOpen: false, myAugments: [], offered: [], scan: { status: "idle" } });
     void refreshGameData();
   });
   await bridge.on<ClientInfo>("client-info", onClientInfo);

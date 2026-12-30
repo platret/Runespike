@@ -53,7 +53,6 @@ export interface BoardNeed {
 const BEST = 8;
 const YOURS = 4;
 const TEAM = 5;
-const TAGS = 5;
 const ANSWERS = 3;
 const BOT_LANE_ENDS = 14 * 60;
 const MIN_PAIR_GAMES = 100;
@@ -93,7 +92,7 @@ function profileOf(o: BoardInput, id: string | undefined, champion?: Champion, q
     mains: mainsOf(p, o.data).map((m) => ({ ...m, champion: face(m.champion) })),
     ...(role ? { role } : {}),
     ...latelyOf(p.recent, o.now ?? Date.now()),
-    tags: scoutTags(p, champion, queue, { position }).slice(0, TAGS),
+    tags: scoutTags(p, champion, queue, { position }),
   };
   return out;
 }

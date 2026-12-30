@@ -1025,6 +1025,9 @@ test("sample game: each stage through the real paths, and Off leaves nothing beh
   await expect(me).toContainText("Picking…");
   const picks = page.getByRole("region", { name: "Suggested picks" });
   await expect(picks).toBeVisible();
+  await expect(picks.locator(".draft-lane")).toContainText(["vs Jinx"]);
+  await expect(picks.locator(".draft-row").first()).toContainText(/Picked in [\d.]+% of games/);
+  await expect(picks.locator(".row-note").filter({ hasText: "Adds" })).toHaveCount(0);
   const build = page.getByRole("region", { name: "Your build" });
   await expect(build).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Your teammates" }).getByRole("listitem")).toHaveCount(5);

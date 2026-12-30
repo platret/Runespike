@@ -163,12 +163,14 @@ export function analyzeComp(champs: CompChampion[], mode: GameModeKind = "sr"): 
   return profile;
 }
 
+const mostlyKnown = (p: CompProfile) => p.count >= Math.max(2, p.size - 2);
+
 /** Notes about one team. Missing-piece warnings wait until most of the team is known. */
 function teamNotes(p: CompProfile, champs: CompChampion[], mode: GameModeKind): CompNote[] {
   const out: CompNote[] = [];
   if (!p.count) return out;
   const s = p.scores;
-  const enough = p.count >= Math.max(2, p.size - 2); // 3+ of 5, 2 of 2
+  const enough = mostlyKnown(p);
   const has = (a: CompAxis) => p.axes.includes(a);
   const warn = (key: string, text: string) => out.push({ key, tone: "warn", text });
   const good = (key: string, text: string) => out.push({ key, tone: "good", text });
@@ -258,6 +260,7 @@ export interface PickImpact {
   /** Warnings this pick resolves / introduces. */
   fixes: CompNote[];
   adds: CompNote[];
+  balance?: string;
   /** Short line, e.g. "+Frontline +Engage · fixes all-physical damage". Empty when the pick changes little. */
   summary: string;
 }
@@ -282,7 +285,8 @@ export function pickImpact(team: CompChampion[], current: CompChampion | undefin
   const bk = keys(before);
   const ak = keys(after);
   const fixes = before.warnings.filter((w) => !ak.has(w.key));
-  const adds = after.warnings.filter((w) => !bk.has(w.key));
+  const judged = (w: CompNote) => mostlyKnown(before) || (before.count >= 2 && w.key.startsWith("dmg-"));
+  const adds = after.warnings.filter((w) => !bk.has(w.key) && judged(w));
 
   // Damage balance: moving a one-sided team toward the other damage type is worth saying.
   let fix = fixes.map((f) => DMG_FIX[f.key]).find(Boolean);
@@ -297,5 +301,5 @@ export function pickImpact(team: CompChampion[], current: CompChampion | undefin
   // The biggest loss, when it matters (or when nothing improves).
   const down = deltas.find((d) => d.delta < 0 && (!ups.length || d.delta <= -0.15));
   if (down) parts.push(`−${AXIS_LABEL[down.axis]}`);
-  return { deltas, fixes, adds, summary: parts.join(" · ") };
+  return { deltas, fixes, adds, ...(fix ? { balance: fix } : {}), summary: parts.join(" · ") };
 }

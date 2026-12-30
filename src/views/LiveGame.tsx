@@ -9,7 +9,6 @@ import { LiveOffers } from "./Augments";
 import { BuildView } from "./Build";
 import { ChampSelectLive } from "./ChampSelect";
 import { EnemyTeam, GamePlan, PlayersPanel, WhatChanged } from "./Enemies";
-import { BuildPath } from "./liveParts";
 import { NextPicks } from "./NextPicks";
 import { ShopCard } from "./ShopCard";
 import "./live.css";
@@ -57,12 +56,7 @@ function Now({ d }: { d: Derived }) {
     <>
       {d.picks ? <NextPicks d={d} /> : <ShopCard d={d} />}
       {early && <GamePlan d={d} />}
-      {!game.meUnknown && (
-        <>
-          <EnemyTeam d={d} />
-          <BuildPath plan={d.plan} />
-        </>
-      )}
+      {!game.meUnknown && <EnemyTeam d={d} />}
       <WhatChanged />
     </>
   );

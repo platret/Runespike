@@ -153,4 +153,15 @@ describe("pickImpact", () => {
     const imp = pickImpact(team("Jinx", "Lux"), undefined, c("Leona"), "sr");
     expect(imp.summary).toMatch(/\+Frontline|\+Engage/);
   });
+
+  it("blames a pick only for gaps the team was already judged on", () => {
+    expect(pickImpact(team("Malphite", "Leona"), undefined, c("Jinx"), "sr").adds).toEqual([]);
+    expect(keys(pickImpact(team("Draven", "Zed"), undefined, c("Lux"), "sr").adds)).toEqual([]);
+    expect(keys(pickImpact(team("Malphite", "Lux", "Ahri", "Jinx"), c("Malphite"), c("Ezreal"), "sr").adds)).toContain("frontline");
+  });
+
+  it("names the damage a pick balances out", () => {
+    expect(pickImpact(team("Draven", "Zed", "Graves", "Jinx"), undefined, c("Syndra"), "sr").balance).toBe("adds magic damage");
+    expect(pickImpact(team("Draven", "Lux", "Graves", "Ahri"), undefined, c("Leona"), "sr").balance).toBeUndefined();
+  });
 });

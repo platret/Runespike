@@ -25,7 +25,10 @@ test("Match window waits, then shows both teams and the best picks in champ sele
   await expect(team(board, "Enemy team")).toContainText("Nautilus");
   await expect(team(board, "Enemy team")).toContainText("Not picked yet");
   await expect(team(board, "Enemy team").locator(".bd-ban")).toHaveCount(5);
-  await expect(team(board, "Your team").locator(".pc-rings")).toHaveCount(5);
+  await expect(team(board, "Your team").locator(".pc-form")).toHaveCount(5);
+  await expect(team(board, "Your team").locator(".pc-ring")).toHaveCount(5);
+  await expect(team(board, "Your team").locator(".pc").first()).toContainText("Last 12 h: 1W 4L");
+  await expect(team(board, "Your team").locator(".pc").first()).toContainText("Main role Top");
   await expect(team(board, "Enemy team").locator(".pc.is-lane")).toContainText("Your best counters");
   await expect(team(board, "Enemy team").locator(".pc.is-lane li")).toHaveCount(3);
   await expect(team(board, "Enemy team").locator(".pc.is-lane li").first()).toContainText("Kog'Maw");
@@ -41,7 +44,9 @@ test("Match window waits, then shows both teams and the best picks in champ sele
 
   await act(page, "demoHover", "Vayne");
   await act(page, "demoLockIn");
-  await expect(board.locator(".bd-lane")).toContainText("Vayne wins 49.7% against Jinx");
+  await expect(board.locator(".bl-rates li").first()).toHaveText(/Vayne against Jinx49\.7%/);
+  await expect(board.locator(".bd-lane")).toHaveCount(0);
+  await expect(board.locator(".bd-kit")).toContainText("Runes");
   await expect(picks).toHaveCount(0);
   const top = async (region: Locator) => (await region.boundingBox())!.y;
   const build = board.getByRole("region", { name: "Vayne builds" });
@@ -69,6 +74,14 @@ test("Match window follows the game: ranks on the loading screen, then live numb
   await expect(board.locator(".bd-timers")).toContainText("0:16");
   await expect(board.locator(".bd-lanes tbody tr")).toHaveCount(5);
   await expect(board.locator(".bd-lanes .is-mine")).toContainText("ADC");
+  const gold = board.getByRole("region", { name: "Lanes and gold" });
+  await expect(gold.locator(".bd-lanes")).toBeVisible();
+  await expect(gold.locator(".bd-graph")).toBeVisible();
+  await expect(board.locator(".bd-kit dt")).toHaveText(["Boots", "After the core", "Max first"]);
+  const top = async (region: Locator) => (await region.boundingBox())!.y;
+  const [doing, counter] = [board.locator(".bv-card"), board.locator(".bd-counter")];
+  expect(await top(counter)).toBeGreaterThan(await top(doing));
+  expect(await top(gold)).toBeGreaterThan(await top(counter));
   await board.locator(".bd-plot").hover({ position: { x: 20, y: 40 } });
   await expect(board.locator(".bd-cross")).toHaveCount(1);
   expect(await noSideScroll(board)).toBe(true);
@@ -83,7 +96,8 @@ test("Match window has a page for your match and one for the players", async ({ 
 
   const doing = board.getByRole("region", { name: "How you're doing" });
   await expect(doing).toContainText("3,200 gold ahead of Jinx");
-  await expect(doing.locator("tbody tr")).toHaveCount(6);
+  await expect(doing.locator("tbody tr")).toHaveCount(5);
+  await expect(doing).not.toContainText("–");
   await expect(doing.locator('[data-stat="kp"]')).toContainText("60%");
   await expect(doing.locator('[data-stat="csm"] td')).toHaveCount(4);
 
@@ -98,7 +112,10 @@ test("Match window has a page for your match and one for the players", async ({ 
   await expect(enemies.locator(".pc-mains")).toHaveCount(5);
   await expect(enemies.locator(".pf-party")).toHaveText([/Duo · Nautilus/, /Duo · Jinx/]);
   await expect(enemies.locator(".pc").first().locator(".pc-tag").first()).toHaveText("Dies a lot");
-  await expect(enemies.locator(".pc-cell").first()).toContainText("20%");
+  await expect(enemies.locator(".pc-ring").first()).toContainText("20%");
+  await expect(enemies.locator(".pc").first().locator(".pc-tag")).toHaveCount(4);
+  await enemies.locator(".pc").first().getByLabel("2 more").focus();
+  await expect(board.getByRole("tooltip").locator("strong")).toHaveCount(2);
   expect(await noSideScroll(board)).toBe(true);
 
   await emit(board, "board-page", { page: "match", pressed: true });
@@ -203,6 +220,7 @@ test("Match window says what to buy next, how often it wins and what else works,
   await expect(buy.locator(".bn-top li")).toHaveCount(3);
   await expect(buy.locator(".bn-rate b").first()).toHaveText(/^\d+\.\d%$/);
   await expect(buy.locator(".bn-more li")).toHaveCount(3);
+  await expect(buy.locator(".bs strong")).toHaveText(["Lost Chapter", "Malignance"]);
   const names = await buy.locator(".bn-name strong").allInnerTexts();
   await expect(page.getByRole("region", { name: "Buy next" }).getByRole("heading", { level: 3 })).toHaveText(names);
 });
@@ -278,7 +296,7 @@ test("Match window says what to buy next in Mayhem", async ({ start, context }) 
   const buy = board.getByRole("region", { name: "Buy next" });
   await expect(buy.locator(".bn-top li")).toHaveCount(3);
   await expect(buy.locator(".bs li").first()).toBeVisible();
-  await expect(board.locator(".bd-stack")).toHaveCount(0);
+  await expect(board.locator(".bv-card")).toHaveCount(0);
 });
 
 test("Arena: your two teammates, no empty bar, items to buy without win rates", async ({ start, context }) => {

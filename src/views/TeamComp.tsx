@@ -7,7 +7,7 @@ import { Card } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
 import { Icon } from "../ui/icons";
 import { Tip } from "../ui/Tip";
-import { fitSentence } from "./draftModel";
+import { fitSentence, headline } from "./draftModel";
 import "./teamcomp.css";
 
 const SHORT: Record<CompAxis, string> = {
@@ -123,8 +123,6 @@ function NoteList({ notes, empty }: { notes: CompNote[]; empty?: string }) {
     </ul>
   );
 }
-
-const headline = (n: CompNote) => tx(n.text).split(". ")[0];
 
 export function TeamDetails({ mode, team, me, candidate, hint }: { mode: GameModeKind; team: Champion[]; me?: Champion; candidate?: Champion; hint?: boolean }) {
   const profile = useMemo(() => analyzeComp(team, mode), [team, mode]);

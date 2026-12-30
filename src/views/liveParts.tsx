@@ -1,14 +1,12 @@
 import { t as tx, tf } from "../i18n";
 import { useApp } from "../app/store";
-import type { BuildPlan } from "../engine/build";
 import { opggPosition } from "../engine/sources/opgg";
 import { scoutTags, type ScoutTag } from "../engine/sources/opggProfile";
 import { POSITION_LABEL } from "../engine/sources/tierlists";
 import type { DamageType, PlayerState } from "../engine/types";
 import { GameIcon } from "../ui/GameIcon";
-import { Icon } from "../ui/icons";
-import { ItemIcon } from "../ui/ItemIcon";
-import { MoreTags, TagChip } from "./Scout";
+import { MoreTags } from "../ui/PlayerFacts";
+import { TagChip } from "./Scout";
 import "./live.css";
 
 /** "Mid", "Support"… from a champ-select (middle / utility) or live-game (MIDDLE / UTILITY) position. */
@@ -83,37 +81,5 @@ export function Tags({ tags, max = 2 }: { tags: ScoutTag[]; max?: number }) {
       ))}
       <MoreTags tags={tags.slice(max)} />
     </span>
-  );
-}
-
-export function BuildPath({ plan }: { plan?: BuildPlan }) {
-  if (!plan?.order.length) return null;
-  const nextId = plan.next?.rec.item.id;
-  return (
-    <section className="section" aria-labelledby="lg-path">
-      <header className="section-head">
-        <h2 className="section-title" id="lg-path">
-          {tx("Your build")}
-        </h2>
-      </header>
-      <ol className="panel lg-path">
-        {plan.order.map((r, i) => {
-          const next = !r.owned && r.item.id === nextId;
-          return (
-            <li key={`${r.item.id}-${i}`} data-state={r.owned ? "owned" : next ? "next" : "later"}>
-              <ItemIcon item={r.item} rec={r} size={44} className="lg-path-icon">
-                {r.owned && (
-                  <span className="lg-path-check" role="img" aria-label={tx("Bought")}>
-                    <Icon name="check" size={12} strokeWidth={3} />
-                  </span>
-                )}
-              </ItemIcon>
-              <span className="lg-path-name">{r.item.name}</span>
-              {next && <span className="lg-path-next">{tx("Next")}</span>}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
   );
 }

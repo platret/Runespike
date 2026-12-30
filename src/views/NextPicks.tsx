@@ -4,7 +4,7 @@ import type { ItemPick, PickItem } from "../engine/pickTypes";
 import type { StaticData } from "../engine/types";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
-import { BuySteps, Price } from "../ui/BuySteps";
+import { BuySteps, Price, toFirstItem } from "../ui/BuySteps";
 import { Empty } from "../ui/controls";
 import { gold, pct } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
@@ -131,10 +131,11 @@ export function NextPicks({ d }: { d: Derived }) {
     );
 
   if (!picks.top.length) return null;
+  const steps = toFirstItem(picks.steps);
   return (
     <Shell title="Buy next" held={held}>
       <div className="panel card-flush np">
-        {!!picks.steps?.length && <BuySteps list={picks.steps} icon={(st, size) => <ItemIcon item={data.items.get(st.id)} name={st.name} size={size} />} />}
+        {steps.length > 0 && <BuySteps list={steps} icon={(st, size) => <ItemIcon item={data.items.get(st.id)} name={st.name} size={size} />} />}
         <ol className="np-picks" data-count={picks.top.length}>
           {picks.top.map((p, i) => (
             <Pick key={p.id} pick={p} data={data} held={held} lead={i === 0} />

@@ -203,7 +203,7 @@ export const SKILL_ORDERS: Record<string, SkillPlan> = {
   TwistedFate: S("QWE", "QWE"),
   "TwistedFate:ad": S("WEQ", "WEQ", "AD on-hit: W cards + E (Stacked Deck) on-hit"),
   Twitch: S("EQW", "EQW"),
-  Udyr: S("QEW", "QEW", "R is a normal ability for Udyr: AD/on-hit max Q; AP/tank max R (Wingborne Storm) instead of Q"),
+  Udyr: S("QEW", "QEWR", "R is a normal ability for Udyr: AD/on-hit max Q; AP/tank max R (Wingborne Storm) instead of Q"),
   Urgot: S("QEW", "QEW"),
   Varus: S("QEW", "QEW"),
   "Varus:lethality": S("QEW", "QEW", "Lethality: Q poke max"),

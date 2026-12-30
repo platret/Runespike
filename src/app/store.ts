@@ -2643,7 +2643,8 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
   let queue = players.filter((id) => kept(id) === "loading" || unanswered.has(id));
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
-      let found: PlayerProfile | undefined;
+      const shown = state.scout.profiles[id];
+      let found = typeof shown === "object" ? shown : undefined;
       const client = clientPlayer(id);
       try {
         if (region) found = await loadProfile(id, region, get);
@@ -2683,18 +2684,22 @@ const CLIENT_PLAYER_TTL = 30 * 60_000;
 async function clientPlayer(riotId: string): Promise<ClientPlayer> {
   if (!bridge.lcuScoutAvailable() || !state.data) return { games: [] };
   const hit = clientPlayers.get(riotId);
-  if (hit && Date.now() - hit.at < CLIENT_PLAYER_TTL) return hit.player;
+  if (hit && !hit.player.failed && Date.now() - hit.at < CLIENT_PLAYER_TTL) return hit.player;
+  const old: ClientPlayer = hit?.player ?? { games: [] };
   for (const [id, old] of clientPlayers) if (Date.now() - old.at >= CLIENT_PLAYER_TTL) clientPlayers.delete(id);
   const champions = state.data.championsByKey;
   try {
     const puuid = await bridge.lcuPuuid(riotId);
     const [history, about] = await Promise.all([bridge.lcuPlayerHistory(puuid, 20).catch(() => null), bridge.lcuPlayer(puuid).catch(() => null)]);
-    const player = { games: parseLcuHistory(history, champions, puuid), ...parseClientPlayer(about, champions) };
-    if (!history || !player.mastery?.length) return { ...player, failed: true };
+    const games = parseLcuHistory(history, champions, puuid);
+    const now = parseClientPlayer(about, champions);
+    const mastery = now.mastery?.length ? now.mastery : (old.mastery ?? now.mastery);
+    const failed = !(history || old.games.length) || !mastery?.length;
+    const player: ClientPlayer = { ...old, ...now, games: games.length ? games : old.games, ...(mastery ? { mastery } : {}), failed };
     clientPlayers.set(riotId, { at: Date.now(), player });
     return player;
   } catch {
-    return { games: [], failed: true };
+    return { ...old, failed: true };
   }
 }
 

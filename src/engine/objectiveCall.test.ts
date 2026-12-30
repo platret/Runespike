@@ -95,6 +95,20 @@ describe("objective call", () => {
     expect(call(game(600, down, dragons("Nobody", [590])))).toBeUndefined();
   });
 
+  it("doesn't send you to grubs or Herald that are about to leave", () => {
+    const top = role("TOP");
+    const grubs = (time: number) => call(game(time, { CHAOS: { JUNGLE: 45, TOP: 45 } }, (raw) => (top(raw), dragons("Nobody", [time - 5])(raw))));
+    expect(grubs(840)).toMatchObject({ id: "grubs", until: 885 });
+    expect(grubs(878)?.id).not.toBe("grubs");
+    expect(call(game(1178, { CHAOS: { TOP: 35 } }, (raw) => (top(raw), dragons("Nobody", [1170])(raw))))?.id).not.toBe("herald");
+  });
+
+  it("ignores a buff that's gone before the objective is there", () => {
+    const next = (ends: number, ally: boolean) => call(game(1676, {}, dragons("Nobody", [1415])), { buffs: [{ id: "baron", ends, ally }] })!;
+    for (const ally of [true, false]) expect(next(1680, ally)).toMatchObject({ id: "dragon", take: 50 });
+    expect(next(1800, false).take).toBeLessThan(50);
+  });
+
   it("says nothing while you're dead or off the Rift", () => {
     expect(call(game(1500, { ORDER: { BOTTOM: 20 }, CHAOS: { JUNGLE: 40 } }))).toBeUndefined();
     expect(call(game(1500, { CHAOS: { JUNGLE: 40 } }, (raw) => (raw.gameData!.gameMode = "ARAM")))).toBeUndefined();

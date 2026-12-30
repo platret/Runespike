@@ -174,8 +174,11 @@ const SAME_GAME_MS = 2 * 3_600_000;
 const playedMs = (g: RecentGame) => Date.parse(g.playedAt ?? "");
 
 function sameGame(a: RecentGame, b: RecentGame): boolean {
-  return a.result === b.result && a.championKey.toLowerCase() === b.championKey.toLowerCase() && a.kills === b.kills && a.deaths === b.deaths && a.assists === b.assists;
+  const same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
+  return a.result === b.result && (same(a.championKey, b.championKey) || same(a.champion, b.champion)) && a.kills === b.kills && a.deaths === b.deaths && a.assists === b.assists;
 }
+
+const known = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
 function mergeGames(opgg: RecentGame[], client: RecentGame[]): RecentGame[] {
   const merged = [...client];
@@ -184,7 +187,7 @@ function mergeGames(opgg: RecentGame[], client: RecentGame[]): RecentGame[] {
     const gap = (g: RecentGame) => Math.abs(playedMs(g) - playedMs(o));
     const twin = client.filter((g) => sameGame(g, o) && gap(g) < SAME_GAME_MS).sort((a, b) => gap(a) - gap(b))[0];
     if (!twin) merged.push(o);
-    else merged[client.indexOf(twin)] = { ...twin, ...o, roughRole: o.position ? undefined : twin.roughRole };
+    else merged[client.indexOf(twin)] = { ...twin, ...known(o), roughRole: o.position ? o.roughRole : twin.roughRole };
   }
   return merged.sort((a, b) => playedMs(b) - playedMs(a));
 }

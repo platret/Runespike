@@ -97,3 +97,24 @@ it("knows you by your saved Riot ID before the game says who's playing", () => {
     expect(getState().live?.me.riotId).toBe(mine.riotId);
   }
 });
+
+it("keeps the mastery it has when the League client stops answering", async () => {
+  let closed = false;
+  const client = {
+    puuid: async (id: string) => {
+      if (closed) throw new Error("closed");
+      return id;
+    },
+    playerHistory: async () => {
+      throw new Error("hidden");
+    },
+    player: async () => ({ level: 200, mastery: [{ championId: 103, championLevel: 11, championPoints: 240_000 }] }),
+  };
+  vi.stubGlobal("window", { dispatchEvent: () => true, addEventListener: () => {}, __NEXIS_LCU__: client });
+  answers.set("Zed", 404);
+  devHooks.onLiveGame(game("KEEP"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  closed = true;
+  await vi.advanceTimersByTimeAsync(300_000);
+  for (const id of ["Zed#KEEP", "Lux#KEEP"]) expect(profile(id)).toMatchObject({ mastery: [{ key: "Ahri", level: 11, points: 240_000 }] });
+});

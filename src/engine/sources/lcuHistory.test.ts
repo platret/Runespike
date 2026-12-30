@@ -155,6 +155,14 @@ describe("League client history: filling the OP.GG profile", () => {
     expect(p.recent[1]!.roughRole).toBeUndefined();
     expect(p.latestGameAt).toBe(newest.playedAt);
   });
+  it("finds the same game by the champion's name, and keeps what only the client knows", () => {
+    const mine: RecentGame = { ...games[0]!, champion: "Wukong", championKey: "MonkeyKing", position: "TOP", roughRole: true };
+    const theirs: RecentGame = { ...mine, championKey: "wukong", position: undefined, roughRole: undefined };
+    const p = withClientPlayer({ ...opgg, recent: [theirs] }, "Player#X", { games: [mine] })!;
+    expect(p.recent).toHaveLength(1);
+    expect(p.recent[0]).toMatchObject({ position: "TOP", roughRole: true });
+    expect(withClientPlayer(p, "Player#X", { games: [mine] })!.recent).toEqual(p.recent);
+  });
   it("a champion the app doesn't know yet still counts", () => {
     expect(parseClientPlayer({ mastery: [{ championId: 99_999, championLevel: 12, championPoints: 190_000 }] }, byKey).mastery).toEqual([{ key: "99999", level: 12, points: 190_000 }]);
     expect(parseClientPlayer({ mastery: [] }, byKey).mastery).toEqual([]);

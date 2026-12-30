@@ -23,7 +23,6 @@ export function levelSequence(plan: SkillPlan, rules = skillRules()): SkillKey[]
   return seq;
 }
 
-const FULL_START = 3;
 const START_GAMES = 50;
 
 export function skillPlanFor(champion: Champion, variant?: BuildVariant, stats?: ChampionStats): SkillPlan & { source: "stats" | "curated" | "generic" } {
@@ -31,11 +30,12 @@ export function skillPlanFor(champion: Champion, variant?: BuildVariant, stats?:
   const top = stats?.skillOrders?.filter((s) => s.games >= 20).sort((a, b) => b.games - a.games)[0];
   if (top && /^[QWER]{3,4}$/.test(top.order)) {
     const max = top.order.split("") as SkillKey[];
-    const played = top.games >= START_GAMES ? (stats?.skillSequence ?? []).filter((k) => max.includes(k)).slice(0, FULL_START) : [];
+    const played = top.games >= START_GAMES ? (stats?.skillSequence ?? []).filter((k) => max.includes(k)) : [];
+    const opened = played.findIndex((_, i) => max.every((k) => played.slice(0, i + 1).includes(k)));
     const curated = SKILL_ORDERS[champion.id];
     return {
       max,
-      start: played.length === FULL_START ? played : (curated?.start ?? max),
+      start: opened >= 0 ? played.slice(0, opened + 1) : (curated?.start ?? max),
       note: `Most common order · ${(top.wins / top.games * 100).toFixed(1)}% ${stats?.mode === "arena" ? "top 3" : "win rate"} over ${top.games} games`,
       source: "stats",
     };

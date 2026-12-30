@@ -41,8 +41,9 @@ const WEIGHT = { "no-smite": 0.9, steal: -1.2, items: 0.8, "our-soul": 0.6, "the
 
 type Found = CallNote & { weight: number };
 
-function judge(snap: GameSnapshot, { id, at, up }: ObjectiveTimer, dragons: { ally: number; enemy: number }, { watch, teamLead = 0, buffs = [] }: CallInput): ObjectiveCall | undefined {
+function judge(snap: GameSnapshot, { id, at, up, leaves = Infinity }: ObjectiveTimer, dragons: { ally: number; enemy: number }, { watch, teamLead = 0, buffs = [] }: CallInput): ObjectiveCall | undefined {
   const start = Math.max(snap.gameTime, at);
+  if (start + WALK + LASTS[id] > leaves) return undefined;
   const arrives = (p: PlayerState) => (watch.back[p.riotId] ?? -Infinity) + WALK;
   const isAway = (p: PlayerState) => arrives(p) - start >= LASTS[id];
   const team = [snap.me, ...snap.allies];
@@ -60,12 +61,12 @@ function judge(snap: GameSnapshot, { id, at, up }: ObjectiveTimer, dragons: { al
   if (Math.abs(teamLead) >= REAL_LEAD) add(teamLead > 0 ? "items-ahead" : "items-behind", Math.max(-1, Math.min(1, teamLead / BIG_LEAD)) * WEIGHT.items, { gold: Math.abs(teamLead) });
   if (id === "dragon" && dragons.ally === SOUL_POINT) add("our-soul", WEIGHT["our-soul"]);
   if (id === "dragon" && dragons.enemy === SOUL_POINT) add("their-soul", WEIGHT["their-soul"]);
-  for (const b of buffs) add(b.ally ? "buff" : "their-buff", WEIGHT[b.ally ? "buff" : "their-buff"], { objective: b.id });
+  for (const b of buffs) if (b.ends > start) add(b.ally ? "buff" : "their-buff", WEIGHT[b.ally ? "buff" : "their-buff"], { objective: b.id });
   if (snap.health !== undefined && snap.health < LOW_HEALTH) add("low-health", WEIGHT["low-health"]);
 
   const take = percent(found.reduce((sum, n) => sum + n.weight, RISK[id]));
   if (!found.length) add("even", 0);
-  return { id, take, at, ...(gone.length ? { until: Math.round(Math.min(...gone.map(arrives))) } : {}), notes: topNotes(found, take >= 50 ? "take" : "leave") };
+  return { id, take, at, ...(gone.length ? { until: Math.round(Math.min(leaves, ...gone.map(arrives))) } : {}), notes: topNotes(found, take >= 50 ? "take" : "leave") };
 }
 
 export function objectiveCall(snap: GameSnapshot, input: CallInput): ObjectiveCall | undefined {

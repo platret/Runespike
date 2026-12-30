@@ -224,7 +224,7 @@ describe("per-game trends", () => {
   });
 
   it("leaves out games without the number", () => {
-    const list = [rec({ id: "a", stats: { visionScore: 20 }, durationSec: 1200 }), rec({ id: "b" })];
+    const list = [rec({ id: "a", gameMode: "CLASSIC", stats: { visionScore: 20 }, durationSec: 1200 }), rec({ id: "b", gameMode: "CLASSIC" }), rec({ id: "c", gameMode: "ARAM", stats: { visionScore: 0 }, durationSec: 1200 })];
     expect(formSeries(list, "vision", 20).points.map((p) => [p.id, p.value])).toEqual([["a", 1]]);
   });
 });

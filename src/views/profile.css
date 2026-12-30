@@ -108,7 +108,7 @@
 .pf-kda-loss {
   fill: color-mix(in srgb, var(--faint) 45%, var(--panel));
 }
-.pf-average-ring {
+.pf-form .pf-average-ring {
   stroke: var(--panel);
   stroke-width: 6;
 }

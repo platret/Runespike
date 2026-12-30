@@ -38,6 +38,16 @@ describe("phases of the game", () => {
     expect(gamePhases(five(20))?.rows.map((r) => r.phase)).toEqual(["lane", "mid"]);
   });
 
+  it("doesn't blame a phase for what happened before the recording started", () => {
+    const late = (id: number) => {
+      const g = game(id, 35, [5, 6, 7, 8]);
+      g.timeline!.samples = g.timeline!.samples.filter((s) => s.t >= 20 * 60);
+      return g;
+    };
+    expect(gamePhases([late(1), late(2), ...five(35).slice(2)])).not.toHaveProperty("risky");
+    expect(gamePhases([1, 2, 3, 4, 5].map(late))?.rows.map((r) => [r.phase, r.deaths])).toEqual([["late", 0]]);
+  });
+
   it("needs five Rift games with a timeline", () => {
     expect(gamePhases(five(30).slice(1))).toBeUndefined();
     expect(gamePhases([1, 2, 3, 4, 5].map((i) => game(i, 30, [], { gameMode: "ARAM" })))).toBeUndefined();

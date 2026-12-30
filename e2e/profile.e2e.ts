@@ -287,8 +287,8 @@ test("Rift games get a report card, and your stats name the weak spot and make i
   await page.getByRole("tab", { name: "Your stats" }).click();
   const weak = page.getByRole("region", { name: "Strengths and weak spots" }).locator(".rc-tile", { hasText: "Work on this one" });
   await expect(weak).toContainText("Staying alive");
-  await weak.getByRole("button", { name: "Make it your goal" }).click();
-  await expect(weak).toContainText("This is your goal");
+  await weak.getByRole("button", { name: "Make it your goal" }).press("Enter");
+  await expect(weak.getByRole("button", { name: "This is your goal" })).toBeFocused();
   expect(await storeValue(page, "(s) => s.settings.goal")).toBe("deaths");
   await expect(page.getByRole("region", { name: "Phases of the game" }).locator("tbody tr")).toHaveCount(3);
   await nav(page, "Play").click();

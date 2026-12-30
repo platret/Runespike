@@ -233,7 +233,7 @@
 .bd-star {
   flex: none;
   align-self: center;
-  color: var(--gold-text);
+  color: var(--coin);
 }
 .bd-sub {
   display: flex;

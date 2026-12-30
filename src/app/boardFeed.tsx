@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as bridge from "../bridge";
 import { usualPace } from "../engine/pace";
+import { roleOf } from "../engine/riftBaseline";
 import { BOARD_VIEW_EVENT, BOARD_VIEW_REQUEST, type BoardView } from "../views/boardView";
 import { boardBuilds } from "./boardBuilds";
 import { boardBuy } from "./boardBuy";
@@ -46,7 +47,11 @@ export function BoardFeed() {
   const advice = useMemo(() => (mode === "sr" ? picks : data ? boardBuy(shop, plan, data, mode) : undefined), [mode, picks, shop, plan, data]);
   const buffs = useBuffs(game);
   const played = game?.me.champion?.id;
-  const pace = useMemo(() => (played && mode !== "arena" ? usualPace(history, played, mode) : undefined), [history, played, mode]);
+  const lane = mode === "sr" && game?.me.position ? roleOf(game.me.position) : undefined;
+  const before = useRef(history);
+  if (!game?.ended) before.current = history;
+  const past = before.current;
+  const pace = useMemo(() => (played && mode !== "arena" ? usualPace(past, played, mode, lane) : undefined), [past, played, mode, lane]);
   const built = useMemo(
     () => (data ? buildBoard({ data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice, buffs, pace }) : null),
     [data, settings, mode, champSelect, game, power, profiles, tierList, matchups, pairs, goal, timeline, position, builds, book, advice, buffs, pace],

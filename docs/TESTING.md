@@ -34,7 +34,7 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 - [ ] After three games on a champion, the match window can switch the gold graph to your CS and your item gold, with a dashed line for your usual pace.
 - [ ] When a team takes Baron or Elder, the match window shows the time left with the faces of everyone who has the buff.
 - [ ] After the game the panel is gone and the game is under Matches.
-- [ ] The post-game summary has a report card, and the same letter is next to the game under Matches. Damage and vision join in once the client has sent its stats.
+- [ ] After a Rift game of 15 minutes or more, the post-game summary has a report card, and the same letter is next to the game under Matches. Damage and vision join in once the client has sent its stats.
 
 ## Do enemy items update at once?
 Riot doesn't say. Two players on opposing teams each turn on **Settings > Diagnostics > Record games for testing** in a custom game. One buys an item out of sight, waits a minute and then walks into view. If the item appears in the other recording only then, enemy items are "last seen", like on the scoreboard. If it appears at once, stop using the live advice and open an issue, because the overlay would show something you can't see.

@@ -56,6 +56,13 @@ describe("report card", () => {
     expect(gradeGame(game({ role: undefined }), data)?.role).toBe("bot");
   });
 
+  it("tells a support and a jungler by what they killed in older games", () => {
+    const role = (more: Partial<MatchRecord>) => gradeGame(game({ role: undefined, ...more }), data)?.role;
+    expect(role({ champion: "Leona", cs: 30 })).toBe("support");
+    expect(role({ champion: "LeeSin", cs: 170, stats: { neutralMinionsKilled: 140, totalMinionsKilled: 30 } })).toBe("jungle");
+    expect(role({ champion: "Lulu", cs: 200 })).not.toBe("support");
+  });
+
   it("only grades full Rift games", () => {
     expect(gradeGame(game({ gameMode: "ARAM" }), data)).toBeUndefined();
     expect(gradeGame(game({ durationSec: 600 }), data)).toBeUndefined();

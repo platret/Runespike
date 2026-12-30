@@ -11,8 +11,8 @@ What Runespike took from a look at [iTero](https://www.itero.gg) and [Porofessor
 | In game | Your CS and item gold against your own usual pace on that champion | Your match |
 | In game | Who holds Baron and Elder, also in the match window | Your match |
 | After a game | A report card from S to D for farming, team fights, staying alive, damage and vision | Post-game summary, match page |
-| After a game | The grade next to every Rift game | Play, Matches |
-| Your stats | Strengths and weak spots over your last 20 games, with a button that makes the weakest your goal | Matches |
+| After a game | The grade next to every Rift game of 15 minutes or more | Play, Matches |
+| Your stats | Strengths and weak spots over your last 20 games, with a button that makes the weakest your goal (except damage) | Matches |
 | Your stats | Laning, mid game and late game side by side, and a hint on the Play page if you die much more in one of them | Matches, Play |
 | Your stats | CS, deaths, kill participation and vision as trends with a rolling average | Matches |
 | Tier list | Bars for pick and ban rate | Champions |

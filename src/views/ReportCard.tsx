@@ -23,7 +23,7 @@ const figure = (area: Area, n: number) => (area === "fights" || area === "damage
 
 function Grade({ letter, title, big = false }: { letter: Letter; title?: string; big?: boolean }) {
   return (
-    <span className={`rc-grade ${big ? "is-big" : ""}`} data-letter={letter} title={title}>
+    <span className={`rc-grade ${big ? "is-big" : ""}`} data-letter={letter} title={title} role={title ? "img" : undefined} aria-label={title}>
       {letter}
     </span>
   );
@@ -78,15 +78,11 @@ function GoalButton({ area }: { area: Area }) {
   const choice = useApp((s) => s.settings.goal);
   const goal = AREA_GOAL[area];
   if (!goal) return null;
-  if (choice === goal)
-    return (
-      <span className="rc-goal row-note">
-        <Icon name="check" size={16} /> {t("This is your goal")}
-      </span>
-    );
+  const chosen = choice === goal;
   return (
-    <button type="button" className="btn btn-sm rc-goal" onClick={() => void actions.updateSettings({ goal })}>
-      {t("Make it your goal")}
+    <button type="button" className={`rc-goal ${chosen ? "row-note is-chosen" : "btn btn-sm"}`} aria-disabled={chosen} onClick={() => !chosen && void actions.updateSettings({ goal })}>
+      {chosen && <Icon name="check" size={16} />}
+      {chosen ? t("This is your goal") : t("Make it your goal")}
     </button>
   );
 }

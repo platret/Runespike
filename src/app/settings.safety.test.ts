@@ -51,6 +51,7 @@ describe("settings normalization is additive", () => {
 
   it("moves only the old default corners to the new look", () => {
     expect(normalizeSettings({ hudLook: 5, theme: { preset: "nextitem", radius: 4 } } as never).theme.radius).toBe(DEFAULT_SETTINGS.theme.radius);
+    expect(normalizeSettings({ hudLook: 3, theme: { preset: "nextitem", radius: 4 } } as never).theme.radius).toBe(4);
     expect(normalizeSettings({ hudLook: 5, theme: { preset: "nextitem", radius: 14 } } as never).theme.radius).toBe(14);
     expect(normalizeSettings({ ...DEFAULT_SETTINGS, theme: { ...DEFAULT_SETTINGS.theme, radius: 4 } }).theme.radius).toBe(4);
   });

@@ -112,10 +112,11 @@ function FormChart({ games, data, metric, series }: { games: MatchRecord[]; data
 }
 
 export function ProfileForm({ games, data }: { games: MatchRecord[]; data: StaticData }) {
-  const [metric, setMetric] = useState<FormMetric>("wr");
+  const [picked, setMetric] = useState<FormMetric>("wr");
   const [range, setRange] = useState<Range>("20");
+  const metrics = useMemo(() => FORM_METRICS.filter((m) => formGames(games, m).length > 1), [games]);
+  const metric = metrics.includes(picked) ? picked : "wr";
   const series = useMemo(() => formSeries(games, metric, Number(range)), [games, metric, range]);
-  const metrics = FORM_METRICS.filter((m) => formGames(games, m).length > 1);
   const shown = series.points.length;
   const wins = series.points.filter((p) => p.win).length;
   const enough = metrics.length > 0;

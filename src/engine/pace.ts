@@ -1,4 +1,5 @@
 import { matchMode, type GameModeKind } from "./mode";
+import type { Role } from "./pickTypes";
 import type { TimelineSample } from "./timeline";
 import type { MatchRecord } from "./types";
 
@@ -18,6 +19,7 @@ const STEP = 60;
 const MIN_GAMES = 3;
 const MOST_GAMES = 10;
 const GAP = 90;
+const SHORTEST = 300;
 
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -34,18 +36,31 @@ export function paceAt(points: PacePoint[], t: number): PacePoint | undefined {
   return { t, cs: a.cs + (b.cs - a.cs) * f, gold: a.gold + (b.gold - a.gold) * f };
 }
 
-export function usualPace(history: MatchRecord[], champion: string | undefined, mode: GameModeKind): Pace | undefined {
-  const recorded = history.filter((m) => matchMode(m) === mode && (m.timeline?.samples.length ?? 0) > 2).sort((a, b) => b.date.localeCompare(a.date));
+function averageLine(games: MatchRecord[]): PacePoint[] {
+  const lines = games.map((m) => [{ t: 0, cs: 0, gold: 0 }, ...pacePoints(m.timeline!.samples)]);
+  const line: PacePoint[] = [];
+  let cs = 0;
+  let gold = 0;
+  for (let t = STEP; ; t += STEP) {
+    const gains = lines.flatMap((points) => {
+      const [a, b] = [paceAt(points, t - STEP), paceAt(points, t)];
+      return a && b ? [{ cs: b.cs - a.cs, gold: b.gold - a.gold }] : [];
+    });
+    if (gains.length < MIN_GAMES) return line;
+    cs += mean(gains.map((g) => g.cs));
+    gold += mean(gains.map((g) => g.gold));
+    line.push({ t, cs: Math.round(cs), gold: Math.round(gold) });
+  }
+}
+
+const usable = ({ timeline }: MatchRecord) => !!timeline?.samples.length && timeline.samples[0]!.t <= GAP && timeline.samples.at(-1)!.t >= SHORTEST;
+
+export function usualPace(history: MatchRecord[], champion: string | undefined, mode: GameModeKind, role?: Role): Pace | undefined {
+  const sameRole = (m: MatchRecord) => !role || m.role === role || (!m.role && role !== "support");
+  const recorded = history.filter((m) => matchMode(m) === mode && usable(m) && sameRole(m)).sort((a, b) => b.date.localeCompare(a.date));
   const own = recorded.filter((m) => m.champion === champion);
   const onChampion = own.length >= MIN_GAMES;
   const games = (onChampion ? own : recorded).slice(0, MOST_GAMES);
-  if (games.length < MIN_GAMES) return undefined;
-  const lines = games.map((m) => pacePoints(m.timeline!.samples));
-  const usual: PacePoint[] = [];
-  for (let t = STEP; ; t += STEP) {
-    const at = lines.flatMap((points) => paceAt(points, t) ?? []);
-    if (at.length < MIN_GAMES) break;
-    usual.push({ t, cs: Math.round(mean(at.map((p) => p.cs))), gold: Math.round(mean(at.map((p) => p.gold))) });
-  }
+  const usual = averageLine(games);
   return usual.length > 2 ? { games: games.length, champion: onChampion, usual } : undefined;
 }

@@ -188,7 +188,7 @@ const PER_GAME: Record<Exclude<FormMetric, "wr">, (m: MatchRecord) => number | u
   cs: gameCsPerMin,
   deaths: (m) => m.deaths,
   kp: killParticipation,
-  vision: (m) => (m.stats?.visionScore === undefined || m.durationSec <= 0 ? undefined : m.stats.visionScore / (m.durationSec / 60)),
+  vision: (m) => (matchMode(m) !== "sr" || m.stats?.visionScore === undefined || m.durationSec <= 0 ? undefined : m.stats.visionScore / (m.durationSec / 60)),
 };
 
 export const formGames = (history: MatchRecord[], metric: FormMetric): MatchRecord[] => (metric === "wr" ? history : history.filter((m) => PER_GAME[metric](m) !== undefined));

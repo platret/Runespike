@@ -28,6 +28,7 @@ const RECENT = 20;
 const MIN_GAMES = 5;
 const MIN_SECONDS = 180;
 const WORSE = 0.8;
+const GAP = 120;
 
 interface Slice {
   minutes: number;
@@ -41,9 +42,9 @@ const START: TimelineSample = { t: 0, level: 1, cs: 0, kills: 0, deaths: 0, assi
 
 function slice(samples: TimelineSample[], from: number, to: number): Slice | undefined {
   const upTo = (t: number) => samples.filter((s) => s.t <= t).at(-1);
-  const a = upTo(from) ?? START;
+  const a = from === 0 ? START : upTo(from);
   const b = upTo(to);
-  if (!b || b.t - a.t < MIN_SECONDS) return undefined;
+  if (!a || !b || from - a.t > GAP || b.t - a.t < MIN_SECONDS) return undefined;
   const ahead = (s: TimelineSample) => s.itemGold - s.enemyItemGold;
   return {
     minutes: (b.t - a.t) / 60,

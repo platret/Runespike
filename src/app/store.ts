@@ -457,7 +457,7 @@ export function normalizeSettings(raw: Partial<Settings> | Record<string, unknow
     for (const [k, v] of Object.entries(s.hudByMode)) s.hudByMode[k as GameModeKind] = nearItems(v as HudSettings);
     if (s.hotkeyBoard === "Ctrl+Alt+B") s.hotkeyBoard = DEFAULT_SETTINGS.hotkeyBoard;
   }
-  if (look < 6 && s.theme.radius === OLD_RADIUS) s.theme.radius = DEFAULT_THEME.radius;
+  if (look >= 4 && look < 6 && s.theme.radius === OLD_RADIUS) s.theme.radius = DEFAULT_THEME.radius;
   if (look < 5) {
     const stored = (h: unknown) => !!(h as { layout?: { timers?: unknown } } | undefined)?.layout?.timers;
     if (stored(r.hud)) s.hud = timersFromRight(s.hud);
@@ -1655,8 +1655,8 @@ async function importClientGames(max: number, account?: string, since = () => ""
   const details = new Map(
     found.flatMap((r) => {
       const own = known(r);
-      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account, gameId: r.gameId ?? own?.gameId };
-      return own && (own.queue !== next.queue || own.account !== next.account || own.gameId !== next.gameId) ? [[own.id, next] as const] : [];
+      const next = { queue: r.queue ?? own?.queue, account: r.account ?? own?.account, gameId: r.gameId ?? own?.gameId, role: own?.role ?? r.role };
+      return own && (own.queue !== next.queue || own.account !== next.account || own.gameId !== next.gameId || own.role !== next.role) ? [[own.id, next] as const] : [];
     }),
   );
   if (details.size) set((s) => ({ history: s.history.map((m) => ({ ...m, ...details.get(m.id) })) }));
@@ -2160,7 +2160,8 @@ function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch"
   const patch = patchOf(state.data?.version);
   const sr = modeFromGameMode(snap.gameMode) === "sr";
   const goal = sr ? goalNow(state) : undefined;
-  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}), ...(sr && snap.me.position ? { role: roleOf(snap.me.position, snap.me.champion) } : {}) };
+  const { position, champion } = applyRoles(snap, activeRoles(state.settings.roleOverrides, roleGameKey(snap))).me;
+  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}), ...(sr && position ? { role: roleOf(position, champion) } : {}) };
 }
 
 /** Add a finished game to History and open its post-game summary (if that's on). */

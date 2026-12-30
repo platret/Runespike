@@ -6,7 +6,7 @@
   --mark: var(--good);
 }
 [data-letter="B"] {
-  --mark: var(--gold);
+  --mark: var(--gold-text);
 }
 [data-letter="C"] {
   --mark: var(--coin);
@@ -97,6 +97,13 @@
   gap: 6px;
   align-self: start;
   margin-top: 4px;
+}
+.rc-goal.is-chosen {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: default;
 }
 .rc-phases :is(th, td) {
   white-space: normal;

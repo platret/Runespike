@@ -5,7 +5,10 @@ import type { CounterCard } from "../engine/counterplay";
 import type { Comparison } from "../engine/compare";
 import type { PickOption, VerdictTone } from "../engine/pickOptions";
 import type { GameModeKind } from "../engine/mode";
+import type { HeldBuff } from "../engine/buffHolders";
+import type { Draft } from "../engine/draft";
 import type { DownBuilding, Objectives } from "../engine/objectives";
+import type { Pace, PacePoint } from "../engine/pace";
 import type { ScoutTag } from "../engine/sources/opggProfile";
 import type { TierPosition } from "../engine/sources/tierlists";
 import type { Lang } from "../i18n";
@@ -201,6 +204,10 @@ export interface BoardDamage {
   ap: number;
 }
 
+export interface BoardPace extends Pace {
+  yours: PacePoint[];
+}
+
 export interface BoardView {
   language: Lang;
   theme: string;
@@ -228,8 +235,10 @@ export interface BoardView {
   goldHistory: Array<{ t: number; diff: number }>;
   kills?: { ally: number; enemy: number };
   gameTime: number;
-  objectives?: Objectives;
+  objectives?: Omit<Objectives, "buffs"> & { buffs: HeldBuff[] };
   down?: DownBuilding[];
   botLane?: BoardBotLane;
   goal?: BoardGoal;
+  draft?: Draft;
+  pace?: BoardPace;
 }

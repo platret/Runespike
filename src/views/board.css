@@ -417,15 +417,44 @@
   color: var(--coin);
 }
 .board .bd-graph {
+  position: relative;
+  display: grid;
+  gap: 10px;
   margin: 0;
   padding: 12px 14px 14px;
 }
 .bd-graph figcaption {
   display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  align-items: center;
+  min-height: 32px;
   color: var(--muted);
   font-size: var(--fs-small);
+}
+.bd-read {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  color: var(--muted);
+  font-size: var(--fs-small);
+}
+@media (min-width: 720px) {
+  .bd-read {
+    position: absolute;
+    top: 18px;
+    right: 14px;
+  }
+}
+.bd-key::before {
+  display: inline-block;
+  width: 12px;
+  margin-right: 6px;
+  border-top: 2px dashed var(--muted);
+  vertical-align: middle;
+  content: "";
+}
+.bd-key.is-yours::before {
+  border-top: 2px solid var(--gold);
 }
 .bd-graph b {
   color: var(--text);
@@ -444,6 +473,14 @@
   stroke-width: 2;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+.bd-line.is-usual {
+  stroke: var(--muted);
+  stroke-dasharray: 5 4;
+}
+.bd-line.is-yours {
+  stroke: var(--gold);
+  stroke-width: 2.5;
 }
 .is-ahead .bd-line {
   stroke: var(--us);
@@ -563,6 +600,15 @@
 .bd-tabs [aria-selected="true"] {
   background: var(--gold-soft);
   color: var(--gold-text);
+}
+.bd-holders {
+  display: flex;
+}
+.bd-holders > * + * {
+  margin-left: -5px;
+}
+.bd-holders .gicon {
+  box-shadow: 0 0 0 2px var(--panel);
 }
 .bd-timers .is-ally b {
   color: var(--good);

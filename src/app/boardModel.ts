@@ -1,12 +1,15 @@
 import { botLane, type Duo } from "../engine/botLane";
+import type { HeldBuff } from "../engine/buffHolders";
 import { analyzeComp } from "../engine/comp";
 import { banIdeas, counterPicks, enemyNotes, laneAnswers, laneResult, type CounterPick } from "../engine/counterPicks";
+import { draftOf } from "../engine/draft";
 import { counterCards, type SpellBook } from "../engine/counterplay";
 import { comparison } from "../engine/compare";
 import { laneOpponent, playsRole, seatRoles, type Seat } from "../engine/enemyRoles";
 import { liveGoal, reached, type Goal } from "../engine/goals";
 import type { GameModeKind } from "../engine/mode";
 import { objectives, respawns } from "../engine/objectives";
+import { pacePoints, type Pace } from "../engine/pace";
 import { LANES, type TeamPower } from "../engine/power";
 import { opggPosition } from "../engine/sources/opgg";
 import { rankLabel, scoutTags, summarizeProfile, type PlayerProfile } from "../engine/sources/opggProfile";
@@ -37,6 +40,8 @@ export interface BoardInput {
   builds?: BoardBuilds;
   advice?: BuyAdvice;
   book?: SpellBook;
+  buffs?: HeldBuff[];
+  pace?: Pace;
   now?: number;
 }
 
@@ -324,6 +329,8 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
   const down = live ? respawns(live) : [];
   const ally = damageOf(allyChamps);
   const enemy = damageOf(enemyChamps);
+  const drakes = live && objectives(live);
+  const draft = draftOf(allyChamps, enemyChamps, mode);
 
   const view: BoardView = {
     language: settings.language,
@@ -359,10 +366,12 @@ export function buildBoard(o: BoardInput): { view: BoardView; needs: BoardNeed[]
     ...(live && o.power?.teamsComparable ? { gold: { ally: o.power.ally.itemGold, enemy: o.power.enemy.itemGold }, kills: { ally: o.power.ally.kills, enemy: o.power.enemy.kills } } : {}),
     goldHistory: live && o.power?.teamsComparable ? o.timeline.map((s) => ({ t: s.t, diff: (s.teamItemGold - s.enemyItemGold) * TEAM })) : [],
     gameTime: live ? Math.floor(live.gameTime) : 0,
-    ...(live && objectives(live) ? { objectives: objectives(live) } : {}),
+    ...(drakes ? { objectives: { ...drakes, buffs: o.buffs ?? [] } } : {}),
     ...(down.length ? { down } : {}),
     ...(bot ? { botLane: bot.lane } : {}),
     ...(live && sr && o.goal ? { goal: goalOf(o.goal, live) } : {}),
+    ...(draft ? { draft } : {}),
+    ...(live && o.pace ? { pace: { ...o.pace, yours: pacePoints(o.timeline) } } : {}),
   };
   const lanes = cs && sr ? foes.flatMap((f) => (f.champion && f.role ? [{ champion: f.champion.id, position: f.role as TierPosition }] : [])) : laner && role ? [{ champion: laner.id, position: role }] : [];
   const wanted = [...lanes, ...(bot?.needs ?? []), ...(wantsBans ? [{ champion: hopeful.id, position: role }] : [])];

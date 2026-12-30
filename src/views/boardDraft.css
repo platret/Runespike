@@ -1,0 +1,123 @@
+.dr {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: var(--edge);
+}
+.dr > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.dr-phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.dr-phases li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px 12px;
+  border-radius: var(--r-control);
+  background: var(--raised);
+}
+.dr-phases b {
+  font-weight: var(--fw-title);
+}
+.dr-phases .is-you {
+  background: color-mix(in srgb, var(--us) 10%, transparent);
+}
+.dr-phases .is-you b {
+  color: var(--us);
+}
+.dr-phases .is-them {
+  background: color-mix(in srgb, var(--them) 10%, transparent);
+}
+.dr-phases .is-them b {
+  color: var(--them);
+}
+.dr-lean {
+  position: relative;
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: linear-gradient(var(--muted), var(--muted)) 50% / 1px 100% no-repeat var(--hover);
+}
+.dr-lean i {
+  position: absolute;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+}
+.is-you .dr-lean i {
+  background: var(--us);
+}
+.is-them .dr-lean i {
+  background: var(--them);
+}
+.dr-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px 32px;
+  align-items: center;
+}
+.dr-axes {
+  display: grid;
+  gap: 8px;
+}
+.dr-axes .tip-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.dr-axes .is-solo .tip-block {
+  grid-template-columns: minmax(0, 1fr) 120px;
+}
+.dr-name {
+  color: var(--text-2);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+.dr-track {
+  display: flex;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--hover);
+}
+.dr-track.is-us {
+  justify-content: flex-end;
+}
+.dr-track i {
+  border-radius: inherit;
+  background: var(--us);
+}
+.dr-track.is-them i {
+  background: var(--them);
+}
+.dr-notes {
+  display: grid;
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+.dr-notes li {
+  display: flex;
+  gap: 8px;
+}
+.dr-notes svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ap);
+}
+.dr-notes [data-tone="warn"] svg {
+  color: var(--ad);
+}
+.dr-notes [data-tone="good"] svg {
+  color: var(--good);
+}

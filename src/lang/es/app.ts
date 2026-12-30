@@ -1859,6 +1859,19 @@ const words: Words = {
   "Learn from my games": "Aprender de mis partidas",
   "From your last {n} games: more careful where you often die, bolder where it goes well": "De tus últimas {n} partidas: más prudente donde sueles morir, más atrevido donde te va bien",
   "Starts after 5 Rift games with the coach on, {n} so far": "Empieza tras 5 partidas en la Grieta con el entrenador activado, llevas {n}",
+  "Your team against theirs": "Tu equipo contra el suyo",
+  "Your team so far": "Tu equipo hasta ahora",
+  "Judged by the champions alone": "Según los campeones, nada más",
+  "You're stronger": "Sois más fuertes",
+  "They're stronger": "Son más fuertes",
+  "{name}: you {ally}, them {enemy}": "{name}: vosotros {ally}, ellos {enemy}",
+  "Graph": "Gráfico",
+  "Your CS": "Tu CS",
+  "Your item gold": "Tu oro en objetos",
+  "Usually": "Normalmente",
+  "You {now}, usually {usual} at this time": "Tú {now}, normalmente {usual} a esta hora de la partida",
+  "Usually is the average of your last {n} games on this champion": "Lo normal es la media de tus últimas {n} partidas con este campeón",
+  "Usually is the average of your last {n} games": "Lo normal es la media de tus últimas {n} partidas",
 };
 
 export default words;

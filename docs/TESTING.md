@@ -9,6 +9,7 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 ## In champ select
 - [ ] The match window opens by itself. Every enemy pick shows up to three counters that are really played in its lane, and your own lane is outlined.
 - [ ] In a normal game each teammate has a card with rank, mastery and form. In ranked there are no names, and a line says so.
+- [ ] After the third pick on your side, "Your team so far" shows below. With three enemy picks it becomes "Your team against theirs".
 
 ## On the loading screen
 - [ ] The match window shows all ten players, and marks who queued together.
@@ -30,7 +31,10 @@ Play League in **Borderless**. Start with Practice Tool and a few bots, then a n
 - [ ] Alt+Shift+M lets you move it, and it stays there next game.
 - [ ] Ctrl+Alt+N brings the app window to the front, and the mouse works in it right away.
 - [ ] No drop in frame rate.
+- [ ] After three games on a champion, the match window can switch the gold graph to your CS and your item gold, with a dashed line for your usual pace.
+- [ ] When a team takes Baron or Elder, the match window shows the time left with the faces of everyone who has the buff.
 - [ ] After the game the panel is gone and the game is under Matches.
+- [ ] The post-game summary has a report card, and the same letter is next to the game under Matches. Damage and vision join in once the client has sent its stats.
 
 ## Do enemy items update at once?
 Riot doesn't say. Two players on opposing teams each turn on **Settings > Diagnostics > Record games for testing** in a custom game. One buys an item out of sight, waits a minute and then walks into view. If the item appears in the other recording only then, enemy items are "last seen", like on the scoreboard. If it appears at once, stop using the live advice and open an issue, because the overlay would show something you can't see.

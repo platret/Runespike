@@ -247,11 +247,11 @@
   color: var(--text-2);
   font-weight: var(--fw-strong);
 }
-.bd-note {
+.board .bd-note {
   padding: 20px 14px;
   color: var(--muted);
 }
-.bd-note.is-idle {
+.board .bd-note.is-idle {
   padding-top: 20vh;
   text-align: center;
 }

@@ -117,6 +117,20 @@ One small goal per game, your deaths with a button that opens League's replay ri
 <tr>
 <td valign="top">
 
+**A report card for every game**<br>
+Farming, team fights, staying alive, damage and vision, graded from S to D for your role. Over time it shows your strengths, your weak spots and the phase where you die most. The yardsticks are Runespike's own.
+
+</td>
+<td valign="top">
+
+**Your team against theirs**<br>
+Who is stronger early, in the middle and late, and which team has the frontline, the engage and the peel. An estimate from the champions, not a win chance. In game you also see your CS and gold next to your own usual pace.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 **Bot lane 2v2**<br>
 How your duo does against theirs, from OP.GG's win rates, and who is stronger early, in the middle and late.
 
@@ -124,7 +138,7 @@ How your duo does against theirs, from OP.GG's win rates, and who is stronger ea
 <td valign="top">
 
 **A window for the game**<br>
-With a second monitor, champ select and everything about the match open there. Once you lock in, your build shows right under your team. The main window stays free for looking things up.
+With a second monitor, champ select and everything about the match open there. Your team and theirs are at the top, and once you lock in, your build comes right below. The main window stays free for looking things up.
 
 </td>
 </tr>
@@ -157,6 +171,9 @@ No account, no ads, no telemetry. English, Spanish and Portuguese.
 <br><br>
 <img src="docs/screenshots/match.png" alt="In game: what to buy next, how you compare, and the gold lead of each lane" width="880">
 <br><sub><kbd>Alt</kbd> <kbd>X</kbd> in game: what to buy and how you're doing.</sub>
+<br><br>
+<img src="docs/screenshots/report.png" alt="A finished game: the report card with a grade for farming, team fights, staying alive, damage and vision" width="880">
+<br><sub>Under Matches, every Rift game has a report card.</sub>
 <br><br>
 <img src="docs/screenshots/overlay.png" alt="The overlay page: the item panel in a sample lane, with its size, corner and background settings" width="880">
 <br><sub>The overlay sits next to your items. Move it, resize it or fade it.</sub>

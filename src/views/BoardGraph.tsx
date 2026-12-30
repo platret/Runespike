@@ -33,7 +33,7 @@ function LeadPlot({ history }: { history: BoardView["goldHistory"] }) {
   return (
     <>
       <p className="bd-read tnum">
-        {clock(shown.t)} · <b>{now}</b>
+        <b>{now}</b> {clock(shown.t)}
       </p>
       <div className="bd-plot" {...on}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={tf("Item gold lead over time, now {gold}", { gold: now })}>

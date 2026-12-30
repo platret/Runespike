@@ -222,7 +222,8 @@ test("Form: win rate or KDA chart with patch marks, and a by-patch table", async
     expect(t.x + t.width).toBeLessThanOrEqual(box.x + box.width + 1);
     if (process.env.PROFILE_SHOTS) await page.screenshot({ path: `${process.env.PROFILE_SHOTS}/form-tip-${fx}.png` });
   }
-  await page.getByRole("radio", { name: "KDA" }).click();
+  await page.locator(".pf-form .dd-trigger").click();
+  await page.getByRole("option", { name: "KDA" }).click();
   await expect(chart).toHaveAttribute("aria-label", /KDA per game/);
   await expect(page.locator(".pf-patch-table tbody tr")).toHaveCount(2);
   await expect(page.locator(".pf-patch-table tbody tr").first()).toContainText("26.23");
@@ -269,4 +270,27 @@ test("empty Profile offers importing past games or a backup", async ({ start }) 
   await expect(page.getByText("No games recorded yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Import past games" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Import a backup" })).toBeVisible();
+});
+
+test("Rift games get a report card, and your stats name the weak spot and make it your goal", async ({ start }) => {
+  const page = await start();
+  const samples = Array.from({ length: 60 }, (_, i) => ({ t: (i + 1) * 30, level: 1, cs: Math.round((i + 1) * 4.2), kills: 0, deaths: i > 35 ? 7 : 0, assists: 0, itemGold: 0, teamItemGold: 0, enemyItemGold: 0 }));
+  const games = Array.from({ length: 8 }, (_, i) => rec(`r${i}`, (i + 1) * MIN, { champion: "Jinx", role: "bot", gameMode: "CLASSIC", augments: [], durationSec: 1800, kills: 6, deaths: 7, assists: 9, teamKills: 25, timeline: { samples, items: [], levels: [] } }));
+  await openProfile(page, games);
+  await expect(page.locator(".hi-match .rc-grade")).toHaveCount(8);
+  await page.locator(".hi-match").first().click();
+  const card = page.getByRole("region", { name: "Report card" });
+  await expect(card).toContainText("Graded as ADC");
+  await expect(card.locator(".rc-tile")).toHaveText([/Farming\s*A/, /Team fights\s*A/, /Staying alive\s*C/]);
+
+  await page.getByRole("button", { name: "Back to matches" }).click();
+  await page.getByRole("tab", { name: "Your stats" }).click();
+  const weak = page.getByRole("region", { name: "Strengths and weak spots" }).locator(".rc-tile", { hasText: "Work on this one" });
+  await expect(weak).toContainText("Staying alive");
+  await weak.getByRole("button", { name: "Make it your goal" }).click();
+  await expect(weak).toContainText("This is your goal");
+  expect(await storeValue(page, "(s) => s.settings.goal")).toBe("deaths");
+  await expect(page.getByRole("region", { name: "Phases of the game" }).locator("tbody tr")).toHaveCount(3);
+  await nav(page, "Play").click();
+  await expect(page.getByText("Most deaths: Mid game")).toBeVisible();
 });

@@ -23,18 +23,8 @@
   height: 100%;
   object-fit: cover;
   object-position: 50% 18%;
-}
-.hp::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: min(72%, 860px);
-  height: 100%;
-  background:
-    linear-gradient(to top, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0) 60%),
-    linear-gradient(to right, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0.8) 22%, rgba(var(--bg-rgb), 0.25) 60%, rgba(var(--bg-rgb), 0.1)),
-    linear-gradient(to left, rgb(var(--bg-rgb)), rgba(var(--bg-rgb), 0) 6%);
+  mask-image: linear-gradient(to top, transparent, #000 60%), linear-gradient(to right, transparent, rgb(0 0 0 / 0.2) 22%, rgb(0 0 0 / 0.75) 60%, #000 94%, transparent);
+  mask-composite: intersect;
 }
 .hp-in {
   position: relative;

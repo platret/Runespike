@@ -9,14 +9,14 @@ const INNER = W - 2 * PAD;
 const ART_H = 607;
 const SPLASH = "https://ddragon.leagueoflegends.com/cdn/img/champion/centered";
 const MODE_NAME: Record<string, string> = { mayhem: "ARAM: Mayhem", aram: "ARAM", sr: "Summoner's Rift", arena: "Arena" };
-const FONT = `"Inter Variable", "Segoe UI", system-ui, sans-serif`;
-const BG = "6, 13, 20";
-const TEXT = "#f1ead9";
+const FONT = `"Figtree Variable", "Segoe UI", system-ui, sans-serif`;
+const BG = "7, 10, 12";
+const TEXT = "#eef4f3";
 const SOFT = "#a9b4ba";
 const FAINT = "#5f6b72";
-const LINE = "#263037";
-const GOOD = "#5fcf95";
-const BAD = "#ee7070";
+const LINE = "#232c2f";
+const GOOD = "#74d67c";
+const BAD = "#f4696b";
 
 function loadImage(src: string | undefined, timeoutMs = 4000): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
@@ -32,7 +32,7 @@ function loadImage(src: string | undefined, timeoutMs = 4000): Promise<HTMLImage
 
 async function draw(rec: MatchRecord, history: MatchRecord[], data: StaticData | null | undefined, withImages: boolean): Promise<Blob> {
   const f = wrappedFacts(rec, history, data);
-  await Promise.all(["700", "500"].map((w) => document.fonts?.load(`${w} 32px "Inter Variable"`).catch(() => [])));
+  await Promise.all(["700", "500"].map((w) => document.fonts?.load(`${w} 32px "Figtree Variable"`).catch(() => [])));
   const c = document.createElement("canvas");
   c.width = W;
   c.height = H;

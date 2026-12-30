@@ -7,7 +7,9 @@
   width: calc(100vw / var(--ui-scale));
   height: calc(100vh / var(--ui-scale));
   overflow: hidden;
-  background: var(--bg);
+  background:
+    radial-gradient(900px 420px at 50% -18%, var(--glow), transparent 72%),
+    var(--bg);
   zoom: var(--ui-scale);
 }
 .board :is(h1, h2, h3, p, ul, ol, figure) {
@@ -17,7 +19,6 @@
 }
 .board h2 {
   font-size: var(--fs-lead);
-  font-weight: var(--fw-title);
 }
 .board h3 {
   padding: 14px 14px 4px;
@@ -32,7 +33,7 @@
   color: var(--bad);
 }
 .board .is-warn {
-  color: var(--gold-text);
+  color: var(--coin);
 }
 .bd-dim {
   color: var(--muted);
@@ -120,6 +121,7 @@
   min-width: 0;
   border-radius: var(--r-panel);
   background: var(--panel);
+  box-shadow: var(--edge);
 }
 .bd-head {
   display: flex;
@@ -376,8 +378,8 @@
 }
 .bd-score b {
   margin-right: 12px;
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-title);
+  font-size: 18px;
+  font-weight: 700;
 }
 .bd-score .is-us {
   color: var(--us);
@@ -408,11 +410,11 @@
   font-weight: var(--fw-title);
 }
 .bd-timers .is-soon {
-  background: var(--gold-soft);
+  background: color-mix(in srgb, var(--coin) 12%, transparent);
 }
 .bd-timers .is-up b,
 .bd-timers .is-soon b {
-  color: var(--gold-text);
+  color: var(--coin);
 }
 .board .bd-graph {
   margin: 0;
@@ -548,7 +550,7 @@
   height: 34px;
   padding: 0 14px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: var(--r-control);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -559,7 +561,7 @@
   color: var(--text);
 }
 .bd-tabs [aria-selected="true"] {
-  border-bottom-color: var(--gold);
+  background: var(--gold-soft);
   color: var(--gold-text);
 }
 .bd-timers .is-ally b {

@@ -34,7 +34,6 @@
   .page-title {
     margin: 0;
     font-size: var(--fs-hero);
-    font-weight: var(--fw-title);
     line-height: 36px;
   }
   .page-sub {
@@ -75,28 +74,18 @@
     gap: 10px;
     margin: 0;
     font-size: var(--fs-lead);
-    font-weight: var(--fw-title);
-  }
-
-  .section-title::before {
-    content: "";
-    flex: none;
-    width: 7px;
-    height: 7px;
-    margin: 0 2px;
-    border: 2px solid var(--gold);
-    transform: rotate(45deg);
   }
 
   .panel {
     min-width: 0;
-    padding: 16px;
-    border: 1px solid var(--line);
+    padding: 18px;
     border-radius: var(--r-panel);
-    background: linear-gradient(var(--raised), var(--panel) 120px);
+    background: var(--panel);
+    box-shadow: var(--edge);
   }
   .card-flush {
     padding: 0;
+    overflow: clip;
   }
   .section-extra {
     display: flex;
@@ -181,9 +170,9 @@
     gap: 8px;
     height: 36px;
     padding: 0 16px;
-    border: 1px solid var(--line-strong);
+    border: 1px solid transparent;
     border-radius: var(--r-control);
-    background: var(--raised);
+    background: var(--hover);
     color: var(--text);
     font-size: var(--fs-body);
     font-weight: var(--fw-strong);
@@ -192,7 +181,7 @@
     transition: background-color var(--t-press), border-color var(--t-press), color var(--t-press), transform var(--t-press);
   }
   .btn:hover:not(:disabled) {
-    background: var(--hover);
+    background: var(--pressed);
   }
   .btn:active:not(:disabled) {
     background: var(--pressed);
@@ -211,8 +200,9 @@
   }
   .btn-primary {
     border-color: transparent;
-    background: linear-gradient(color-mix(in srgb, var(--gold) 72%, white), var(--gold));
+    background: var(--gold);
     color: var(--on-gold);
+    box-shadow: 0 4px 18px -6px var(--gold);
   }
   .btn-primary:hover:not(:disabled),
   .btn-primary:active:not(:disabled) {
@@ -269,9 +259,9 @@
     min-width: 0;
     height: 36px;
     padding: 0 12px;
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--line);
     border-radius: var(--r-control);
-    background: var(--bg);
+    background: var(--raised);
     color: var(--text);
     font-size: var(--fs-body);
     transition: border-color var(--t-press);
@@ -281,7 +271,7 @@
   }
   .input:hover,
   .search:hover {
-    border-color: var(--faint);
+    border-color: var(--line-strong);
   }
   .search {
     display: flex;
@@ -310,9 +300,9 @@
     width: 40px;
     height: 24px;
     padding: 0;
-    border: 1px solid var(--line-strong);
+    border: 1px solid transparent;
     border-radius: 12px;
-    background: var(--hover);
+    background: var(--line-strong);
     transition: background-color var(--t-press), border-color var(--t-press);
   }
   .switch::after {
@@ -326,21 +316,19 @@
     left: 3px;
     width: 16px;
     height: 16px;
-    border-radius: 2px;
-    background: var(--muted);
-    transform: rotate(45deg) scale(0.75);
+    border-radius: 50%;
+    background: var(--text-2);
     transition: transform var(--t-press), background-color var(--t-press);
   }
   .switch:hover {
-    border-color: var(--faint);
+    background: var(--faint);
   }
   .switch.on {
-    border-color: transparent;
     background: var(--gold);
   }
   .switch.on .switch-knob {
     background: var(--on-gold);
-    transform: translateX(16px) rotate(45deg) scale(0.75);
+    transform: translateX(16px);
   }
   .toggle-row {
     display: flex;
@@ -368,9 +356,9 @@
     gap: 2px;
     height: 36px;
     padding: 3px;
-    border: 1px solid var(--line-strong);
     border-radius: var(--r-control);
-    background: var(--bg);
+    background: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
   .seg-btn {
     position: relative;
@@ -412,8 +400,8 @@
     color: var(--text);
   }
   .seg-btn.active {
-    background: var(--hover);
-    color: var(--text);
+    background: var(--gold-soft);
+    color: var(--gold-text);
   }
   .seg-sm {
     height: 32px;
@@ -427,7 +415,8 @@
     gap: 4px;
     width: 100%;
     border-bottom: 1px solid var(--line);
-    background: var(--bg);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(14px);
   }
   .sec-tab {
     display: inline-flex;
@@ -449,7 +438,9 @@
     bottom: 0;
     left: 0;
     height: 2px;
+    border-radius: 2px 2px 0 0;
     background: var(--gold);
+    box-shadow: 0 0 12px var(--gold);
     transform: scaleX(0);
     transition: transform var(--t-page);
     content: "";
@@ -620,7 +611,7 @@
     display: block;
     overflow: hidden;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--r-panel);
     background: var(--panel);
     text-align: left;
@@ -852,7 +843,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    color: var(--gold-text);
+    color: var(--coin);
     font-weight: var(--fw-strong);
   }
   .tt-plaintext,
@@ -1001,9 +992,9 @@
     gap: 8px;
     height: 36px;
     padding: 0 12px;
-    border: 1px solid var(--line-strong);
+    border: 1px solid transparent;
     border-radius: var(--r-control);
-    background: var(--raised);
+    background: var(--hover);
     color: var(--text);
     font-weight: var(--fw-strong);
     white-space: nowrap;
@@ -1011,7 +1002,7 @@
   }
   .dd-trigger:hover,
   .dd.is-open .dd-trigger {
-    background: var(--hover);
+    background: var(--pressed);
   }
   .dd-chev {
     color: var(--muted);

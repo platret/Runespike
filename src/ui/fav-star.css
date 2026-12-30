@@ -22,14 +22,14 @@
   inset: -3px;
 }
 .fav-star:hover {
-  color: var(--gold-text);
+  color: var(--coin);
   background: var(--hover);
 }
 .fav-star:active {
   transform: scale(0.88);
 }
 .fav-star.is-on {
-  color: var(--gold);
+  color: var(--coin);
 }
 
 /* Tier list chips: a corner star, shown on hover / focus or when starred. */

@@ -303,7 +303,7 @@ npm run mock:game -- --scenario full-ap
 
 Runespike is based on [NexisOverlay](https://github.com/exodux-dev/NexisOverlay) by the Nexis Overlay contributors. Both are under the [MIT license](LICENSE).
 
-Statistics come from [OP.GG](https://op.gg) and [HexMayhem](https://hexmayhem.com). Game data comes from Riot's Data Dragon and [CommunityDragon](https://communitydragon.org). The typeface is [Inter](https://github.com/rsms/inter), under the [SIL Open Font License](src/assets/fonts/OFL-Inter.txt), and the logo's letters are drawn after [Cinzel](https://github.com/NDISCOVER/Cinzel). The voice callouts were recorded with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) by [`scripts/voice-clips.py`](scripts/voice-clips.py).
+Statistics come from [OP.GG](https://op.gg) and [HexMayhem](https://hexmayhem.com). Game data comes from Riot's Data Dragon and [CommunityDragon](https://communitydragon.org). The typefaces are [Figtree](https://github.com/erikdkennedy/figtree) and [Sora](https://github.com/sora-xor/sora-font), both under the [SIL Open Font License](src/assets/fonts/OFL-Figtree.txt), and the logo's letters are drawn after [Cinzel](https://github.com/NDISCOVER/Cinzel). The voice callouts were recorded with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) by [`scripts/voice-clips.py`](scripts/voice-clips.py).
 
 <br>
 

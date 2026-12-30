@@ -3,6 +3,7 @@
   overflow: hidden;
   border-radius: var(--r-panel);
   background: var(--panel);
+  box-shadow: var(--edge);
 }
 .bv-lead {
   font-weight: var(--fw-strong);

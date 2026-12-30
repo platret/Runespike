@@ -114,9 +114,10 @@
   min-width: 0;
   min-height: 84px;
   padding: 12px 16px;
-  border: 1px solid var(--line);
   border-radius: var(--r-panel);
-  background: rgba(var(--panel-rgb), 0.86);
+  background: rgba(var(--panel-rgb), 0.72);
+  box-shadow: var(--edge);
+  backdrop-filter: blur(16px);
 }
 .hp-tile .rank-crest {
   flex: none;
@@ -128,8 +129,10 @@
 }
 .hp-tile-text strong {
   overflow: hidden;
-  font-size: var(--fs-lead);
-  font-weight: var(--fw-title);
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -213,6 +216,10 @@
 .home-match {
   position: relative;
   min-height: 60px;
+  background-image: var(--loss-row);
+}
+.home-match[data-win="true"] {
+  background-image: var(--win-row);
 }
 .home-match::before {
   content: "";

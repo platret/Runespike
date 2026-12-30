@@ -70,13 +70,11 @@
   font-size: var(--fs-small);
 }
 .shop-coins {
+  color: var(--coin);
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-weight: var(--fw-strong);
-}
-.shop-buy.is-best .shop-coins {
-  color: var(--gold-text);
 }
 .shop-bar {
   display: flex;

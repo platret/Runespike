@@ -1,7 +1,7 @@
 // Loads Riot Data Dragon (champions, items, runes, summoner spells) and merges
 // it with our curated champion knowledge. Cached on disk by the backend.
 
-import { fetchJson } from "../bridge";
+import { fetchJson, loadStore } from "../bridge";
 import { CHAMPION_KB } from "../data/championKb";
 import type { Archetype, Champion, ChampionSpell, DamageType, Item, Rune, StaticData, SummonerSpell } from "./types";
 import { itemAliases, itemTraits } from "./itemTraits";
@@ -182,6 +182,23 @@ interface DDSummoner {
 }
 
 export const patchVersions = () => fetchJson<string[]>(`${DD}/api/versions.json`, "versions.json", 6);
+
+const SAVED_PATCHES = 5;
+
+export async function loadSavedData(): Promise<StaticData | undefined> {
+  const saved = <T>(name: string) => loadStore<T>(`cache_${name}`);
+  const versions = await saved<string[]>("versions.json");
+  for (const version of Array.isArray(versions) ? versions.slice(0, SAVED_PATCHES) : []) {
+    const [champs, items, runes, spells] = await Promise.all([
+      saved<{ data: Record<string, DDChampion> }>(`champion-${version}.json`),
+      saved<{ data: Record<string, DDItem> }>(`item-${version}.json`),
+      saved<DDRuneTree[]>(`runes-${version}.json`),
+      saved<{ data: Record<string, DDSummoner> }>(`summoner-${version}.json`),
+    ]);
+    if (champs?.data && items?.data && runes?.length && spells?.data) return assembleStaticData(version, champs.data, items.data, runes, spells.data);
+  }
+  return undefined;
+}
 
 export async function loadStaticData(onProgress?: (msg: string) => void): Promise<StaticData> {
   onProgress?.("Checking latest patch…");

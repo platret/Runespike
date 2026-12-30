@@ -58,6 +58,7 @@ struct Hotkeys {
     build_prev: Option<Shortcut>,
     build_next: Option<Shortcut>,
     big: Option<Shortcut>,
+    errors: Vec<String>,
 }
 
 const PRESS_KEYS: usize = 8;
@@ -521,7 +522,7 @@ fn apply_hotkeys(app: &AppHandle) -> Vec<String> {
             error: big_error,
         });
     }
-    *state.hotkeys.lock().unwrap() = Hotkeys { toggle, scan, hud, hud_edit, board, players, build_prev, build_next, big };
+    *state.hotkeys.lock().unwrap() = Hotkeys { toggle, scan, hud, hud_edit, board, players, build_prev, build_next, big, errors: errors.clone() };
     if !suspended {
         diag::set_hotkeys(status);
     }
@@ -805,6 +806,13 @@ fn merge_settings(base: &Value, patch: Value) -> Value {
     out
 }
 
+fn hotkeys_differ(a: &Value, b: &Value) -> bool {
+    let keys = |v: &Value| -> Vec<(String, Value)> {
+        v.as_object().into_iter().flatten().filter(|(k, _)| k.starts_with("hotkey")).map(|(k, v)| (k.clone(), v.clone())).collect()
+    };
+    keys(a) != keys(b)
+}
+
 /// `merge`: `settings` holds only the changed keys (the UI sends patches). Merged into the current
 /// settings and written while holding the settings lock, so the main window, the HUD window (layout
 /// editor) and the hotkeys saving at the same moment can't undo each other's change with a stale copy.
@@ -814,6 +822,7 @@ fn save_settings(app: AppHandle, settings: Value, background: Option<bool>, merg
         return Err("settings must be an object".into());
     }
     let state = app.state::<AppState>();
+    let new_hotkeys;
     {
         let mut cur = state.settings.lock().unwrap();
         let next = if merge.unwrap_or(false) { merge_settings(&cur, settings) } else { settings };
@@ -823,16 +832,17 @@ fn save_settings(app: AppHandle, settings: Value, background: Option<bool>, merg
             store::write_json(&app, "settings.json", &next)?;
         }
         state.hud_enabled.store(next.get("hudEnabled").and_then(Value::as_bool).unwrap_or(true), Ordering::Relaxed);
+        new_hotkeys = hotkeys_differ(&cur, &next);
         *cur = next;
     }
     sync_hud_visibility(&app);
     capture_privacy::apply(&app);
-    let errors = apply_hotkeys(&app);
+    let errors = if new_hotkeys { apply_hotkeys(&app) } else { state.hotkeys.lock().unwrap().errors.clone() };
     let _ = app.emit("settings-changed", ());
     Ok(errors)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn load_store(app: AppHandle, name: String) -> Value {
     if !store::valid_store_name(&name) {
         return Value::Null;
@@ -840,7 +850,7 @@ fn load_store(app: AppHandle, name: String) -> Value {
     store::read_json(&app, &name).unwrap_or(Value::Null)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_store(app: AppHandle, name: String, value: Value) -> Result<(), String> {
     if !store::valid_store_name(&name) {
         return Err("invalid store name".into());
@@ -1247,6 +1257,7 @@ pub fn run() {
                 http: reqwest::Client::builder()
                     .user_agent("Runespike")
                     .redirect(store::redirect_policy())
+                    .connect_timeout(std::time::Duration::from_secs(5))
                     .timeout(std::time::Duration::from_secs(20))
                     .build()?,
                 portable: is_portable,
@@ -1416,6 +1427,16 @@ mod tests {
         let merged = super::merge_settings(&cur, json!({ "lastChampion": "Jinx", "theme": { "preset": "frost" } }));
         assert_eq!(merged, json!({ "hudEnabled": true, "theme": { "preset": "frost" }, "lastChampion": "Jinx" }));
         assert_eq!(super::merge_settings(&json!(null), json!({ "a": 1 })), json!({ "a": 1 }));
+    }
+
+    #[test]
+    fn only_a_changed_hotkey_registers_the_hotkeys_again() {
+        use serde_json::json;
+        let cur = json!({ "hotkeyToggle": "Alt+Z", "lastChampion": "Ahri" });
+        assert!(!super::hotkeys_differ(&cur, &json!({ "hotkeyToggle": "Alt+Z", "lastChampion": "Jinx" })));
+        assert!(super::hotkeys_differ(&cur, &json!({ "hotkeyToggle": "Alt+Y", "lastChampion": "Ahri" })));
+        assert!(super::hotkeys_differ(&cur, &json!({ "hotkeyToggle": "Alt+Z", "hotkeyBig": "Tab" })));
+        assert!(super::hotkeys_differ(&json!(null), &cur));
     }
 
     #[test]

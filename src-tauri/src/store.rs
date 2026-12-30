@@ -1,10 +1,11 @@
 //! Tiny JSON persistence + cached HTTP fetches, all stored in the app data dir.
 
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use tauri::{AppHandle, Manager};
 
 pub fn data_dir(app: &AppHandle) -> PathBuf {
@@ -383,6 +384,17 @@ pub fn valid_store_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
+const REST: Duration = Duration::from_secs(60);
+static RESTING: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+
+fn rest(host: &str, now: Instant) {
+    RESTING.lock().unwrap_or_else(|e| e.into_inner()).insert(host.into(), now + REST);
+}
+
+fn resting(host: &str, now: Instant) -> bool {
+    RESTING.lock().unwrap_or_else(|e| e.into_inner()).get(host).is_some_and(|until| now < *until)
+}
+
 /// Fetch a public web page as text with an on-disk cache (stale cache is used when offline).
 pub async fn fetch_text_cached(
     app: &AppHandle,
@@ -410,12 +422,18 @@ pub async fn fetch_text_cached(
         }
     }
     let fetched: Result<String, String> = async {
+        if resting(host, Instant::now()) {
+            return Err(format!("HTTP 429 Too Many Requests for {url}"));
+        }
         let resp = client
             .get(url)
             .header("Accept-Language", "en-US,en;q=0.9")
             .send()
             .await
             .map_err(|e| e.to_string())?;
+        if resp.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            rest(host, Instant::now());
+        }
         if !resp.status().is_success() {
             return Err(format!("HTTP {} for {}", resp.status(), url));
         }
@@ -506,6 +524,16 @@ mod tests {
         let error = tauri::async_runtime::block_on(client.get(&url).send()).unwrap_err();
         assert!(error.is_redirect(), "{error}");
         assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_site_that_asks_for_a_break_gets_a_minute() {
+        let now = Instant::now();
+        assert!(!resting("busy.test", now));
+        rest("busy.test", now);
+        assert!(resting("busy.test", now + Duration::from_secs(59)));
+        assert!(!resting("busy.test", now + REST));
+        assert!(!resting("other.test", now));
     }
 
     #[test]
@@ -660,6 +688,7 @@ mod tests {
 /// Cache housekeeping: web pages are cached as-is (an OP.GG page is ~0.8 MB), so without limits
 /// the data folder would keep growing with every champion and patch. Drops cache entries not
 /// refreshed for `MAX_CACHE_AGE`, then the oldest ones until the cache is under `CACHE_BUDGET`.
+/// The game data of the newest complete patch always stays: the app starts from it.
 /// Settings, history, backups and logs are never touched (only `cache_*` files, plus leftover
 /// `*.tmp` files older than an hour).
 const MAX_CACHE_AGE: Duration = Duration::from_secs(14 * 24 * 3600);
@@ -667,7 +696,26 @@ const CACHE_BUDGET: u64 = 80 * 1024 * 1024;
 const CACHE_HIGH_WATER: u64 = 120 * 1024 * 1024;
 const TMP_MAX_AGE: Duration = Duration::from_secs(3600);
 
+const GAME_DATA: [&str; 4] = ["cache_champion-", "cache_item-", "cache_runes-", "cache_summoner-"];
+
+fn start_files(dir: &Path) -> Vec<String> {
+    let saved_at = |name: String| std::fs::metadata(dir.join(name)).and_then(|m| m.modified()).ok();
+    let newest = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some(e.file_name().to_string_lossy().strip_prefix(GAME_DATA[0])?.to_string()))
+        .filter_map(|patch| Some((GAME_DATA.iter().map(|kind| saved_at(format!("{kind}{patch}"))).min()??, patch)))
+        .max();
+    let mut keep = vec!["cache_versions.json".to_string()];
+    if let Some((_, patch)) = newest {
+        keep.extend(GAME_DATA.iter().map(|kind| format!("{kind}{patch}")));
+    }
+    keep
+}
+
 pub fn prune_cache_dir(dir: &Path) -> (usize, u64) {
+    let keep = start_files(dir);
     let Ok(rd) = std::fs::read_dir(dir) else { return (0, 0) };
     let now = SystemTime::now();
     let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
@@ -677,7 +725,7 @@ pub fn prune_cache_dir(dir: &Path) -> (usize, u64) {
         // Temp files of any write (see `write_atomic`): left behind only by a crash or a failed
         // cleanup; anything younger than an hour may still be in flight.
         let tmp = name.ends_with(".tmp");
-        if !is_cache(&name) && !tmp {
+        if !is_cache(&name) && !tmp || keep.contains(&name) {
             continue;
         }
         let Ok(meta) = e.metadata() else { continue };
@@ -747,6 +795,29 @@ mod prune_tests {
         let (n, _) = prune_cache_dir(&d);
         assert_eq!(n, 0);
         assert!(d.join("settings.json").exists() && d.join("cache_small.html").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn keeps_the_newest_complete_patch_however_old_it_is() {
+        let d = std::env::temp_dir().join(format!("nexis-prune-patch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let save = |name: &str, days: u64| {
+            std::fs::write(d.join(name), "x").unwrap();
+            std::fs::File::options().write(true).open(d.join(name)).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * 24 * 3600)).unwrap();
+        };
+        save("cache_versions.json", 20);
+        save("cache_opgg-old.html", 20);
+        for kind in GAME_DATA {
+            save(&format!("{kind}16.22.1.json"), 40);
+            save(&format!("{kind}16.23.1.json"), 20);
+        }
+        save("cache_champion-16.24.1.json", 16);
+        prune_cache_dir(&d);
+        let mut left: Vec<String> = std::fs::read_dir(&d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["cache_champion-16.23.1.json", "cache_item-16.23.1.json", "cache_runes-16.23.1.json", "cache_summoner-16.23.1.json", "cache_versions.json"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

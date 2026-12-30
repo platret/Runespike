@@ -279,6 +279,7 @@ export interface ChampionStats extends WinStat {
   /** Arena: average placement (1..6) and share of 1st places (0..1). */
   avgPlace?: number;
   firstRate?: number;
+  partial?: boolean;
 }
 
 export interface MatchRecord {

@@ -54,7 +54,8 @@ import { stabilizeSnapshot } from "../engine/liveStable";
 import { matchAugments, type OcrLine, type OcrMatch } from "../engine/ocrMatch";
 import { isShopScreen } from "../engine/shopScreen";
 import { isStatOffer, matchStatCards, rankStatCards, rankStats, type StatCard, type StatCardScore, type StatScore } from "../engine/statPicks";
-import { findChampion, loadStaticData, patchVersions } from "../engine/staticData";
+import { findChampion, loadSavedData, loadStaticData, patchVersions } from "../engine/staticData";
+import { loadPages } from "../engine/sources/pages";
 import { analyzeEnemies, type ThreatReport } from "../engine/threat";
 import { applyVariant, pickVariant, variantsFor, type BuildVariant } from "../engine/variants";
 import { guideFor, levelSequence, matchupAdvice, skillPlanFor, type ChampionGuide, type CoachAdvice, type SkillKey, type SkillPlan } from "../engine/guide";
@@ -413,6 +414,29 @@ export function settingsPatch(prev: Partial<Settings> | Record<string, unknown>,
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(next)) if (v !== undefined && JSON.stringify(v) !== JSON.stringify(a[k])) out[k] = v;
   return out;
+}
+
+let savesRunning = 0;
+let readAfterSave = false;
+
+async function saveSettings(patch: Record<string, unknown>, background = true): Promise<string[]> {
+  savesRunning++;
+  try {
+    return await bridge.saveSettingsRaw(patch, background, true);
+  } finally {
+    savesRunning--;
+    if (!savesRunning && readAfterSave) void readSettings();
+  }
+}
+
+async function readSettings() {
+  readAfterSave = savesRunning > 0;
+  if (readAfterSave) return;
+  const settings = normalizeSettings(await bridge.getSettingsRaw());
+  if (savesRunning) return void (readAfterSave = true);
+  if (!Object.keys(settingsPatch(state.settings, settings)).length) return;
+  applyTheme(settings);
+  set({ settings });
 }
 
 function withDefaults<T extends object>(defaults: T, raw: unknown): T {
@@ -1004,6 +1028,21 @@ export function useDerived(): Derived {
 
 const NO_AUGMENTS: string[] = [];
 
+function useChampionStats(on: boolean, mode: GameModeKind, id: string | undefined, position?: string, vs?: string) {
+  const got = useApp((s) => {
+    const v = id && s.web.champions[webKey(mode, id, position, vs)];
+    return typeof v === "object" ? (v.partial ? "partial" : "ok") : v;
+  });
+  useEffect(() => {
+    if (!on || !id) return;
+    const load = () => void ensureChampionStats(mode, id, false, position, vs);
+    load();
+    if (got !== "error" && got !== "partial") return;
+    const timer = setInterval(load, STATS_RETRY_MS + 1000);
+    return () => clearInterval(timer);
+  }, [on, mode, id, position, vs, got]);
+}
+
 function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derived {
   const looking = !!lookup;
   const data = useApp((s) => s.data);
@@ -1058,9 +1097,7 @@ function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derive
   const modeDataset = stats && datasetMode(stats) === gameMode ? stats : undefined;
 
   const pickedSource = selectedSource(gameMode, settings.dataSources?.[gameMode], !!modeDataset);
-  useEffect(() => {
-    if (baseChampion && settings.webStats) void ensureChampionStats(gameMode, baseChampion.id, false, lastPosition);
-  }, [baseChampion, settings.webStats, gameMode, lastPosition]);
+  useChampionStats(settings.webStats, gameMode, baseChampion?.id, lastPosition);
 
   const source = useMemo((): DataSourceInfo | undefined => {
     if (!champion) return undefined;
@@ -1086,9 +1123,7 @@ function useDerivedCompute(modeOverride?: GameModeKind, lookup?: Lookup): Derive
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [laneRole, foes, live || demo ? enemiesKey : "", enemyLanes, tierRows]);
   const versus = source?.active === "opgg" && baseChampion && laner && laner.id !== baseChampion.id ? web.champions[webKey(gameMode, baseChampion.id, laneRole, laner.id)] : undefined;
-  useEffect(() => {
-    if (baseChampion && laner && laner.id !== baseChampion.id && settings.webStats) void ensureChampionStats(gameMode, baseChampion.id, false, laneRole, laner.id);
-  }, [baseChampion, laner, settings.webStats, gameMode, laneRole]);
+  useChampionStats(settings.webStats && !!laner && laner.id !== baseChampion?.id, gameMode, baseChampion?.id, laneRole, laner?.id);
   const versusStats = typeof versus === "object" ? versus : undefined;
   const builds = useMemo(
     () =>
@@ -1289,8 +1324,7 @@ export const actions = {
     applyTheme(settings);
     set({ settings });
     // Only the changed keys: the other window (HUD layout editor / main) may have saved meanwhile.
-    const errors = await bridge.saveSettingsRaw(settingsPatch(prev, settings), false, true);
-    set({ hotkeyErrors: errors });
+    set({ hotkeyErrors: await saveSettings(settingsPatch(prev, settings), false) });
     if (patch.statsUrl !== undefined) void loadStats();
     if (patch.webStats) {
       void loadWebGlobal();
@@ -1420,7 +1454,6 @@ export const actions = {
   },
   /** Try the stats sites again (the offline note's "Try again", or the network coming back). */
   retryNetwork() {
-    // Failed champion stats are fetched again by the next derive.
     set((s) => ({
       web: { ...s.web, champions: Object.fromEntries(Object.entries(s.web.champions).filter(([, v]) => v !== "error")) },
     }));
@@ -1428,6 +1461,7 @@ export const actions = {
     void loadCombos();
     if (state.statsStatus === "error") void loadStats();
     void actions.loadTierList(effectiveMode(state));
+    void refreshGameData();
   },
   setMode(mode: "auto" | GameModeKind) {
     return actions.updateSettings({ mode });
@@ -1899,7 +1933,7 @@ function rememberChampion(id: string) {
   if (state.settings.lastChampion !== id) {
     const settings = { ...state.settings, lastChampion: id };
     set({ settings });
-    void bridge.saveSettingsRaw({ lastChampion: id }, true, true);
+    void saveSettings({ lastChampion: id });
   }
 }
 
@@ -1907,7 +1941,7 @@ function rememberMode(mode: GameModeKind | undefined) {
   if (!mode || mode === state.settings.lastMode) return;
   const settings = { ...state.settings, lastMode: mode };
   set({ settings });
-  void bridge.saveSettingsRaw({ lastMode: mode }, true, true);
+  void saveSettings({ lastMode: mode });
 }
 
 /** Identifies one game: everyone in it (Riot ID, else champion), sorted — so it doesn't change if
@@ -1983,7 +2017,7 @@ function onLiveGame(raw: AllGameDataRaw) {
     tabSwitchedFor = key;
     if (!keepsTab(state.tab)) set({ tab: "live" });
   }
-  void scoutPlayers(snap, key);
+  void scoutPlayers(snap, lastGameKey);
   if (snap.me.champion) rememberChampion(snap.me.champion.id);
   rememberMode(modeFromGameMode(snap.gameMode));
   // Only the main window records history (the HUD window has no augment picks), and never
@@ -2429,15 +2463,13 @@ export type ChampionStatsProvider = (championId: string, data: StaticData, maxAg
 const providers: Partial<Record<GameModeKind, ChampionStatsProvider>> = {
   mayhem: async (id, data, maxAge) => {
     // HexMayhem publishes no runes: OP.GG's Mayhem runes page fills them in (failure = no runes).
-    const runes = bridge
-      .fetchText(opggChampionUrl("aram-mayhem", id, undefined, "runes"), `opgg-aram-mayhem-${id.toLowerCase()}-main-runes.html`, maxAge)
-      .then(opggRunePages)
-      .catch(() => undefined);
+    const runes = loadPages([bridge.fetchText(opggChampionUrl("aram-mayhem", id, undefined, "runes"), `opgg-aram-mayhem-${id.toLowerCase()}-main-runes.html`, maxAge).then(opggRunePages)]);
     const html = await bridge.fetchText(championUrl(id), `hexmayhem-${id.toLowerCase()}.html`, maxAge);
     const parsed = parseChampionPage(html);
     if (!parsed) return undefined;
     registerAugments(parsed.augments);
-    return withOpggRunes(toChampionStats(parsed, data), await runes);
+    const { pages, failed } = await runes;
+    return { ...withOpggRunes(toChampionStats(parsed, data), pages[0]), ...(failed ? { partial: true } : {}) };
   },
 };
 const opggProvider =
@@ -2451,10 +2483,11 @@ const opggProvider =
     const get = (page: "build" | "items" | "runes") =>
       bridge
         .fetchText(opggChampionUrl(mode, id, position, page), `opgg-${mode}-${id.toLowerCase()}-${position ?? "main"}-${page}.html`, maxAge)
-        .then(parseOpggChampionPage)
-        .catch(() => undefined);
-    const merged = mergeOpggChampion(...(await Promise.all([get("build"), get("items"), get("runes")])));
-    return merged ? opggToChampionStats(merged, data) : undefined;
+        .then(parseOpggChampionPage);
+    const { pages, failed } = await loadPages([get("build"), get("items"), get("runes")]);
+    const merged = mergeOpggChampion(...pages);
+    if (!merged && failed) throw failed;
+    return merged && { ...opggToChampionStats(merged, data), ...(failed ? { partial: true } : {}) };
   };
 providers.aram = opggProvider("aram");
 providers.sr = opggProvider("ranked");
@@ -2462,13 +2495,14 @@ providers.arena = arenaStatsProvider(bridge.fetchText, bridge.fetchJson, registe
 
 /** Stats are refreshed at most this often (hours) unless the user forces a refresh. */
 const STATS_MAX_AGE_H = 3;
+const STATS_RETRY_MS = 120_000;
 
 async function ensureChampionStats(mode: GameModeKind, id: string, force = false, position = rolePosition(state), vs?: string) {
   const key = webKey(mode, id, position, vs);
   const prev = state.web.champions[key];
   const known = typeof prev === "object";
   // 10: failed fetches are retried after 2 minutes instead of never.
-  const retryable = prev !== "loading" && Date.now() - (webTriedAt.get(key) ?? (known ? Infinity : 0)) > (known ? STATS_MAX_AGE_H * 3600e3 : 120_000);
+  const retryable = prev !== "loading" && Date.now() - (webTriedAt.get(key) ?? (known ? Infinity : 0)) > (known && !prev.partial ? STATS_MAX_AGE_H * 3600e3 : STATS_RETRY_MS);
   if (!state.data || (!force && prev && !retryable)) return;
   const provider = providers[mode];
   if (!provider) return;
@@ -2515,23 +2549,30 @@ async function scoutPlayers(snap: GameSnapshot, gameKey: string) {
   await scoutRiotIds([snap.me, ...snap.allies, ...snap.enemies].map((p) => p.riotId), gameKey);
 }
 
+const SCOUT_RETRIES = 2;
+const unanswered = new Set<string>();
+
 /** Fetch OP.GG profiles for these Riot IDs (game or champ select), 3 at a time, cached ~1 h. */
 async function scoutRiotIds(ids: string[], gameKey: string) {
   if (!state.settings.webStats || state.scout.gameKey === gameKey) return;
   const region = opggRegionFromPlatform(state.clientInfo?.platformId || state.clientInfo?.region || "") ?? state.settings.myRegion;
   if (!region && !state.clientInfo) return;
   const players = ids.filter((id) => /#/.test(id)); // skip hidden / streamer-mode names
-  set({ scout: { region, gameKey, profiles: Object.fromEntries(players.map((id) => [id, "loading" as const])) } });
+  const before = state.scout.profiles;
+  const sameGame = Object.keys(before).every((id) => players.includes(id));
+  const kept = (id: string) => (sameGame && typeof before[id] === "object" ? before[id] : "loading");
+  set({ scout: { region, gameKey, profiles: Object.fromEntries(players.map((id) => [id, kept(id)])) } });
   const get = (url: string) => bridge.fetchText(url, `opgg-profile-${region}-${hashString(url)}`, 1);
-  const queue = [...players];
+  let queue = players.filter((id) => kept(id) === "loading" || unanswered.has(id));
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       let found: PlayerProfile | undefined;
       const client = clientPlayer(id);
       try {
         if (region) found = await loadProfile(id, region, get);
+        unanswered.delete(id);
       } catch {
-        /* unknown / private account */
+        unanswered.add(id);
       }
       // OP.GG no longer lists recent matches: the League client fills them in, with mastery.
       found = withClientPlayer(found, id, await client);
@@ -2542,6 +2583,13 @@ async function scoutRiotIds(ids: string[], gameKey: string) {
     }
   };
   await Promise.all([worker(), worker(), worker()]);
+  for (let i = 0; i < SCOUT_RETRIES; i++) {
+    queue = players.filter((id) => unanswered.has(id));
+    if (!queue.length) return;
+    await new Promise((r) => setTimeout(r, STATS_RETRY_MS));
+    if (state.scout.gameKey !== gameKey) return;
+    await Promise.all([worker(), worker(), worker()]);
+  }
 }
 
 /** What the League client knows about each Riot ID (shared by champ select and the game). */
@@ -2771,35 +2819,69 @@ export async function init() {
     // Listen right away (not after the static data loads, nor never when that fails): the hud
     // window saves settings too (layout editor), and must never write back a stale copy that
     // predates a save made by the main window (migrations, a setting changed meanwhile).
-    await bridge.on("settings-changed", async () => {
-      const settings = normalizeSettings(await bridge.getSettingsRaw());
-      applyTheme(settings);
-      set({ settings });
-    });
+    await bridge.on("settings-changed", readSettings);
     await bridge.on<bridge.UpdateStatus>("update-status", onUpdate);
     void bridge.getUpdateStatus().then(onUpdate, () => {});
-    if (JSON.stringify(raw) !== JSON.stringify(settings)) set({ hotkeyErrors: await bridge.saveSettingsRaw(settingsPatch(raw, settings), true, true) });
+    if (JSON.stringify(raw) !== JSON.stringify(settings)) set({ hotkeyErrors: await saveSettings(settingsPatch(raw, settings)) });
     set({ history: await bridge.loadHistory(), account: savedAccount(await bridge.loadStore<unknown>(ACCOUNT_STORE).catch(() => null)) });
     await restorePlace();
-    const data = await loadStaticData((m) => set({ loadingMsg: m }));
-    set({ data, status: "ready" });
   } catch (e) {
-    // The failure screen (App.tsx) turns this into a friendly message.
-    set({ status: "error", error: String(e), net: isNetworkError(e) || browserOffline() ? "offline" : state.net });
-    return;
+    return startFailed(e);
   }
+  await listenToLeague();
+  await loadGameData();
   window.addEventListener("offline", () => set({ net: "offline" }));
   window.addEventListener("online", () => actions.retryNetwork());
   void loadStats();
   void loadWebGlobal();
   void loadCombos();
+  replayWaiting();
+  void catchUpWithLeague();
+}
 
+function startFailed(e: unknown) {
+  // The failure screen (App.tsx) turns this into a friendly message.
+  set({ status: "error", error: String(e), net: isNetworkError(e) || browserOffline() ? "offline" : state.net });
+}
+
+async function loadGameData() {
+  const saved = await loadSavedData().catch(() => undefined);
+  if (saved) {
+    set({ data: saved, status: "ready" });
+    return void refreshGameData();
+  }
+  for (let wait = 5; !state.data; wait = Math.min(60, wait * 2)) {
+    try {
+      set({ data: await loadStaticData((m) => set({ loadingMsg: m })), status: "ready" });
+    } catch (e) {
+      startFailed(e);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+    }
+  }
+}
+
+const waiting = new Map<string, () => void>();
+
+function onceReady<T>(event: string, handle: (payload: T) => void) {
+  return bridge.on<T>(event, (payload) => {
+    if (state.data) return handle(payload);
+    waiting.delete(event);
+    waiting.set(event, () => handle(payload));
+  });
+}
+
+function replayWaiting() {
+  for (const run of waiting.values()) run();
+  waiting.clear();
+}
+
+async function listenToLeague() {
   await loadSession();
   await bridge.on<number>("cycle-build", (step) => void actions.cycleBuild(step));
   await bridge.on<number>(PICK_BUILD_EVENT, (index) => void actions.pickBuild(index));
   await bridge.on(IMPORT_BUILD_EVENT, () => void actions.importToLeague());
-  await bridge.on<AllGameDataRaw>("live-game", onLiveGame);
-  await bridge.on("live-game-ended", () => {
+  await onceReady<AllGameDataRaw>("live-game", onLiveGame);
+  await onceReady("live-game-ended", () => {
     // No real game to end: leave a demo stage's sample offers alone.
     if (state.demoStage && !state.live) return;
     // Missed the game-over event? Recover the game from the client's match history.
@@ -2817,8 +2899,7 @@ export async function init() {
     void refreshGameData();
   });
   await bridge.on<ClientInfo>("client-info", onClientInfo);
-  await bridge.on<ChampSelectRaw | null>("champ-select", (raw) => onChampSelect(raw));
-  void catchUpWithLeague();
+  await onceReady<ChampSelectRaw | null>("champ-select", (raw) => onChampSelect(raw));
   await bridge.on("augment-scan", onScan);
   await bridge.on<boolean>("shop-open", (open) => set({ shopOpen: !!open }));
   // A scan's result shows on the Live game page (and Augments): it doesn't switch tabs.
@@ -2830,7 +2911,7 @@ export async function init() {
     .then((on) => set({ fullscreenExclusive: on }))
     .catch(() => {});
   // The League client's end-of-game stats (everyone's damage, gold…): added to the game's record.
-  await bridge.on<unknown>("eog-stats", (raw) => onEogStats(raw));
+  await onceReady<unknown>("eog-stats", (raw) => onEogStats(raw));
 }
 
 /** Reopen the page / sections the main window was on last time (ui.json). */

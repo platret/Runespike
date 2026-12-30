@@ -23,7 +23,7 @@ const POLL_IDLE: Duration = Duration::from_millis(3000);
 const POLL_DORMANT: Duration = Duration::from_millis(6000);
 const DORMANT_AFTER: Duration = Duration::from_secs(60);
 /// An unchanged snapshot is still re-sent this often, so a window that (re)loaded meanwhile
-/// (its listener registers only after the static data loaded) catches up.
+/// catches up.
 const RESEND_UNCHANGED: Duration = Duration::from_secs(6);
 /// Polls in a row without a snapshot before the game counts as ended (~6 s at the in-game rate).
 const MISSES_BEFORE_END: u32 = 4;

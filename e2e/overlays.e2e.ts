@@ -49,22 +49,27 @@ test("Contents and Behavior change what the panel shows and how it acts", async 
   await expect(stage.locator(".nl-stats-diff").first()).toBeVisible();
 
   await page.getByRole("radio", { name: "Behavior" }).click();
+  const shop = page.getByRole("switch", { name: "Shop detection" });
+  await expect(shop).toHaveCount(0);
   await page.getByRole("switch", { name: /Fade during play/ }).click();
   expect(await setting<boolean>(page, "s.settings.hud.idleDim")).toBe(true);
+  await expect(shop).toHaveAttribute("aria-checked", "true");
+  await shop.click();
+  expect(await setting<boolean>(page, "s.settings.shopDetect")).toBe(false);
   await page.getByRole("switch", { name: /Separate setup per mode/ }).click();
   expect(await setting<boolean>(page, "s.settings.hudPerMode")).toBe(true);
   await page.getByRole("button", { name: "Reset" }).click();
   expect(await setting<boolean[]>(page, "[s.settings.hud.idleDim, s.settings.hud.showBuildPath]")).toEqual([false, false]);
 });
 
-test("More overlays: one switch each, bound to its setting, with warnings that fix themselves", async ({ start }) => {
+test("the other overlays: grouped, one switch each, bound to its setting, with warnings that fix themselves", async ({ start }) => {
   const page = await start();
   await nav(page, "Overlay").click();
-  await expect(page.locator(".ov-item")).toHaveCount(13);
+  for (const [group, count] of [["During the game", 5], ["Before and after", 4], ["Mayhem and Arena", 1]] as const) await expect(page.getByRole("region", { name: group }).locator(".ov-item")).toHaveCount(count);
   const sw = (id: string) => row(page, id).locator(".row").first().getByRole("switch");
 
   await act(page, "updateSettings", { hudEnabled: false });
-  const warn = row(page, "shop").locator(".ov-warn");
+  const warn = row(page, "timers").locator(".ov-warn");
   await expect(warn).toContainText("Only shows while the item panel is on");
   await warn.getByRole("button", { name: "Turn on the item panel" }).click();
   await expect(warn).toHaveCount(0);
@@ -72,17 +77,17 @@ test("More overlays: one switch each, bound to its setting, with warnings that f
 
   await sw("augments").click();
   expect(await setting<boolean>(page, "s.settings.autoDetectAugments")).toBe(false);
-  await expect(row(page, "picks").locator(".ov-warn")).toContainText("Only works together with augment grades");
-  await row(page, "picks").getByRole("button", { name: "Turn on augment grades" }).click();
-  await expect(sw("augments")).toHaveAttribute("aria-checked", "true");
+  await row(page, "augments").locator("button[aria-expanded]").click();
+  const picks = row(page, "augments").getByRole("switch", { name: "Pick detection" });
+  await expect(picks).toHaveAccessibleDescription("Only works together with augment grades.");
+  await sw("augments").click();
+  await expect(picks).toHaveAccessibleDescription(/so your build follows it/);
+  await picks.click();
+  expect(await setting<boolean[]>(page, "[s.settings.autoDetectAugments, s.settings.detectPicks]")).toEqual([true, false]);
 
   const arrows = await setting<boolean>(page, "s.settings.hud.levelArrows");
   await sw("levelup").click();
   expect(await setting<boolean>(page, "s.settings.hud.levelArrows")).toBe(!arrows);
-  await sw("shop").click();
-  expect(await setting<boolean>(page, "s.settings.shopDetect")).toBe(false);
-  await sw("picks").click();
-  expect(await setting<boolean>(page, "s.settings.detectPicks")).toBe(false);
   await sw("postgame").click();
   expect(await setting<boolean>(page, "s.settings.showPostGame")).toBe(false);
 
@@ -108,15 +113,6 @@ test("Options open in place, one at a time", async ({ start }) => {
   await expect(row(page, "levelup").locator(".ov-prev .nl-lvl-arrow")).toHaveCount(1);
   await expect(row(page, "levelup").getByText("Spacing")).toBeVisible();
 
-  await row(page, "discord").locator(".row").first().getByRole("switch").click();
-  await expect(row(page, "discord").locator(".ov-warn")).toContainText("application ID");
-  await options("discord").click();
-  const id = page.getByLabel("Discord application ID");
-  await id.fill("123456789012345678");
-  await id.blur();
-  expect(await setting<string>(page, "s.settings.discord.appId")).toBe("123456789012345678");
-  await expect(row(page, "discord").locator(".ov-warn")).toHaveCount(0);
-
   await options("champselect").click();
   await expect(row(page, "champselect").locator(".ov-prev .csm")).toHaveCount(1);
 
@@ -141,10 +137,10 @@ test("Overlay page in Portuguese at the minimum window size: translated, nothing
   await p.setViewportSize({ width: 820, height: 560 });
   const page = await start({ settings: { language: "pt" } });
   await act(page, "setTab", "overlays");
-  await expect(page.getByRole("heading", { name: "Mais elementos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Durante a partida" })).toBeVisible();
   const spill = () => page.locator(".content").evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(await spill()).toBeLessThanOrEqual(0);
-  for (const id of ["loadingtags", "levelup", "augments", "champselect", "discord"]) {
+  for (const id of ["loadingtags", "levelup", "augments", "champselect", "matchwindow"]) {
     await row(page, id).locator("button[aria-expanded]").click();
     expect(await spill(), id).toBeLessThanOrEqual(0);
   }

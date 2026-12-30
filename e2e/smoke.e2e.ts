@@ -91,7 +91,7 @@ test("a narrow window shrinks the sidebar to icons and nothing spills sideways",
   const side = page.getByRole("complementary");
   const buttons = side.getByRole("navigation").getByRole("button");
   await expect(buttons).toHaveCount(5);
-  await expect(side.getByRole("button", { name: "Sem sessão" })).toBeInViewport({ ratio: 1 });
+  await expect(side.getByRole("button", { name: /Seleção/ })).toBeInViewport({ ratio: 1 });
   expect((await side.boundingBox())!.width).toBeLessThan(100);
   const spill = () => page.evaluate(() => Math.max(...["html", ".content"].map((s) => document.querySelector(s)!).map((el) => el.scrollWidth - el.clientWidth)));
   for (const name of ["Jogar", "Campeões", "Partidas", "Sobreposição", "Configurações"]) {
@@ -1255,17 +1255,34 @@ test("language: Spanish translates the menus and settings", async ({ start }) =>
 
 test("Discord status settings: off by default, app ID validated", async ({ start }) => {
   const page = await start();
-  await act(page, "setTab", "overlays");
-  const discord = page.locator('.ov-item[data-overlay="discord"]');
-  await discord.locator("button[aria-expanded]").click();
-  const id = discord.getByRole("textbox", { name: "Discord application ID" });
-  await expect(id).toHaveValue("");
+  await openSettings(page, "General");
+  const general = page.locator(".sx-page.settings-general");
+  const id = general.getByRole("textbox", { name: "Discord application ID" });
+  await expect(id).toHaveCount(0);
   expect(await storeValue<boolean>(page, "(s) => s.settings.discord.enabled")).toBe(false);
+  const status = general.getByRole("switch", { name: "Discord status" });
+  await status.click();
+  await expect(status).toHaveAccessibleDescription("Needs your Discord application ID below.");
+  await expect(id).toHaveValue("");
   await id.fill("abc");
-  await expect(discord).toContainText("doesn't look like an application ID");
+  await expect(general).toContainText("doesn't look like an application ID");
   await id.fill("123456789012345678");
   await id.blur();
-  await expect.poll(() => storeValue<string>(page, "(s) => s.settings.discord.appId")).toBe("123456789012345678");
+  await expect.poll(() => storeValue<unknown>(page, "(s) => s.settings.discord")).toEqual({ enabled: true, appId: "123456789012345678" });
+  await expect(status).toHaveAccessibleDescription("Shows your champion and mode on your Discord profile.");
+});
+
+test("the game mode can be fixed in Settings, and set back to Automatic", async ({ start }) => {
+  const page = await start();
+  await openSettings(page, "General");
+  const row = page.locator(".settings-general .sg-row", { hasText: "Game mode" });
+  await expect(row).toContainText("Follows the queue you're in.");
+  await pickOption(page, "Game mode", "ARAM");
+  expect(await storeValue<string>(page, "(s) => s.settings.mode")).toBe("aram");
+  await expect(row).toContainText("Pick Automatic to follow your queue.");
+  await row.getByRole("button", { name: /^Game mode:/ }).click();
+  await page.getByRole("option", { name: "Automatic" }).click();
+  await expect.poll(() => storeValue<string>(page, "(s) => s.settings.mode")).toBe("auto");
 });
 
 test("About: version, where it comes from and the legal notice", async ({ start }) => {
@@ -1338,7 +1355,7 @@ test("Settings search finds settings across sections", async ({ start }) => {
   await expect(page.locator('[data-section="general"]')).toHaveAttribute("aria-selected", "true");
 });
 
-test("Screen reading: switches, a test and the area in one section", async ({ start }) => {
+test("Screen reading: what it reads, a test and the area; the switches are on the Overlay page", async ({ start }) => {
   const page = await start({ path: "/?settings=detection" });
   await act(page, "setTab", "settings");
   await expect(page.locator('[data-section="detection"]')).toHaveAttribute("aria-selected", "true");
@@ -1351,10 +1368,7 @@ test("Screen reading: switches, a test and the area in one section", async ({ st
   await adjust.click();
   await expect(body.getByText("Left edge", { exact: true })).toBeVisible();
   await expect(body.getByText("Move the grades up or down", { exact: true })).toBeVisible();
-  for (const [name, key] of [["Augment cards", "autoDetectAugments"], ["The augment you take", "detectPicks"], ["The shop", "shopDetect"]]) {
-    await body.getByRole("switch", { name, exact: true }).click();
-    expect(await storeValue<boolean>(page, `(s) => s.settings.${key}`), name).toBe(false);
-  }
+  await expect(body.getByRole("switch")).toHaveCount(1);
   await body.getByRole("button", { name: "Open Overlay" }).click();
   await expect.poll(() => storeValue<string>(page, "(s) => s.tab")).toBe("overlays");
 });
@@ -1366,11 +1380,17 @@ test("Settings search opens folded rows, jumps to their section and points at th
   const results = page.locator(".sx-results");
   await search.fill("left edge");
   await expect(results.getByText("Left edge", { exact: true })).toBeVisible();
-  await expect(results.getByText("Augment cards", { exact: true })).toBeHidden();
+  await expect(results.getByText("Augment cards and the shop", { exact: true })).toBeHidden();
   await results.getByRole("button", { name: "Screen reading", exact: true }).click();
   await expect(search).toHaveValue("");
   await expect(page.locator('[data-section="detection"]')).toHaveAttribute("aria-selected", "true");
   await search.fill("discord");
+  await expect(results.getByRole("switch", { name: "Discord status" })).toBeVisible();
+  await search.fill("game mode");
+  await expect(results.getByRole("button", { name: /^Game mode:/ })).toBeVisible();
+  await search.fill("pick detection");
+  await expect(results.locator(".sg-row:visible")).toHaveCount(1);
+  await search.fill("shop detection");
   await results.getByRole("button", { name: "Open Overlay" }).click();
   await expect.poll(() => storeValue<string>(page, "(s) => s.tab")).toBe("overlays");
 });

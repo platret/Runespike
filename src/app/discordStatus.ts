@@ -21,6 +21,8 @@ export function discordActivity(d: Pick<Derived, "mode" | "game" | "gameMode" | 
   return null;
 }
 
+export const validDiscordAppId = (id: string) => /^\d{15,22}$/.test(id.trim());
+
 /** Sends the status when it changes (at most every 15 s, Discord's rate limit is 5 per 20 s). */
 export function useDiscordStatus(d: Derived) {
   const cfg = useApp((s) => s.settings.discord);

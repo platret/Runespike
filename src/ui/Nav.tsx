@@ -35,10 +35,24 @@ function useAccountSync() {
   return connected;
 }
 
-function MyAccount() {
+function useLeagueState(): [state: string, label: string] {
+  const inGame = useApp((s) => !!s.live && !s.live.ended);
+  const preview = useApp((s) => !!s.demoStage);
+  const picking = useApp((s) => !!s.champSelect);
+  const connected = useAccountSync();
+  if (inGame) return ["game", "In game"];
+  if (preview) return ["preview", "Sample game"];
+  if (picking) return ["champselect", "Champ select"];
+  return connected ? ["open", "League open"] : ["closed", "League closed"];
+}
+
+function Account() {
   const me = useMe();
   const rank = me?.account?.ranks[0];
   const syncing = useApp((s) => s.syncing);
+  const version = useApp((s) => s.data?.version);
+  const details = useApp(gameHasOwnWindow);
+  const [state, label] = useLeagueState();
   if (!me && syncing)
     return (
       <div className="side-me" role="status" aria-label={t("Loading")}>
@@ -50,55 +64,38 @@ function MyAccount() {
       </div>
     );
   return (
-    <button type="button" className="side-me" onClick={() => openTab("home")} title={me ? `${me.name}${me.tag}` : t("Not signed in")}>
-      <span className="side-me-face">
-        <ProfileIcon me={me} size={36} />
-        {rank && <RankCrest tier={rank.tier} size={28} />}
-      </span>
-      <span className="side-me-text side-label">
-        <strong>{me?.name ?? t("Not signed in")}</strong>
-        <small>{!me ? t("Open League to load your profile") : rank ? rankLabel(rank).replace(rank.tier, t(rank.tier)) : me.account ? t("Unranked") : me.region}</small>
-      </span>
-    </button>
-  );
-}
-
-function Status() {
-  const inGame = useApp((s) => !!s.live && !s.live.ended);
-  const preview = useApp((s) => !!s.demoStage);
-  const picking = useApp((s) => !!s.champSelect);
-  const connected = useAccountSync();
-  const version = useApp((s) => s.data?.version);
-  const details = useApp(gameHasOwnWindow);
-  const [state, label] = inGame
-    ? ["game", "In game"]
-    : preview
-      ? ["preview", "Sample game"]
-      : picking
-        ? ["champselect", "Champ select"]
-        : connected
-          ? ["open", "League open"]
-          : ["closed", "League closed"];
-  const body = (
-    <>
-      <span className="side-dot" aria-hidden="true" />
-      <span className="side-status-text">{t(label)}</span>
-      {version && (
-        <span className="side-patch">
-          <span className="side-label">{t("Patch")} </span>
-          {displayPatch(version)}
+    <button
+      type="button"
+      className="side-me"
+      data-state={state}
+      title={details ? t("Show it in this window") : me ? `${me.name}${me.tag} · ${t(label)}` : t(label)}
+      onClick={() => openTab(details ? "live" : "home")}
+    >
+      {me && (
+        <span className="side-me-face">
+          <ProfileIcon me={me} size={36} />
+          {rank && <RankCrest tier={rank.tier} size={28} />}
         </span>
       )}
-    </>
-  );
-  return details ? (
-    <button type="button" className="side-status" data-state={state} title={t("Show it in this window")} onClick={() => openTab("live")}>
-      {body}
+      <span className="side-me-text">
+        {me && (
+          <>
+            <strong className="side-label">{me.name}</strong>
+            <small className="side-label">{rank ? rankLabel(rank).replace(rank.tier, t(rank.tier)) : me.account ? t("Unranked") : me.region}</small>
+          </>
+        )}
+        <span className="side-state">
+          <span className="side-dot" aria-hidden="true" />
+          <span className="side-label">{t(label)}</span>
+        </span>
+        {!me && version && (
+          <small className="side-patch">
+            <span className="side-label">{t("Patch")} </span>
+            {displayPatch(version)}
+          </small>
+        )}
+      </span>
     </button>
-  ) : (
-    <div className="side-status" data-state={state} title={t(label)}>
-      {body}
-    </div>
   );
 }
 
@@ -151,8 +148,7 @@ export function Nav() {
             })}
           </nav>
           <UpdateButton />
-          <MyAccount />
-          <Status />
+          <Account />
         </>
       )}
     </aside>

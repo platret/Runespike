@@ -111,11 +111,11 @@ const laneOf = (p: PlayerState): Lane | undefined => LANE[p.position?.toUpperCas
 const nameOf = (p: PlayerState) => p.champion?.name ?? p.championName;
 const faceOf = (p: PlayerState) => ({ name: nameOf(p), icon: p.champion?.icon ?? "" });
 
-export function watchDeaths(prev: LaneWatch, snap: Pick<GameSnapshot, "gameTime" | "allies" | "enemies">): LaneWatch {
+export function watchDeaths(prev: LaneWatch, snap: Pick<GameSnapshot, "gameTime" | "me" | "allies" | "enemies">): LaneWatch {
   const now = snap.gameTime;
   const known = now < prev.time ? {} : prev.back;
   const back: LaneWatch["back"] = {};
-  for (const p of [...snap.allies, ...snap.enemies]) {
+  for (const p of [snap.me, ...snap.allies, ...snap.enemies]) {
     const was = known[p.riotId];
     if (p.dead) {
       const at = now + (p.respawnIn ?? 0);
@@ -205,7 +205,8 @@ export function laneCoach(snap: GameSnapshot, input: CoachInput): LaneCoach | un
   const foes = snap.enemies.filter((p) => laneOf(p) === lane).sort((a, b) => Number(b.position === snap.me.position) - Number(a.position === snap.me.position));
   if (!foes.length) return undefined;
   const inLaneAt = (p: PlayerState) => (watch.back[p.riotId] ?? -Infinity) + WALK[lane];
-  const away = (p: PlayerState) => inLaneAt(p) - now;
+  const here = Math.max(now, inLaneAt(snap.me));
+  const away = (p: PlayerState) => inLaneAt(p) - here;
   const gone = foes.filter((p) => away(p) >= FREE).sort((a, b) => away(a) - away(b));
   const returning = foes.filter((p) => away(p) < FREE && away(p) > -JUST_BACK);
   const present = foes.filter((p) => !gone.includes(p));

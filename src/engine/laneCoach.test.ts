@@ -61,6 +61,29 @@ describe("lane coach", () => {
     expect(at(450).status).toBe("lane");
   });
 
+  it("doesn't call the lane empty when you died in the same trade and walk back at the same time", () => {
+    const play = (deaths: Deaths, until = 345) => {
+      let watch: LaneWatch = NO_WATCH;
+      const seen = [];
+      for (let time = 300; time <= until; time += 1.5) {
+        const left = Object.fromEntries(Object.entries(deaths).flatMap(([who, at]) => (at > time ? [[who, at - time]] : [])));
+        const snap = game(time, left);
+        watch = watchDeaths(watch, snap);
+        const c = laneCoach(snap, { watch });
+        if (c) seen.push({ time, status: c.status, push: c.push, why: c.notes[0]!.k });
+      }
+      return seen;
+    };
+    const even = play({ You: 312, Lulu: 312, Jinx: 312, Nautilus: 312 });
+    expect(even[0]!.time).toBe(312);
+    expect(new Set(even.map((c) => c.status))).toEqual(new Set(["returning"]));
+    expect(Math.max(...even.map((c) => c.push))).toBeLessThan(50);
+    const late = play({ You: 312, Lulu: 312, Jinx: 330, Nautilus: 330 });
+    expect(late[0]).toMatchObject({ time: 312, status: "dead", why: "empty" });
+    const early = play({ You: 330, Lulu: 330, Jinx: 312, Nautilus: 312 });
+    expect(early.some((c) => c.status === "dead")).toBe(false);
+  });
+
   it("keeps the same return time while the death timer jitters, and forgets it in a new game", () => {
     const a = watchDeaths(NO_WATCH, game(400, { Jinx: 10.4 }));
     const b = watchDeaths(a, game(401.5, { Jinx: 9.6 }));

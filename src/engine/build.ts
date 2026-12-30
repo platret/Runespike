@@ -220,8 +220,8 @@ function needs(threat: ThreatReport, champion: Champion): Record<Counter, { v: n
     anticrit: { v: threat.crit, why: `Crit carries: ${names(src("crit"))}` },
     antias: { v: threat.attackSpeed, why: `Attack-speed carries: ${names(src("attackSpeed"))}` },
     cleanse: {
-      v: threat.suppress.length ? 0.75 : clamp((threat.cc - 0.6) * 1.5),
-      why: threat.suppress.length ? `Suppression: ${threat.suppress.join(", ")}` : "Chain crowd control",
+      v: threat.suppressors ? 0.75 : clamp((threat.cc - 0.6) * 1.5),
+      why: threat.suppressors ? `Suppression: ${threat.suppress.join(", ")}` : "Chain crowd control",
     },
   };
 }
@@ -243,6 +243,8 @@ function winInfo(ctx: BuildContext, id: number): WinInfo | undefined {
   if (p && p.games >= 3) return { rate: p.wins / p.games, games: p.games, source: "personal" };
   return undefined;
 }
+
+export const wearsBoots = (champion: Champion) => champion.id !== "Cassiopeia";
 
 /** Gold already sunk into `item` via components currently in the inventory (each component used once). */
 export function investedGold(data: StaticData, item: Item, inventory: number[]): number {
@@ -284,6 +286,7 @@ export function componentsWithin(data: StaticData, item: Item, budget: number, e
 }
 
 function chooseBoots(ctx: BuildContext, family: Family): { boots?: Item; reason: string; alternatives: Array<{ item: Item; reason: string }> } {
+  if (!wearsBoots(ctx.champion)) return { reason: "", alternatives: [] };
   const { threat, data } = ctx;
   const base: Record<Family, BootsName> = {
     ap: "Sorcerer's Shoes",
@@ -766,7 +769,8 @@ function planBuild(ctx: BuildContext): BuildPlan {
     const g = limitOf(c.item);
     if (g) chosenGroups.add(g);
   }
-  const planned = new Set(chosen.slice(0, 5).map((c) => c.item.id));
+  const slots = wearsBoots(champion) ? 5 : 6;
+  const planned = new Set(chosen.slice(0, slots).map((c) => c.item.id));
   for (const f of flex) {
     if (chosen.some((c) => c.item.id === f.id)) continue;
     // Late slots skip an item that shares a unique passive with one already in the build.
@@ -774,7 +778,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
     if (g && chosenGroups.has(g)) continue;
     if (g) chosenGroups.add(g);
     const rec = mk(f, "flex", ["Strong late-game slot"]);
-    if (chosen.length < 5) planned.add(f.id);
+    if (chosen.length < slots) planned.add(f.id);
     if (aug.favours.some((x) => x.test(f))) rec.augment = aug.favours.find((x) => x.test(f))!.augment;
     chosen.push(rec);
   }
@@ -804,7 +808,7 @@ function planBuild(ctx: BuildContext): BuildPlan {
   }
   // Quest items keep their slot even when what you built fills most of the inventory.
   const restOrdered = [...rest.filter((r) => questIds.has(r.item.id)), ...rest.filter((r) => !questIds.has(r.item.id))];
-  const finalItems = [...ownedRecs, ...restOrdered].slice(0, Math.max(5, ownedRecs.length));
+  const finalItems = [...ownedRecs, ...restOrdered].slice(0, Math.max(slots, ownedRecs.length));
 
   // ---- boots
   const bootsOptions = bootsOptionsFor(ctx);
@@ -986,7 +990,7 @@ function starterOptionsFor(ctx: BuildContext): StarterOption[] {
 /** Most-played completed boots from the stats. */
 function bootsOptionsFor(ctx: BuildContext): BootsOption[] {
   const { data, stats } = ctx;
-  if (!stats?.boots) return [];
+  if (!stats?.boots || !wearsBoots(ctx.champion)) return [];
   const rows = Object.entries(stats.boots)
     .map(([id, s]) => ({ ...winStatOf(s), item: data.items.get(Number(id)) }))
     .filter((r): r is WinStat & { item: Item } => onMap(r.item) && r.item.tags.includes("Boots") && r.item.cost > 300);

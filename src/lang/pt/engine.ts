@@ -123,6 +123,7 @@ const words: Words = {
   "Full build, consider selling boots for a 6th damage item": "Build completa, considere vender as botas por um 6º item de dano",
   "Late game: unspent gold gives no stats, so shop on every back": "Fim de jogo: ouro parado não dá atributos, então compre a cada volta",
   "Early rounds: one completed item beats several components": "Primeiras rodadas: um item completo vale mais que vários componentes",
+  "Mid rounds: complete your second and third items": "Rodadas intermediárias: complete seus 2º e 3º itens",
   "Mid rounds: complete boots and your second and third items": "Rodadas intermediárias: complete as botas e seus 2º e 3º itens",
   "Late rounds: spend every round's gold, anvils when full": "Últimas rodadas: gaste o ouro de cada rodada, bigornas quando estiver cheio",
   "No laning phase. You only shop on death, so spend all your gold": "Sem fase de rotas. Você só compra quando morre, então gaste todo o ouro",

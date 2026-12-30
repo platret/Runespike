@@ -10,6 +10,7 @@ import {
   makeFixtureRaw,
   makeFixtureStaticData,
 } from "../dev/fixture";
+import { riftData } from "../dev/riftData";
 import { findAugment, rankAugments, scoreAugment } from "./augments";
 import { investedGold, recommendBuild } from "./build";
 import { parseLiveGame } from "./live";
@@ -175,6 +176,27 @@ describe("analyzeEnemies", () => {
   it("lists suppression champions", () => {
     const t = analyzeEnemies([player(data, "Malzahar", "CHAOS"), player(data, "Warwick", "CHAOS"), player(data, "Lux", "CHAOS")]);
     expect(t.suppress.sort()).toEqual(["Malzahar", "Warwick"]);
+  });
+});
+
+describe("Arena threats", () => {
+  const lobby = ["Garen", "Vi", "Ahri", "Caitlyn", "Leona", "Lux", "Jinx", "Zed", "Fiora", "Vayne", "Brand", "Darius", "Ezreal", "Ashe", "Jax"];
+  const riftOf = (ids: string[]) => ids.map((id) => player(riftData(), id, "CHAOS"));
+
+  it("measures a lobby of 15 on the scale of one team", () => {
+    const t = analyzeEnemies(riftOf(lobby));
+    for (const m of t.meters) expect(m.value, m.key).toBeLessThan(0.8);
+    expect([t.assassinsAd, t.suppressors]).toEqual([0, 0]);
+    const thrice = analyzeEnemies(riftOf([...lobby.slice(0, 5), ...lobby.slice(0, 5), ...lobby.slice(0, 5)]));
+    const once = analyzeEnemies(riftOf(lobby.slice(0, 5)));
+    for (const m of once.meters) expect(thrice.meters.find((x) => x.key === m.key)!.value).toBeCloseTo(m.value);
+  });
+
+  it("still answers a lobby full of assassins and suppression, and names every one", () => {
+    const t = analyzeEnemies(riftOf(["Zed", "Talon", "Malzahar", "Warwick", ...lobby.slice(0, 11)]));
+    expect(t.assassinsAd).toBe(1);
+    expect(t.suppressors).toBe(1);
+    expect(t.suppress).toEqual(["Malzahar", "Warwick"]);
   });
 });
 

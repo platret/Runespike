@@ -18,7 +18,8 @@ const row = (c: ReturnType<typeof comparison>, key: string) => c.rows.find((r) =
 describe("comparison", () => {
   it("puts you next to your lane opponent and the match", () => {
     const c = comparison({ game: game(), data, laner, peers: [] });
-    expect(row(c, "gold")).toEqual({ key: "gold", you: 2000, laner: 1000, match: 500 });
+    expect(c.lead).toBe(1000);
+    expect(row(c, "gold")).toBeUndefined();
     expect(row(c, "csm")).toEqual({ key: "csm", you: 8, laner: 7, match: 6.5 });
     expect(row(c, "kp")).toEqual({ key: "kp", you: 0.75, laner: 1, match: 0.75 });
     expect(row(c, "kda")).toMatchObject({ you: 3, laner: 0.5 });
@@ -45,6 +46,8 @@ describe("comparison", () => {
 
   it("says nothing per minute in the first two minutes, and nothing about kills before the first one", () => {
     const quiet = { ...game(60), me: player({ isMe: true }), allies: [], enemies: [player({ team: "CHAOS" })] } as GameSnapshot;
-    expect(comparison({ game: quiet, data, peers: [] }).rows.map((r) => r.key)).toEqual(["gold", "kda", "level"]);
+    const alone = comparison({ game: quiet, data, peers: [] });
+    expect(alone.rows.map((r) => r.key)).toEqual(["kda", "level"]);
+    expect(alone.lead).toBeUndefined();
   });
 });

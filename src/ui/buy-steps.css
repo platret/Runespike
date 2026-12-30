@@ -4,8 +4,9 @@
   gap: 4px;
 }
 .bs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
   margin: 0;
   padding: 6px 8px;
   border-bottom: 1px solid var(--line);

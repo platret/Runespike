@@ -17,7 +17,6 @@ const one = (n: number) => n.toFixed(1);
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 
 const STATS: Record<CompareKey, Stat> = {
-  gold: { label: "Item gold", text: gold, even: 100 },
   csm: { label: "CS a minute", text: one, even: 0.3 },
   kp: { label: "Kill participation", text: percent, even: 0.05 },
   kda: { label: "KDA", text: one, even: 0.2 },
@@ -26,7 +25,7 @@ const STATS: Record<CompareKey, Stat> = {
 };
 
 function Cell({ row, other }: { row: CompareRow; other?: number }) {
-  if (other === undefined) return <td className="bd-dim">–</td>;
+  if (other === undefined) return <td />;
   const { text, even } = STATS[row.key];
   const lead = row.you - other;
   return (
@@ -37,16 +36,14 @@ function Cell({ row, other }: { row: CompareRow; other?: number }) {
   );
 }
 
-export function BoardCompare({ data: { rows, rankGames }, laner }: { data: Comparison; laner?: BoardChampion }) {
-  const lead = rows.find((r) => r.key === "gold");
-  const ahead = lead?.laner === undefined ? undefined : lead.you - lead.laner;
+export function BoardCompare({ data: { rows, rankGames, lead }, laner }: { data: Comparison; laner?: BoardChampion }) {
   return (
     <section className="bv-card" aria-label={t("How you're doing")}>
       <header className="bd-head">
         <h2>{t("How you're doing")}</h2>
-        {ahead !== undefined && laner && (
-          <span className={`bv-lead tnum ${ahead >= 0 ? "is-good" : "is-bad"}`}>
-            {ahead >= 0 ? tf("{gold} gold ahead of {name}", { gold: gold(ahead), name: laner.name }) : tf("{gold} gold behind {name}", { gold: gold(-ahead), name: laner.name })}
+        {lead !== undefined && laner && (
+          <span className={`bv-lead tnum ${lead >= 0 ? "is-good" : "is-bad"}`}>
+            {lead >= 0 ? tf("{gold} gold ahead of {name}", { gold: gold(lead), name: laner.name }) : tf("{gold} gold behind {name}", { gold: gold(-lead), name: laner.name })}
           </span>
         )}
       </header>

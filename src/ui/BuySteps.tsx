@@ -23,6 +23,11 @@ function StepLine({ step }: { step: BuyStep }) {
   return null;
 }
 
+export function toFirstItem(steps: BuyStep[] = []): BuyStep[] {
+  const item = steps.findIndex((s) => s.kind === "item");
+  return item < 0 ? steps : steps.slice(0, item + 1);
+}
+
 export function BuySteps({ list, icon }: { list: BuyStep[]; icon?: (step: BuyStep, size: number) => ReactNode }) {
   return (
     <ol className="bs" aria-label={t("Step by step")}>

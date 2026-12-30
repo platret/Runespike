@@ -9,7 +9,7 @@ import { te } from "../i18nText";
 import { Skeleton } from "../ui/controls";
 import { GameIcon } from "../ui/GameIcon";
 import { PickingIcon } from "../ui/PickingIcon";
-import { Mains, MasteryLevel, PartyChip } from "../ui/PlayerFacts";
+import { Mains, MasteryLevel, MoreTags, PartyChip } from "../ui/PlayerFacts";
 import { RankCrest } from "../ui/RankCrest";
 import { RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
@@ -63,27 +63,6 @@ export function TagChip({ tag, size = "md", className }: { tag: ScoutTag; size?:
     <Tip content={te(tag.detail)} className={className}>
       <span className={`badge sc-tag sc-tag-${size} sc-${tag.tone}`} tabIndex={0}>
         {te(tag.label)}
-      </span>
-    </Tip>
-  );
-}
-
-export function MoreTags({ tags }: { tags: ScoutTag[] }) {
-  if (!tags.length) return null;
-  return (
-    <Tip
-      content={
-        <div className="tt">
-          {tags.map((t) => (
-            <span key={t.label}>
-              <strong>{te(t.label)}.</strong> {te(t.detail)}
-            </span>
-          ))}
-        </div>
-      }
-    >
-      <span className="badge sc-tag" tabIndex={0} aria-label={tf("{n} more", { n: tags.length })}>
-        +{tags.length}
       </span>
     </Tip>
   );

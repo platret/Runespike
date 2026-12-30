@@ -12,8 +12,6 @@ export interface YourPick {
   games: number;
   wins: number;
   row?: ChampionTierRow;
-  /** Comp change summary, e.g. "+Frontline · fixes all-physical damage". */
-  fit: string;
   score: number;
 }
 
@@ -52,7 +50,7 @@ export function yourBestPicks(o: {
     const impact = pickImpact(o.team, o.me, champion, o.mode);
     const fitBonus = impact.fixes.length * 0.015 + impact.deltas.reduce((t, d) => t + Math.max(0, d.delta), 0) * 0.02;
     const confidence = Math.min(1, s.games / 10);
-    out.push({ champion, games: s.games, wins: s.wins, row, fit: impact.summary, score: personal * (0.45 + 0.25 * confidence) + tier * (0.55 - 0.25 * confidence) + fitBonus });
+    out.push({ champion, games: s.games, wins: s.wins, row, score: personal * (0.45 + 0.25 * confidence) + tier * (0.55 - 0.25 * confidence) + fitBonus });
   }
   return out.sort((a, b) => b.score - a.score).slice(0, o.limit ?? 3);
 }

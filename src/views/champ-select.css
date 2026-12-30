@@ -158,6 +158,14 @@
   font-weight: var(--fw-strong);
   text-align: right;
 }
+.draft-lane {
+  display: grid;
+  font-size: var(--fs-small);
+  text-align: right;
+}
+.draft-lane > span {
+  color: var(--muted);
+}
 .draft-delta {
   display: block;
   font-size: var(--fs-small);

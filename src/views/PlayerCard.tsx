@@ -1,57 +1,48 @@
-import type { ReactNode } from "react";
 import { shortGold } from "../engine/goldText";
 import { t, tf } from "../i18n";
 import { te } from "../i18nText";
 import { Skeleton } from "../ui/controls";
 import { gold } from "../ui/format";
 import { GameIcon } from "../ui/GameIcon";
-import { Mains, MasteryLevel, PartyChip } from "../ui/PlayerFacts";
+import { Mains, MasteryLevel, MoreTags, PartyChip } from "../ui/PlayerFacts";
 import { RankCrest } from "../ui/RankCrest";
-import { RoleIcon } from "../ui/RoleIcon";
+import { RoleIcon, RoleTag } from "../ui/RoleIcon";
 import { Tip } from "../ui/Tip";
 import { Face, games as count, pct1, roleName, tone } from "./boardParts";
 import type { BoardAnswer, BoardAnswers, BoardPlayer, BoardProfile, BoardSpan } from "./boardView";
 import "./player-card.css";
 
-const TAGS = 5;
+const TAGS = 3;
 const RADIUS = 23;
 const ROUND = 2 * Math.PI * RADIUS;
 const ringTone = (share: number) => (share > 0.5 ? "is-good" : share >= 0.4 ? "is-warn" : "is-bad");
 
-function Ring({ share, tone: color, children }: { share: number; tone: string; children: ReactNode }) {
-  return (
-    <span className={`pc-ring ${color}`}>
-      <svg viewBox="0 0 52 52" aria-hidden="true">
-        <circle cx="26" cy="26" r={RADIUS} />
-        {share > 0 && <circle className="pc-arc" cx="26" cy="26" r={RADIUS} strokeDasharray={`${share * ROUND} ${ROUND}`} transform="rotate(-90 26 26)" />}
-      </svg>
-      <span>{children}</span>
-    </span>
-  );
-}
+const record = ({ games, wins }: BoardSpan) => tf("{w}W {l}L", { w: wins, l: games - wins });
 
-function SpanCell({ span: { games, wins }, label }: { span: BoardSpan; label: string }) {
-  const share = games ? wins / games : 0;
+function Form({ profile: { today, last, role } }: { profile: BoardProfile }) {
+  const share = last.games ? last.wins / last.games : 0;
   return (
-    <div className="pc-cell">
-      <Ring share={share} tone={games ? ringTone(share) : "is-none"}>
-        <b className="tnum">{games ? `${Math.round(share * 100)}%` : "–"}</b>
-        <small>{label}</small>
-      </Ring>
-      <span className="tnum">{games === 1 ? t("1 game") : tf("{n} games", { n: games })}</span>
-      <span className="pc-wins tnum">{wins === 1 ? t("1 win") : tf("{n} wins", { n: wins })}</span>
-    </div>
-  );
-}
-
-function RoleCell({ profile }: { profile: BoardProfile }) {
-  return (
-    <div className="pc-cell">
-      <Ring share={profile.role ? 1 : 0} tone={profile.role ? "is-role" : "is-none"}>
-        <RoleIcon role={profile.role} size={24} />
-      </Ring>
-      <span>{t("Main role")}</span>
-      <span className="bd-dim">{profile.role ? roleName(profile.role) : t("Mixed")}</span>
+    <div className="pc-form">
+      <span className={`pc-ring ${last.games ? ringTone(share) : "is-none"}`}>
+        <svg viewBox="0 0 52 52" aria-hidden="true">
+          <circle cx="26" cy="26" r={RADIUS} />
+          {share > 0 && <circle className="pc-arc" cx="26" cy="26" r={RADIUS} strokeDasharray={`${share * ROUND} ${ROUND}`} transform="rotate(-90 26 26)" />}
+        </svg>
+        <span>
+          <b className="tnum">{last.games ? `${Math.round(share * 100)}%` : "–"}</b>
+          <small>{last.month ? t("30 d") : t("Lately")}</small>
+        </span>
+      </span>
+      <div>
+        <span className="tnum">{last.games ? record(last) : t("No recent games")}</span>
+        {today.games > 0 && <span className="bd-dim tnum">{tf("Last 12 h: {record}", { record: record(today) })}</span>}
+        <span className="bd-dim">
+          {t("Main role")}{" "}
+          <RoleTag position={role} size={14}>
+            {role ? roleName(role) : t("Mixed")}
+          </RoleTag>
+        </span>
+      </div>
     </div>
   );
 }
@@ -123,18 +114,20 @@ function RankCell({ profile }: { profile: BoardProfile }) {
 }
 
 function Tags({ p, mates }: { p: BoardPlayer; mates: string[] }) {
-  const tags = (typeof p.profile === "object" ? p.profile.tags : []).slice(0, p.premade ? TAGS - 1 : TAGS);
+  const tags = typeof p.profile === "object" ? p.profile.tags : [];
+  const shown = p.premade ? TAGS - 1 : TAGS;
   if (!p.premade && !tags.length) return null;
   return (
     <div className="pc-tags">
       {p.premade && <PartyChip games={p.premade.games} mates={mates} />}
-      {tags.map((x) => (
+      {tags.slice(0, shown).map((x) => (
         <Tip key={x.label} content={te(x.detail)}>
           <span className={`pc-tag is-${x.tone}`} tabIndex={0}>
             {te(x.label)}
           </span>
         </Tip>
       ))}
+      <MoreTags tags={tags.slice(shown)} className="pc-tag is-more" />
     </div>
   );
 }
@@ -207,13 +200,9 @@ function Body({ p, enemy }: { p: BoardPlayer; enemy: boolean }) {
             <Skeleton w={72} h={10} />
           </div>
         </div>
-        <div className="pc-rings">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="pc-cell pc-wait">
-              <Skeleton w={48} h={48} round />
-              <Skeleton w={44} h={10} />
-            </div>
-          ))}
+        <div className="pc-form">
+          <Skeleton w={48} h={48} round />
+          <Skeleton w={84} h={11} />
         </div>
       </div>
     );
@@ -225,11 +214,7 @@ function Body({ p, enemy }: { p: BoardPlayer; enemy: boolean }) {
         <ChampionCell p={p} profile={p.profile} />
         <RankCell profile={p.profile} />
       </div>
-      <div className="pc-rings">
-        <SpanCell span={p.profile.today} label={t("12 h")} />
-        <RoleCell profile={p.profile} />
-        <SpanCell span={p.profile.last} label={p.profile.last.month ? t("30 d") : t("Lately")} />
-      </div>
+      <Form profile={p.profile} />
     </>
   );
 }

@@ -16,7 +16,7 @@ import { getLayerState, layerActions, useLayer } from "../app/layerStore";
 import { MiniHud, useHudEditing } from "./MiniHud";
 import { abilitySlotCss, type HudLayout } from "./hudSettings";
 import * as bridge from "../bridge";
-import { collectMask } from "./captureMask";
+import { collectMask, screenIsRead } from "./captureMask";
 import { AbilityArrow, Badge, CheckIcon, RerollIcon, SAMPLE_CARDS, badgeStyle, topRowStyle } from "./layerParts";
 import type { LayerBadge } from "./layerView";
 import { LayoutEditor } from "./LayoutEditor";
@@ -101,9 +101,9 @@ function useHudBig(): boolean {
 
 /** Tells the backend where we draw (a few times a second, only when it changed). */
 function CaptureMask() {
-  // The slow interval (style-only animations) runs only in a game; outside one, changes still
-  // come through the MutationObserver (e.g. the calibration preview), so it costs nothing idle.
-  const inGame = useLayer((s) => !!s.view?.live);
+  // The slow interval (style-only animations) runs only while the screen is read in a game (augment
+  // cards, or the shop for a fading HUD); otherwise changes still come through the MutationObserver.
+  const read = useLayer((s) => screenIsRead(s.view, s.settings.hud.idleDim));
   useEffect(() => {
     if (!bridge.isTauri) return;
     let last = "";
@@ -127,13 +127,13 @@ function CaptureMask() {
     const obs = new MutationObserver(soon);
     const root = document.querySelector(".nl-root");
     if (root) obs.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
-    const id = inGame ? window.setInterval(tick, 400) : 0;
+    const id = read ? window.setInterval(tick, 400) : 0;
     return () => {
       if (id) window.clearInterval(id);
       obs.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [inGame]);
+  }, [read]);
   return null;
 }
 

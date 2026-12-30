@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MASK_PAD, mergeRects } from "./captureMask";
+import { MASK_PAD, mergeRects, screenIsRead } from "./captureMask";
 
 const r = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
 
@@ -20,5 +20,17 @@ describe("capture mask", () => {
   it("caps the list", () => {
     const many = Array.from({ length: 100 }, (_, i) => r(i * 10, 0, i * 10 + 5, 5));
     expect(mergeRects(many, 1920, 1080)).toHaveLength(64);
+  });
+});
+
+describe("when the mask is watched closely", () => {
+  const view = { live: { loading: false }, augments: false, cardsUp: false };
+  it("only in a game whose screen is read", () => {
+    expect(screenIsRead(view, false)).toBe(false);
+    expect(screenIsRead({ ...view, augments: true }, false)).toBe(true);
+    expect(screenIsRead({ ...view, cardsUp: true }, false)).toBe(true);
+    expect(screenIsRead(view, true)).toBe(true);
+    expect(screenIsRead({ ...view, live: null, augments: true }, true)).toBe(false);
+    expect(screenIsRead(null, true)).toBe(false);
   });
 });

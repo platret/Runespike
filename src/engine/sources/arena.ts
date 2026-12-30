@@ -31,6 +31,7 @@
 import type { AugmentRarity, ChampionStats, StaticData, WinStat } from "../types";
 import { norm } from "../text";
 import { decodeRsc } from "./hexmayhem";
+import { loadPages } from "./pages";
 import { OPGG_SITE, flattenHtml, opggSlug, parseOpggChampionPage, type Skill } from "./opgg";
 
 export const ARENA_CDRAGON_URL = "https://raw.communitydragon.org/latest/cdragon/arena/en_us.json";
@@ -451,12 +452,12 @@ export function arenaStatsProvider(fetchText: FetchText, fetchJson: FetchJson, r
   return async (championId: string, data: StaticData, maxAgeHours: number): Promise<ChampionStats | undefined> => {
     const get = (page: ArenaPage) =>
       fetchText(arenaChampionUrl(championId, page), `opgg-arena-${championId.toLowerCase()}-${page}.html`, maxAgeHours)
-        .then(parseArenaChampionPage)
-        .catch(() => undefined);
-    const [augs, build, items] = await Promise.all([get("augments"), get("build"), get("items"), loadCatalogue(maxAgeHours)]);
-    const merged = mergeArenaChampion(augs, build, items);
+        .then(parseArenaChampionPage);
+    const [{ pages, failed }] = await Promise.all([loadPages([get("augments"), get("build"), get("items")]), loadCatalogue(maxAgeHours)]);
+    const merged = mergeArenaChampion(...pages);
+    if (!merged && failed) throw failed;
     if (!merged) return undefined;
     register(merged.augments.map((a) => ({ name: a.name, rarity: a.rarity, desc: a.desc })));
-    return arenaToChampionStats(merged, data);
+    return { ...arenaToChampionStats(merged, data), ...(failed ? { partial: true } : {}) };
   };
 }

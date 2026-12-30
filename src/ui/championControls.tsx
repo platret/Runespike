@@ -32,8 +32,9 @@ export type StatsState = "off" | "loading" | "error" | "ready";
 export function useStatsState(d: Derived): StatsState {
   return useApp((s) => {
     if (!s.settings.webStats) return "off";
-    const v = d.baseChampion && s.web.champions[webKey(d.gameMode, d.baseChampion.id, d.position)];
-    return v === "loading" || v === "error" ? v : "ready";
+    if (!d.baseChampion) return "ready";
+    const v = s.web.champions[webKey(d.gameMode, d.baseChampion.id, d.position)];
+    return typeof v === "object" ? "ready" : (v ?? "loading");
   });
 }
 

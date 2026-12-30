@@ -5,9 +5,12 @@
 // Sent to the backend so augment scans black these spots out: OCR never reads our own text, and
 // our windows don't need the "exclude from capture" flag that switches off screen recorders.
 import type { ScreenRect } from "../bridge";
+import type { LayerView } from "./layerView";
 
 /** Padding around each drawn box (px), for glows / shadows. */
 export const MASK_PAD = 6;
+
+export const screenIsRead = (view: Pick<LayerView, "live" | "augments" | "cardsUp"> | null, idleDim: boolean): boolean => !!view?.live && (view.augments || view.cardsUp || idleDim);
 
 const effectiveOpacity = (el: Element): number => {
   let o = 1;

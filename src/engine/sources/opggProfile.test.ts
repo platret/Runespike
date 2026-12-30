@@ -234,6 +234,12 @@ describe("HTML fallback", () => {
     const j = await loadProfile("Test Player#EUW", "euw", async () => JSON.stringify(aiJson(MIXED)));
     expect(j?.source).toBe("json");
   });
+  it("tells a player who isn't there apart from a site that didn't answer", async () => {
+    const failing = (error: string) => loadProfile("Test Player#EUW", "euw", () => Promise.reject(new Error(error)));
+    await expect(failing("HTTP 404 Not Found for x")).resolves.toBeUndefined();
+    await expect(failing("HTTP 503 for x")).rejects.toThrow("503");
+    await expect(failing("operation timed out")).rejects.toThrow("timed out");
+  });
 });
 
 describe("summary", () => {

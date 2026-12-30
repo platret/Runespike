@@ -93,16 +93,27 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+.pf-form-controls .dd-trigger {
+  height: 32px;
+  font-size: var(--fs-small);
+}
 .pf-form-note {
   margin: 12px 0 0;
   color: var(--muted);
   font-size: var(--fs-small);
 }
 .pf-kda-win {
-  fill: var(--text-2);
+  fill: color-mix(in srgb, var(--text-2) 55%, var(--panel));
 }
 .pf-kda-loss {
-  fill: var(--faint);
+  fill: color-mix(in srgb, var(--faint) 45%, var(--panel));
+}
+.pf-average-ring {
+  stroke: var(--panel);
+  stroke-width: 6;
+}
+.pf-form .gtl-you {
+  --ink: var(--gold);
 }
 .pf-tick-win {
   fill: var(--good);

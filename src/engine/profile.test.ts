@@ -216,3 +216,15 @@ describe("end-of-game stats", () => {
     expect(plain[0]).not.toHaveProperty("stats");
   });
 });
+
+describe("per-game trends", () => {
+  it("shows the number of each game with its rolling average", () => {
+    const list = [2, 4, 6].map((deaths, i) => rec({ id: `d${i}`, date: `2026-01-0${i + 1}T00:00:00Z`, deaths }));
+    expect(formSeries(list, "deaths", 20).points.map((p) => [p.value, p.average])).toEqual([[2, 2], [4, 3], [6, 4]]);
+  });
+
+  it("leaves out games without the number", () => {
+    const list = [rec({ id: "a", stats: { visionScore: 20 }, durationSec: 1200 }), rec({ id: "b" })];
+    expect(formSeries(list, "vision", 20).points.map((p) => [p.id, p.value])).toEqual([["a", 1]]);
+  });
+});

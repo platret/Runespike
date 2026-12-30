@@ -1,0 +1,106 @@
+[data-letter] {
+  --mark: var(--muted);
+}
+[data-letter="S"],
+[data-letter="A"] {
+  --mark: var(--good);
+}
+[data-letter="B"] {
+  --mark: var(--gold);
+}
+[data-letter="C"] {
+  --mark: var(--coin);
+}
+[data-letter="D"] {
+  --mark: var(--bad);
+}
+.rc-grade {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--mark) 15%, transparent);
+  color: var(--mark);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 700;
+}
+.rc-grade.is-big {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  font-size: 28px;
+}
+.rc-slot {
+  flex: none;
+  width: 26px;
+}
+.rc-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.rc-head p {
+  margin: 2px 0 0;
+}
+.rc-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+  border-radius: var(--r-panel);
+  background: var(--panel);
+  box-shadow: var(--edge);
+}
+.pg-body .rc-tile {
+  background: var(--raised);
+}
+.rc-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-small);
+}
+.rc-tile > b {
+  font-weight: var(--fw-strong);
+  min-height: 2.7em;
+  line-height: 1.35;
+}
+.rc-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--hover);
+}
+.rc-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mark);
+}
+.rc-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: start;
+  margin-top: 4px;
+}
+.rc-phases :is(th, td) {
+  white-space: normal;
+}
+.rc-phases td .row-note {
+  display: block;
+}

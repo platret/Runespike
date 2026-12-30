@@ -17,12 +17,12 @@
   font-size: var(--fs-caption);
 }
 .tl-t-S {
-  background: var(--text);
+  background: var(--gold);
   color: var(--bg);
 }
 .tl-t-A {
-  background: var(--pressed);
-  color: var(--text);
+  background: var(--gold-soft);
+  color: var(--gold-text);
 }
 .tl-t-C,
 .tl-t-D {
@@ -160,6 +160,24 @@
   font-weight: var(--fw-strong);
 }
 
+.tl-share {
+  display: inline-grid;
+  gap: 5px;
+  width: 72px;
+}
+.tl-share > span {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--hover);
+}
+.tl-share i {
+  display: block;
+  height: 100%;
+  margin-left: auto;
+  border-radius: inherit;
+  background: var(--gold);
+}
 .tl-sub {
   display: flex;
   align-items: center;

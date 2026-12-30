@@ -12,7 +12,7 @@ export interface Draft {
 }
 
 const ENOUGH = 3;
-const EVEN = 0.05;
+const EVEN = 0.08;
 const MOST_NOTES = 4;
 const AXES: CompAxis[] = ["frontline", "engage", "peel", "cc", "poke", "waveclear"];
 

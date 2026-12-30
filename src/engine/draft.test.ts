@@ -24,7 +24,7 @@ describe("draft comparison", () => {
 
   it("says who is stronger and keeps the notes short", () => {
     const vs = draftOf(ours, team("Garen", "Garen", "Garen", "Garen", "Garen"), "sr")!;
-    for (const { diff, lead } of vs.phases) expect(lead).toBe(Math.abs(diff) < 0.05 ? "even" : diff > 0 ? "you" : "them");
+    for (const { diff, lead } of vs.phases) expect(lead).toBe(Math.abs(diff) < 0.08 ? "even" : diff > 0 ? "you" : "them");
     expect(vs.phases.at(-1)!.lead).toBe("you");
     expect(vs.notes.length).toBeLessThanOrEqual(4);
     expect(new Set(vs.notes.map((n) => n.key)).size).toBe(vs.notes.length);

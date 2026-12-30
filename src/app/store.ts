@@ -32,6 +32,7 @@ import { buildItemSetBlocks, buildRunePage, itemSetTitle } from "../engine/impor
 import { mergeChoice, migrateChoice, needsMigration, runeKey, runeOptions, spellKey, spellOptions, type BuildChoice, type ChoiceValue } from "../engine/options";
 import { personalChampionStats } from "../engine/history";
 import { patchOf } from "../engine/profile";
+import { roleOf } from "../engine/riftBaseline";
 import { normalizeVoice, VOICE_DEFAULTS, type VoiceSettings } from "../engine/callouts";
 import { logCall } from "../engine/coachLog";
 import { isGoalChoice, nextGoal, type Goal, type GoalChoice } from "../engine/goals";
@@ -2154,11 +2155,12 @@ export function goalNow(s: { history: MatchRecord[]; settings: Settings }): Goal
 }
 
 /** Your team's kills (for kill participation) and the patch (the game data's version), when known. */
-function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal"> {
+function gameExtras(snap: GameSnapshot): Pick<MatchRecord, "teamKills" | "patch" | "goal" | "role"> {
   const teamKills = snap.me.kills + snap.allies.reduce((n, p) => n + (p.kills || 0), 0);
   const patch = patchOf(state.data?.version);
-  const goal = modeFromGameMode(snap.gameMode) === "sr" ? goalNow(state) : undefined;
-  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}) };
+  const sr = modeFromGameMode(snap.gameMode) === "sr";
+  const goal = sr ? goalNow(state) : undefined;
+  return { ...(teamKills > 0 ? { teamKills } : {}), ...(patch ? { patch } : {}), ...(goal ? { goal } : {}), ...(sr && snap.me.position ? { role: roleOf(snap.me.position, snap.me.champion) } : {}) };
 }
 
 /** Add a finished game to History and open its post-game summary (if that's on). */
